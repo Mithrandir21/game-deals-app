@@ -2,8 +2,15 @@ package pm.bam.gamedeals.widget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.util.TypedValue
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,6 +27,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.height
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
@@ -39,15 +47,102 @@ internal const val WIDGET_MAX_ROWS = 7
 /** Narrower than this (about 2 cells) a widget shows one game large instead of rows. */
 internal val WIDGET_NARROW_WIDTH = 180.dp
 
-/** Padding plus the header. */
+/** Padding plus the header, at normal text size. */
 private val CHROME_HEIGHT = 48.dp
 
-/** One game row: a 32 dp thumbnail beside two lines of text, plus the gap below it. */
+/** One game row at normal text size: a 32 dp thumbnail beside two lines of text, plus the gap below it. */
 private val ROW_HEIGHT = 40.dp
 
-/** How many game rows fit a widget of [size]; 1 for a narrow widget. */
-internal fun widgetRows(size: DpSize): Int =
-    if (size.width < WIDGET_NARROW_WIDTH) 1 else ((size.height - CHROME_HEIGHT) / ROW_HEIGHT).toInt().coerceIn(1, WIDGET_MAX_ROWS)
+/** How many game rows fit a widget of [size]; 1 for a narrow widget. [rowHeight] and [chromeHeight] grow with larger text. */
+internal fun widgetRows(size: DpSize, rowHeight: Dp = ROW_HEIGHT, chromeHeight: Dp = CHROME_HEIGHT): Int =
+    if (size.width < WIDGET_NARROW_WIDTH) 1 else ((size.height - chromeHeight) / rowHeight).toInt().coerceIn(1, WIDGET_MAX_ROWS)
+
+/**
+ * [widgetRows] at the phone's text size. A row is its 32 dp thumbnail or its two text lines (13 sp title, 11 sp price),
+ * whichever is taller, plus the gap; the chrome is the padding, the header and the space under it. At normal text size
+ * this matches the fixed numbers; with larger text, fewer rows fit and none is cut off at the bottom.
+ */
+@Composable
+internal fun widgetRowsAtTextSize(size: DpSize): Int {
+    val context = LocalContext.current
+    val row = maxOf(ROW_THUMBNAIL_HEIGHT, context.widgetLineHeight(13f, bold = true) + context.widgetLineHeight(11f)) + ROW_GAP
+    return widgetRows(size, rowHeight = maxOf(ROW_HEIGHT, row), chromeHeight = maxOf(CHROME_HEIGHT, widgetChromeHeight(context)))
+}
+
+private val ROW_THUMBNAIL_HEIGHT = 32.dp
+private val ROW_GAP = 8.dp
+
+/** Padding around a list widget's content (each side). */
+internal val WIDGET_PADDING = 12.dp
+
+/** Space between the header and what's under it. */
+internal val WIDGET_HEADER_GAP = 6.dp
+
+/** The header row's height at the phone's text size: its 16 dp icon or one line of 13 sp bold text. */
+internal fun widgetHeaderHeight(context: Context): Dp = maxOf(16.dp, context.widgetLineHeight(13f, bold = true))
+
+private fun widgetChromeHeight(context: Context): Dp = WIDGET_PADDING * 2 + widgetHeaderHeight(context) + WIDGET_HEADER_GAP
+
+/**
+ * How tall [text] is when a widget draws it at [sizeSp] wrapped to [width]: measured with the phone's own font and text
+ * size, the way the widget's TextView lays it out. Widgets have to pick a layout before they're drawn, so they use
+ * this to keep every line whole instead of guessing from fixed sizes.
+ */
+internal fun Context.widgetTextHeight(text: CharSequence, sizeSp: Float, width: Dp, bold: Boolean = false, maxLines: Int = Int.MAX_VALUE): Dp =
+    widgetTextLayout(text, sizeSp, width, bold, maxLines).let { (it.height / resources.displayMetrics.density).dp }
+
+/** How many lines [text] takes when a widget draws it at [sizeSp] wrapped to [width]. */
+internal fun Context.widgetTextLines(text: CharSequence, sizeSp: Float, width: Dp, bold: Boolean = false): Int =
+    widgetTextLayout(text, sizeSp, width, bold, Int.MAX_VALUE).lineCount
+
+/** The most whole lines of [text] (at [sizeSp], wrapped to [width]) that fit in [height]; 0 when not even one does. */
+internal fun Context.widgetLinesThatFit(text: CharSequence, sizeSp: Float, width: Dp, height: Dp, bold: Boolean = false): Int {
+    val needed = widgetTextLines(text, sizeSp, width, bold)
+    return (needed downTo 1).firstOrNull { widgetTextHeight(text, sizeSp, width, bold, maxLines = it) <= height } ?: 0
+}
+
+/** One line of [sizeSp] text at the phone's text size. */
+internal fun Context.widgetLineHeight(sizeSp: Float, bold: Boolean = false): Dp = widgetTextHeight("Ag", sizeSp, 1_000.dp, bold)
+
+private fun Context.widgetTextLayout(text: CharSequence, sizeSp: Float, width: Dp, bold: Boolean, maxLines: Int): StaticLayout {
+    val metrics = resources.displayMetrics
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, metrics)
+        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+    val widthPx = (width.value * metrics.density).toInt().coerceAtLeast(1)
+    return StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx)
+        .setMaxLines(maxLines)
+        .setEllipsize(TextUtils.TruncateAt.END)
+        .build()
+}
+
+/**
+ * A list widget's header with a message under it (signed out, nothing on sale, an error), fitted to [size]: the message
+ * gets as many whole lines as fit and ends in "…" if it's longer. When not even one line fits under the header, the
+ * header goes, since the message is what the person needs to read.
+ */
+@Composable
+internal fun WidgetHeaderAndMessage(@StringRes header: Int, icon: Int, @StringRes message: Int, size: DpSize) {
+    val context = LocalContext.current
+    val innerWidth = size.width - WIDGET_PADDING * 2
+    val innerHeight = size.height - WIDGET_PADDING * 2
+    val underHeader = innerHeight - widgetHeaderHeight(context) - WIDGET_HEADER_GAP
+    val text = context.getString(message)
+    val needed = context.widgetTextLines(text, MESSAGE_SP, innerWidth)
+    // Whole lines only, so the last one is never cut through.
+    val linesUnderHeader = context.widgetLinesThatFit(text, MESSAGE_SP, innerWidth, underHeader)
+    // Keep the header when the message still gets two lines under it (or all it needs, if that's fewer).
+    if (linesUnderHeader >= minOf(needed, 2)) {
+        WidgetHeader(header, icon)
+        Spacer(GlanceModifier.height(WIDGET_HEADER_GAP))
+        WidgetMessage(message, maxLines = linesUnderHeader)
+    } else {
+        WidgetMessage(message, maxLines = context.widgetLinesThatFit(text, MESSAGE_SP, innerWidth, innerHeight).coerceAtLeast(1))
+    }
+}
+
+private const val MESSAGE_SP = 13f
 
 private const val THUMBNAIL_WIDTH_PX = 240
 private const val THUMBNAIL_HEIGHT_PX = 112
@@ -75,15 +170,18 @@ internal fun WidgetHeader(@StringRes text: Int, icon: Int) {
         Spacer(GlanceModifier.width(6.dp))
         Text(
             text = LocalContext.current.getString(text),
+            // One line: a wrapped header pushes everything under it out of a small widget.
+            maxLines = 1,
             style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold),
         )
     }
 }
 
 @Composable
-internal fun WidgetMessage(@StringRes text: Int) {
+internal fun WidgetMessage(@StringRes text: Int, maxLines: Int = Int.MAX_VALUE) {
     Text(
         text = LocalContext.current.getString(text),
+        maxLines = maxLines,
         style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
     )
 }

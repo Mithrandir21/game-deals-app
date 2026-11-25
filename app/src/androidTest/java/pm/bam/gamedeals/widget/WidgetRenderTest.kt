@@ -27,7 +27,7 @@ import java.io.File
 
 /**
  * Each home-screen widget drawn for real, for real-device runs: this test hosts the widget like a launcher does, at
- * common phone sizes and at normal and large text, and lets the phone's own software lay out its views. Nothing may be
+ * the sizes launchers hand out and at normal and large text, and lets the phone's own software lay out its views. Nothing may be
  * cut off by the widget's edge or squeezed out of its box. A picture of each case is saved to the app's external
  * files folder (`widget-shots/`) for the lab run's artifacts.
  */
@@ -62,15 +62,15 @@ class WidgetRenderTest {
 
     @Test
     fun the_sale_countdown_widget_fits_at_every_common_size_and_text_size() =
-        check("countdown", SaleCountdownWidgetReceiver::class.java, listOf(110 to 50, 180 to 80, 250 to 110, 320 to 180))
+        check("countdown", SaleCountdownWidgetReceiver::class.java, ONE_ROW_SIZES)
 
     @Test
     fun the_free_games_widget_fits_at_every_common_size_and_text_size() =
-        check("free-games", FreeGamesWidgetReceiver::class.java, listOf(110 to 110, 180 to 180, 320 to 180, 320 to 360))
+        check("free-games", FreeGamesWidgetReceiver::class.java, BLOCK_SIZES)
 
     @Test
     fun the_waitlist_deals_widget_fits_at_every_common_size_and_text_size() =
-        check("waitlist", WaitlistDealsWidgetReceiver::class.java, listOf(110 to 110, 180 to 180, 320 to 180, 320 to 360))
+        check("waitlist", WaitlistDealsWidgetReceiver::class.java, BLOCK_SIZES)
 
     private fun check(name: String, receiver: Class<*>, sizesDp: List<Pair<Int, Int>>) {
         val provider = ComponentName(context, receiver)
@@ -87,6 +87,8 @@ class WidgetRenderTest {
                     scenario.onActivity { activity ->
                         val density = activity.resources.displayMetrics.density
                         view = host.createView(activity, id, info)
+                        // Launchers give a widget that targets Android 12+ the whole cell, with no default padding around it.
+                        view.setPadding(0, 0, 0, 0)
                         activity.setContentView(FrameLayout(activity).apply {
                             addView(view, FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt()))
                         })
@@ -172,5 +174,13 @@ class WidgetRenderTest {
 
     private companion object {
         const val HOST_ID = 4_242
+
+        /**
+         * Sizes launchers actually hand out (dp). They snap widgets to whole cells: on phones a cell is roughly 70 to 100 dp
+         * wide and 80 to 120 dp tall, depending on the grid; on tablets one cell can be 120 dp. The widgets' declared minimum
+         * (110 dp) never shows on a phone, because two cells are always wider.
+         */
+        val ONE_ROW_SIZES = listOf(120 to 110, 150 to 80, 180 to 100, 250 to 100, 330 to 100, 330 to 200)
+        val BLOCK_SIZES = listOf(120 to 120, 150 to 160, 180 to 200, 330 to 200, 330 to 320)
     }
 }

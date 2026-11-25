@@ -175,7 +175,7 @@ private fun FreeGamesContent(state: FreeGamesState) {
     val context = LocalContext.current
     val size = LocalSize.current
     val openGiveaways = AppShortcut.Giveaways.intent(context)
-    val rows = widgetRows(size)
+    val rows = widgetRowsAtTextSize(size)
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -185,12 +185,16 @@ private fun FreeGamesContent(state: FreeGamesState) {
             .padding(12.dp)
             .clickable(actionStartActivity(openGiveaways)),
     ) {
-        WidgetHeader(R.string.widget_free_games_header, R.drawable.ic_widget_gift)
-        Spacer(GlanceModifier.height(6.dp))
-        when (state) {
-            FreeGamesState.Error -> WidgetMessage(R.string.widget_free_games_error)
-            is FreeGamesState.Loaded -> when {
-                state.games.isEmpty() -> WidgetMessage(R.string.widget_free_games_empty)
+        val message = when (state) {
+            FreeGamesState.Error -> R.string.widget_free_games_error
+            is FreeGamesState.Loaded -> R.string.widget_free_games_empty.takeIf { state.games.isEmpty() }
+        }
+        if (message != null) {
+            WidgetHeaderAndMessage(R.string.widget_free_games_header, R.drawable.ic_widget_gift, message, size)
+        } else if (state is FreeGamesState.Loaded) {
+            WidgetHeader(R.string.widget_free_games_header, R.drawable.ic_widget_gift)
+            Spacer(GlanceModifier.height(WIDGET_HEADER_GAP))
+            when {
                 rows == 1 && size.width < WIDGET_NARROW_WIDTH -> SmallGame(state.games.first())
                 // Own Column, each row padded rather than followed by a Spacer: Glance renders at most 10 children
                 // per container, and header + spacer + seven rows with spacers would silently drop the last ones.

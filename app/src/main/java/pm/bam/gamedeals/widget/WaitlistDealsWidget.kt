@@ -174,7 +174,7 @@ internal data class WidgetDeal(
 private fun WaitlistDealsContent(state: WaitlistDealsState) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val rows = widgetRows(size)
+    val rows = widgetRowsAtTextSize(size)
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -185,14 +185,18 @@ private fun WaitlistDealsContent(state: WaitlistDealsState) {
             // Signed out, the waitlist shortcut opens the sign-in sheet over the empty list.
             .clickable(actionStartActivity(AppShortcut.Waitlist.intent(context))),
     ) {
-        WidgetHeader(R.string.widget_waitlist_deals_header, R.drawable.ic_widget_waitlist)
-        Spacer(GlanceModifier.height(6.dp))
-        when (state) {
-            WaitlistDealsState.SignedOut -> WidgetMessage(R.string.widget_waitlist_deals_signed_out)
-            WaitlistDealsState.Error -> WidgetMessage(R.string.widget_waitlist_deals_error)
-            WaitlistDealsState.EmptyWaitlist -> WidgetMessage(R.string.widget_waitlist_deals_empty_waitlist)
-            is WaitlistDealsState.Loaded -> when {
-                state.deals.isEmpty() -> WidgetMessage(R.string.widget_waitlist_deals_none_on_sale)
+        val message = when (state) {
+            WaitlistDealsState.SignedOut -> R.string.widget_waitlist_deals_signed_out
+            WaitlistDealsState.Error -> R.string.widget_waitlist_deals_error
+            WaitlistDealsState.EmptyWaitlist -> R.string.widget_waitlist_deals_empty_waitlist
+            is WaitlistDealsState.Loaded -> R.string.widget_waitlist_deals_none_on_sale.takeIf { state.deals.isEmpty() }
+        }
+        if (message != null) {
+            WidgetHeaderAndMessage(R.string.widget_waitlist_deals_header, R.drawable.ic_widget_waitlist, message, size)
+        } else if (state is WaitlistDealsState.Loaded) {
+            WidgetHeader(R.string.widget_waitlist_deals_header, R.drawable.ic_widget_waitlist)
+            Spacer(GlanceModifier.height(WIDGET_HEADER_GAP))
+            when {
                 rows == 1 && size.width < WIDGET_NARROW_WIDTH -> SmallDeal(state.deals.first())
                 // Own Column: Glance renders at most 10 children per container (see FreeGamesWidget).
                 else -> Column {

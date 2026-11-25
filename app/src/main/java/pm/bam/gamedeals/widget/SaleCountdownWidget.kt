@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -167,28 +168,49 @@ internal suspend fun shownState(
     else -> loaded
 }
 
-/** Below this height the header, sale name, count and date don't all fit, so the widget shows the name and count only. */
-private val FULL_LAYOUT_MIN_HEIGHT: Dp = 110.dp
+/** How much of the countdown fits: everything, the sale and its count, or the count alone. */
+internal enum class CountdownLayout { FULL, COMPACT, COUNT_ONLY }
+
+private const val NAME_SP = 14f
+private const val FULL_HEADLINE_SP = 18f
+private const val COMPACT_HEADLINE_SP = 16f
+private const val DETAIL_SP = 12f
+private val FULL_PADDING = 12.dp
+private val COMPACT_PADDING = 8.dp
 
 /**
- * Narrower than this, the count can take two lines ("Starts in 15 days" on two cells of a five-column home
- * screen, "Ends in under an hour" on most two-cell widgets), and the full layout needs the taller height below.
+ * The most of [ui] that fits a widget of [size] with every line whole, measured at the phone's own text size: the full
+ * layout (header, sale, count and date), then the sale and its count, then the count alone. The count is what the
+ * widget is for, so it is the last thing to go. Before this, fixed sizes cut the count in half on a typical small
+ * one-row widget and with larger text (found by the real-device widget test, 2026-11-25).
  */
-private val ONE_LINE_COUNT_MIN_WIDTH: Dp = 240.dp
-private val FULL_LAYOUT_TWO_LINE_COUNT_MIN_HEIGHT: Dp = 136.dp
+internal fun countdownLayout(context: Context, size: DpSize, ui: SaleCountdownUi): CountdownLayout {
+    val fullWidth = size.width - FULL_PADDING * 2
+    val full = FULL_PADDING * 2 + widgetHeaderHeight(context) + WIDGET_HEADER_GAP +
+        context.widgetTextHeight(ui.name, NAME_SP, fullWidth, bold = true, maxLines = 1) +
+        context.widgetTextHeight(ui.headline, FULL_HEADLINE_SP, fullWidth, bold = true, maxLines = 2) +
+        context.widgetTextHeight(ui.detail, DETAIL_SP, fullWidth, maxLines = 1)
+    if (full <= size.height) return CountdownLayout.FULL
+    val compactWidth = size.width - FULL_PADDING * 2
+    val compact = COMPACT_PADDING * 2 +
+        context.widgetTextHeight(ui.name, NAME_SP, compactWidth, bold = true, maxLines = 1) +
+        context.widgetTextHeight(ui.headline, COMPACT_HEADLINE_SP, compactWidth, bold = true, maxLines = 2)
+    return if (compact <= size.height) CountdownLayout.COMPACT else CountdownLayout.COUNT_ONLY
+}
 
 @Composable
 internal fun SaleCountdownContent(state: SaleCountdownState) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val compact = size.height < if (size.width < ONE_LINE_COUNT_MIN_WIDTH) FULL_LAYOUT_TWO_LINE_COUNT_MIN_HEIGHT else FULL_LAYOUT_MIN_HEIGHT
+    val layout = (state as? SaleCountdownState.Counting)?.let { countdownLayout(context, size, it.ui) } ?: CountdownLayout.FULL
+    val compact = layout != CountdownLayout.FULL
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(16.dp)
-            .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 12.dp)
+            .padding(horizontal = FULL_PADDING, vertical = if (compact) COMPACT_PADDING else FULL_PADDING)
             .clickable(actionStartActivity(AppShortcut.Deals.intent(context))),
         verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top,
     ) {
@@ -207,7 +229,7 @@ internal fun SaleCountdownContent(state: SaleCountdownState) {
                 WidgetMessage(R.string.widget_sale_none)
             }
             is SaleCountdownState.Counting -> if (compact) {
-                CompactSaleCountdownLines(state.ui)
+                CompactSaleCountdownLines(state.ui, withName = layout == CountdownLayout.COMPACT, maxHeadlineLines = countOnlyLines(context, size, state.ui))
             } else {
                 WidgetHeader(R.string.widget_sale_countdown_header, R.drawable.ic_widget_timer)
                 Spacer(GlanceModifier.height(6.dp))
@@ -238,19 +260,29 @@ private fun SaleCountdownLines(state: SaleCountdownUi) {
     }
 }
 
-/** One row high: the sale and its count. The count may take two lines ("Ends in under an hour" on a narrow widget). */
+/**
+ * One row high: the sale and its count, or the count alone when the sale doesn't fit too. The count may take two lines
+ * ("Ends in under an hour" on a narrow widget), or as many whole lines as fit when it's alone.
+ */
 @Composable
-private fun CompactSaleCountdownLines(state: SaleCountdownUi) {
+private fun CompactSaleCountdownLines(state: SaleCountdownUi, withName: Boolean, maxHeadlineLines: Int) {
     Column {
-        Text(
-            text = state.name,
-            maxLines = 1,
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-        )
+        if (withName) {
+            Text(
+                text = state.name,
+                maxLines = 1,
+                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+            )
+        }
         Text(
             text = state.headline,
-            maxLines = 2,
+            maxLines = if (withName) 2 else maxHeadlineLines,
             style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
         )
     }
 }
+
+/** Whole lines of the count that fit the compact widget's height, at least one. */
+private fun countOnlyLines(context: Context, size: DpSize, ui: SaleCountdownUi): Int =
+    context.widgetLinesThatFit(ui.headline, COMPACT_HEADLINE_SP, size.width - FULL_PADDING * 2, size.height - COMPACT_PADDING * 2, bold = true)
+        .coerceAtLeast(1)
