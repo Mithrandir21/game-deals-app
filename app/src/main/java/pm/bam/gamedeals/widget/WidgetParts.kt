@@ -4,10 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Build
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
+import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
@@ -105,17 +108,38 @@ internal fun Context.widgetLinesThatFit(text: CharSequence, sizeSp: Float, width
 internal fun Context.widgetLineHeight(sizeSp: Float, bold: Boolean = false): Dp = widgetTextHeight("Ag", sizeSp, 1_000.dp, bold)
 
 private fun Context.widgetTextLayout(text: CharSequence, sizeSp: Float, width: Dp, bold: Boolean, maxLines: Int): StaticLayout {
-    val metrics = resources.displayMetrics
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, metrics)
-        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    val template = widgetTextTemplate(sizeSp)
+    val paint = TextPaint(template?.paint ?: TextPaint(Paint.ANTI_ALIAS_FLAG)).apply {
+        if (template == null) textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp, resources.displayMetrics)
+        val base = template?.typeface ?: Typeface.DEFAULT
+        typeface = if (bold) Typeface.create(base, Typeface.BOLD) else base
     }
-    val widthPx = (width.value * metrics.density).toInt().coerceAtLeast(1)
+    val widthPx = (width.value * resources.displayMetrics.density).toInt().coerceAtLeast(1)
     return StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx)
         .setMaxLines(maxLines)
         .setEllipsize(TextUtils.TruncateAt.END)
+        .apply {
+            if (template != null) {
+                setBreakStrategy(template.breakStrategy)
+                setHyphenationFrequency(template.hyphenationFrequency)
+                setIncludePad(template.includeFontPadding)
+                setLineSpacing(template.lineSpacingExtra, template.lineSpacingMultiplier)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) setUseLineSpacingFromFallbacks(template.isFallbackLineSpacing)
+            }
+        }
         .build()
 }
+
+/**
+ * A text view styled the way a launcher shows widget text: with the phone's device-default theme, so it has the font
+ * the phone uses there. That isn't always the standard font (Pixels use Google Sans, which is taller), and measuring
+ * with the wrong one cut the last line off. Null if a text view can't be made here; the standard font is used then.
+ */
+private fun Context.widgetTextTemplate(sizeSp: Float): TextView? = runCatching {
+    TextView(ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault)).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+    }
+}.getOrNull()
 
 /**
  * A list widget's header with a message under it (signed out, nothing on sale, an error), fitted to [size]: the message
