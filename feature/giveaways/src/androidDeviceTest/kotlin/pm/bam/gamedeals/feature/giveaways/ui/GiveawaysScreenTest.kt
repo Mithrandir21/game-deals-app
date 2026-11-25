@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.feature.giveaways.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls2
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -176,7 +177,7 @@ class GiveawaysScreenTest {
                 giveaways = persistentListOf(item),
             )
         )
-        val goToWeb = mockk<(String, String) -> Unit>(relaxed = true)
+        val goToWeb = RecordedCalls2<String, String>()
 
         setupCompose(goToWeb = goToWeb)
 
@@ -192,7 +193,7 @@ class GiveawaysScreenTest {
         // Claiming from the sheet (the last of the two identically-labelled buttons) opens the claim URL.
         composeTestRule.onAllNodesWithText(screenSemantics.goToGiveaway).onLast().performClick()
 
-        verify { goToWeb("https://claim", "Tell Me Why") }
+        goToWeb.assertCalledAtLeastOnce("https://claim", "Tell Me Why")
     }
 
     @Test

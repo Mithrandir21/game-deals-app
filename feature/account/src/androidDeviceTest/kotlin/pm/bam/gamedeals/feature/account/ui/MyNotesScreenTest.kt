@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,8 +31,8 @@ class MyNotesScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: MyNotesViewModel = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val onGameClick = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val onGameClick = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -70,7 +72,7 @@ class MyNotesScreenTest {
 
         composeTestRule.onNodeWithText(GAME_TITLE).performClick()
 
-        verify(exactly = 1) { onGameClick(GAME_ID) }
+        onGameClick.assertCalled(1, GAME_ID)
     }
 
     @Test
@@ -79,7 +81,7 @@ class MyNotesScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     private data class Labels(

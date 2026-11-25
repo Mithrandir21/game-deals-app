@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -49,9 +51,9 @@ class LibraryListScreenTest {
     // The screens read viewModel.peek (a concrete property) and a row tap calls peek.peek(...); a relaxed
     // mock returns relaxed StateFlows the sheet host can collect, and lets us verify the open.
     private val peek: GamePeekDelegate = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val goToGame = mockk<(String) -> Unit>(relaxed = true)
-    private val goToWeb = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val goToGame = RecordedCalls1<String>()
+    private val goToWeb = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -179,7 +181,7 @@ class LibraryListScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     @Test

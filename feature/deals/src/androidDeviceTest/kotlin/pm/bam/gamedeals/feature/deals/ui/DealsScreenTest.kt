@@ -1,6 +1,9 @@
 package pm.bam.gamedeals.feature.deals.ui
 
 import androidx.activity.ComponentActivity
+import pm.bam.gamedeals.testing.ANY_ARG
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls3
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -111,7 +114,7 @@ class DealsScreenTest {
     fun wideLayoutRendersListAndPeeksOnTap() {
         // Force the tablet list-detail path; the list pane renders in both single- and dual-pane states,
         // so the row assertion is device-width-independent (the split itself is covered by the @Preview).
-        val onPeekGame = mockk<(String, String, String?) -> Unit>(relaxed = true)
+        val onPeekGame = RecordedCalls3<String, String, String?>()
         composeTestRule.setContent {
             GameDealsTheme {
                 DealsContent(
@@ -136,7 +139,7 @@ class DealsScreenTest {
         composeTestRule.onNodeWithText(DEAL_TITLE).assertIsDisplayed()
         composeTestRule.onNodeWithText(DEAL_TITLE).performClick()
 
-        verify(exactly = 1) { onPeekGame(DEAL_GAME_ID, DEAL_TITLE, any()) }
+        onPeekGame.assertCalled(1, DEAL_GAME_ID, DEAL_TITLE, ANY_ARG)
     }
 
     @Test
@@ -185,13 +188,13 @@ class DealsScreenTest {
         )
         // The Discover entry point is feature-flagged off by default; enable it so the button renders.
         every { viewModel.discoverEnabled } returns MutableStateFlow(true)
-        val goToDiscover = mockk<() -> Unit>(relaxed = true)
+        val goToDiscover = RecordedCalls0()
 
         setContent(goToDiscover = goToDiscover)
 
         composeTestRule.onNodeWithText(labels.discover).performClick()
 
-        verify(exactly = 1) { goToDiscover() }
+        goToDiscover.assertCalled(1)
     }
 
     @Test

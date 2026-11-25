@@ -1,6 +1,9 @@
 package pm.bam.gamedeals.common.ui.deal
 
 import androidx.compose.material3.SnackbarHostState
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
+import pm.bam.gamedeals.testing.RecordedCalls2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.assertCountEquals
@@ -64,14 +67,14 @@ class GamePeekSheetTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val onDismiss = mockk<() -> Unit>(relaxed = true)
-    private val onShare = mockk<(GamePeekSheetData.Data) -> Unit>(relaxed = true)
-    private val onToggleWaitlist = mockk<(String) -> Unit>(relaxed = true)
-    private val onToggleCollection = mockk<(String) -> Unit>(relaxed = true)
-    private val onToggleIgnore = mockk<(String) -> Unit>(relaxed = true)
-    private val goToWeb = mockk<(String, String) -> Unit>(relaxed = true)
-    private val onViewGamePage = mockk<(GamePeekSheetData.Data) -> Unit>(relaxed = true)
-    private val onRetry = mockk<() -> Unit>(relaxed = true)
+    private val onDismiss = RecordedCalls0()
+    private val onShare = RecordedCalls1<GamePeekSheetData.Data>()
+    private val onToggleWaitlist = RecordedCalls1<String>()
+    private val onToggleCollection = RecordedCalls1<String>()
+    private val onToggleIgnore = RecordedCalls1<String>()
+    private val goToWeb = RecordedCalls2<String, String>()
+    private val onViewGamePage = RecordedCalls1<GamePeekSheetData.Data>()
+    private val onRetry = RecordedCalls0()
 
     private lateinit var labels: Labels
 
@@ -262,7 +265,7 @@ class GamePeekSheetTest {
 
         composeTestRule.onNodeWithContentDescription(labels.waitlistAdd).performClick()
 
-        verify(exactly = 1) { onToggleWaitlist(GAME_ID) }
+        onToggleWaitlist.assertCalled(1, GAME_ID)
     }
 
     @Test
@@ -271,7 +274,7 @@ class GamePeekSheetTest {
 
         composeTestRule.onNodeWithContentDescription(labels.collectionAdd).performClick()
 
-        verify(exactly = 1) { onToggleCollection(GAME_ID) }
+        onToggleCollection.assertCalled(1, GAME_ID)
     }
 
     @Test
@@ -281,7 +284,7 @@ class GamePeekSheetTest {
         composeTestRule.onNodeWithContentDescription(labels.moreActions).performClick()
         composeTestRule.onNodeWithText(labels.share).performClick()
 
-        verify(exactly = 1) { onShare(dataState) }
+        onShare.assertCalled(1, dataState)
     }
 
     @Test
@@ -291,7 +294,7 @@ class GamePeekSheetTest {
         composeTestRule.onNodeWithContentDescription(labels.moreActions).performClick()
         composeTestRule.onNodeWithText(labels.ignoreAdd).performClick()
 
-        verify(exactly = 1) { onToggleIgnore(GAME_ID) }
+        onToggleIgnore.assertCalled(1, GAME_ID)
     }
 
     @Test
@@ -300,7 +303,7 @@ class GamePeekSheetTest {
 
         composeTestRule.onNodeWithText(labels.viewGamePage).performClick()
 
-        verify(exactly = 1) { onViewGamePage(dataState) }
+        onViewGamePage.assertCalled(1, dataState)
     }
 
     @Test
@@ -309,7 +312,7 @@ class GamePeekSheetTest {
 
         composeTestRule.onNodeWithText(labels.goToDeal).performClick()
 
-        verify(exactly = 1) { goToWeb(BEST_URL, GAME_NAME) }
+        goToWeb.assertCalled(1, BEST_URL, GAME_NAME)
     }
 
     @Test
@@ -318,7 +321,7 @@ class GamePeekSheetTest {
 
         composeTestRule.onNodeWithContentDescription(labels.otherStoreRow).performClick()
 
-        verify(exactly = 1) { goToWeb(OTHER_URL, GAME_NAME) }
+        goToWeb.assertCalled(1, OTHER_URL, GAME_NAME)
     }
 
     @Test
@@ -360,7 +363,7 @@ class GamePeekSheetTest {
         composeTestRule.onNodeWithText(labels.errorMessage).assertIsDisplayed()
         composeTestRule.onNodeWithText(labels.retry).performClick()
 
-        verify(exactly = 1) { onRetry() }
+        onRetry.assertCalled(1)
     }
 
     private data class Labels(

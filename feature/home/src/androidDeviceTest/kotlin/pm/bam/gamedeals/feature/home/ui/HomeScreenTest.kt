@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.feature.home.ui
 
 import androidx.activity.ComponentActivity
+import pm.bam.gamedeals.testing.RecordedCalls0
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -147,16 +148,16 @@ class HomeScreenTest {
     fun statCardsDispatchNavigation() {
         every { viewModel.accountStats } returns MutableStateFlow(AccountStats(waitlistedCount = 12, collectedCount = 47))
         every { viewModel.uiState } returns MutableStateFlow(HomeScreenData(status = HomeScreenStatus.DATA))
-        val onViewWaitlist = mockk<() -> Unit>(relaxed = true)
-        val onViewCollection = mockk<() -> Unit>(relaxed = true)
+        val onViewWaitlist = RecordedCalls0()
+        val onViewCollection = RecordedCalls0()
 
         setupCompose(onViewWaitlist = onViewWaitlist, onViewCollection = onViewCollection)
 
         composeTestRule.onNodeWithContentDescription("12 ${labels.statWaitlisted}").performClick()
         composeTestRule.onNodeWithContentDescription("47 ${labels.statCollected}").performClick()
 
-        verify(exactly = 1) { onViewWaitlist() }
-        verify(exactly = 1) { onViewCollection() }
+        onViewWaitlist.assertCalled(1)
+        onViewCollection.assertCalled(1)
     }
 
     @Test
@@ -164,7 +165,7 @@ class HomeScreenTest {
         every { viewModel.uiState } returns MutableStateFlow(HomeScreenData(status = HomeScreenStatus.DATA))
         val stats = MutableStateFlow<AccountStats?>(null)
         every { viewModel.accountStats } returns stats
-        val onViewDealSwipe = mockk<() -> Unit>(relaxed = true)
+        val onViewDealSwipe = RecordedCalls0()
 
         setupCompose(onViewDealSwipe = onViewDealSwipe)
         composeTestRule.onNodeWithText(SWIPE_CARD_TITLE).assertDoesNotExist()
@@ -172,7 +173,7 @@ class HomeScreenTest {
         stats.value = AccountStats(waitlistedCount = 1, collectedCount = 2)
         composeTestRule.onNodeWithText(SWIPE_CARD_TITLE).performClick()
 
-        verify(exactly = 1) { onViewDealSwipe() }
+        onViewDealSwipe.assertCalled(1)
     }
 
     @Test
@@ -215,13 +216,13 @@ class HomeScreenTest {
                 ),
             )
         )
-        val onViewBundles = mockk<() -> Unit>(relaxed = true)
+        val onViewBundles = RecordedCalls0()
 
         setupCompose(onViewBundles = onViewBundles)
 
         composeTestRule.onNodeWithText(labels.allBundles).performClick()
 
-        verify(exactly = 1) { onViewBundles() }
+        onViewBundles.assertCalled(1)
     }
 
     private data class Labels(

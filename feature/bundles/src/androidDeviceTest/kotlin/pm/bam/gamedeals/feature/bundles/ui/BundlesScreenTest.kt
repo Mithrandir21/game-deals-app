@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.feature.bundles.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,7 +35,7 @@ class BundlesScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: BundlesViewModel = mockk(relaxed = true)
-    private val onBundleClick = mockk<(Int) -> Unit>(relaxed = true)
+    private val onBundleClick = RecordedCalls1<Int>()
 
     private lateinit var labels: Labels
 
@@ -66,7 +67,7 @@ class BundlesScreenTest {
         composeTestRule.onNodeWithText(BUNDLE_TITLE).assertIsDisplayed()
         composeTestRule.onNodeWithText(BUNDLE_TITLE).performClick()
 
-        verify(exactly = 1) { onBundleClick(BUNDLE_ID) }
+        onBundleClick.assertCalled(1, BUNDLE_ID)
     }
 
     @Test

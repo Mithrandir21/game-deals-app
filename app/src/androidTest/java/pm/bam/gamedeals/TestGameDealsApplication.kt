@@ -52,6 +52,11 @@ class TestGameDealsApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        startTestKoin()
+    }
+
+    /** Starts the app's Koin. Also called again by [ModuleKoinListener] after a library module's tests stopped it. */
+    fun startTestKoin() {
         startKoin {
             androidContext(this@TestGameDealsApplication)
             modules(

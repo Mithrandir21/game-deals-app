@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,8 +40,8 @@ class NotificationDayScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: NotificationDayViewModel = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val goToWeb = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val goToWeb = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -101,7 +103,7 @@ class NotificationDayScreenTest {
         composeTestRule.onNodeWithText("shows USD prices", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText(labels.changeRegion).performClick()
 
-        verify(exactly = 1) { goToWeb("https://isthereanydeal.com/settings/region/") }
+        goToWeb.assertCalled(1, "https://isthereanydeal.com/settings/region/")
     }
 
     @Test
@@ -117,7 +119,7 @@ class NotificationDayScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     private data class Labels(

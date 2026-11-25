@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.game.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -49,8 +51,8 @@ class GamePageScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: GamePageViewModel = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val onSearchByTitle = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val onSearchByTitle = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -118,7 +120,7 @@ class GamePageScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     @Test
@@ -159,7 +161,7 @@ class GamePageScreenTest {
         composeTestRule.onNodeWithContentDescription("Add to waitlist").assertDoesNotExist()
 
         composeTestRule.onNodeWithText("Go back").performClick()
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     @Test
@@ -169,7 +171,7 @@ class GamePageScreenTest {
         composeTestRule.onNodeWithText(labels.searchButton).assertIsDisplayed()
         composeTestRule.onNodeWithText(labels.searchButton).performClick()
 
-        verify(exactly = 1) { onSearchByTitle(TITLE) }
+        onSearchByTitle.assertCalled(1, TITLE)
     }
 
     @Test
