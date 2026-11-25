@@ -81,18 +81,26 @@ class WidgetRenderTest {
             for ((widthDp, heightDp) in sizesDp) {
                 val case = "$name ${widthDp}x${heightDp}dp font $fontScale"
                 val id = host.allocateAppWidgetId()
-                assertTrue("the test may bind widgets", manager.bindAppWidgetIdIfAllowed(id, provider, options(widthDp, heightDp)))
                 ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                     lateinit var view: AppWidgetHostView
+                    var contentWidthDp = widthDp
+                    var contentHeightDp = heightDp
                     scenario.onActivity { activity ->
                         val density = activity.resources.displayMetrics.density
                         view = host.createView(activity, id, info)
                         // Launchers give a widget that targets Android 12+ the whole cell, with no default padding around it.
-                        view.setPadding(0, 0, 0, 0)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) view.setPadding(0, 0, 0, 0)
+                        // Before that they pad every widget (8 dp a side) and tell it the cell's size minus the padding.
+                        contentWidthDp = widthDp - ((view.paddingLeft + view.paddingRight) / density).toInt()
+                        contentHeightDp = heightDp - ((view.paddingTop + view.paddingBottom) / density).toInt()
                         activity.setContentView(FrameLayout(activity).apply {
                             addView(view, FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt()))
                         })
                     }
+                    assertTrue(
+                        "the test may bind widgets",
+                        manager.bindAppWidgetIdIfAllowed(id, provider, options(contentWidthDp, contentHeightDp)),
+                    )
                     // The bind asks the widget for an update; wait until its views arrive and settle.
                     val texts = waitForTexts(scenario) { view }
                     if (texts.isEmpty()) {
