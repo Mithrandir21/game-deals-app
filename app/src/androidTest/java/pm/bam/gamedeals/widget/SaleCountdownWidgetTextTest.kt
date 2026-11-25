@@ -17,12 +17,15 @@ import pm.bam.gamedeals.domain.repositories.salecalendar.SaleKind
 import pm.bam.gamedeals.domain.repositories.salecalendar.StoreSale
 import java.util.Locale
 
-/** The sale countdown widget's words for each state (matrix 7.4), in English. */
+/**
+ * The sale countdown widget's words for each state (matrix 7.4), in English, at normal text size: the widget picks its
+ * layout by measuring its text, so with larger text a small widget rightly keeps fewer lines.
+ */
 @RunWith(AndroidJUnit4::class)
 class SaleCountdownWidgetTextTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext<Context>().let { app ->
-        app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale.US) })
+        app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale.US); fontScale = 1f })
     }
 
     private val hour = 60L * 60 * 1000
