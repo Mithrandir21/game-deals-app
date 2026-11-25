@@ -92,6 +92,8 @@ class WebViewTest {
             )
         }
 
+        waitForRealLoadToSettle()
+
         // Pin `loading = true` so the precondition is deterministic. The real WebView is
         // loading https://example.com on the emulator and may have already fired
         // onPageFinished — or, if the emulator can't reach example.com, onReceivedError
@@ -131,6 +133,8 @@ class WebViewTest {
             )
         }
 
+        waitForRealLoadToSettle()
+
         // Pin `loading = true` so the precondition is deterministic — see the comment
         // on webView_clearsLoadingOnMainFrameReceivedError for the timing rationale.
         invokeOnWebViewClient { client, view ->
@@ -165,6 +169,8 @@ class WebViewTest {
                 onBack = {}
             )
         }
+
+        waitForRealLoadToSettle()
 
         val subFrameRequest = mockk<WebResourceRequest>(relaxed = true) {
             every { isForMainFrame } returns false
@@ -222,4 +228,17 @@ class WebViewTest {
         }
         return null
     }
+
+    /**
+     * The WebView really loads its URL in the background. On a fast phone with a network the real load's callbacks can land
+     * after the test's simulated ones and turn the spinner back on (seen on a Xiaomi 14 in Test Lab), so let the real load
+     * finish, or fail, before simulating anything.
+     */
+    private fun waitForRealLoadToSettle() {
+        composeTestRule.waitUntil(20_000) {
+            composeTestRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+                .fetchSemanticsNodes().isEmpty()
+        }
+    }
+
 }
