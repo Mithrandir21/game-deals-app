@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +35,13 @@ fun rememberGameSignals(gameIds: List<String>): Map<String, GameSignals> {
     val repository = LocalGameSignals.current
     val key = remember(gameIds) { gameIds.distinct() }
     var signals by remember(repository) { mutableStateOf<Map<String, GameSignals>>(emptyMap()) }
-    LaunchedEffect(repository, key) {
+    // Switched off remotely while the screen is open: drop what it shows, not just stop loading more.
+    val enabled by remember(repository) { repository.observeEnabled() }.collectAsState(initial = true)
+    LaunchedEffect(repository, key, enabled) {
+        if (!enabled) {
+            signals = emptyMap()
+            return@LaunchedEffect
+        }
         if (key.isEmpty()) return@LaunchedEffect
         signals = signals + repository.getSignals(key)
         if (key.any { it !in signals }) {
@@ -42,7 +49,7 @@ fun rememberGameSignals(gameIds: List<String>): Map<String, GameSignals> {
             signals = signals + repository.getSignals(key)
         }
     }
-    return signals
+    return if (enabled) signals else emptyMap()
 }
 
 /** A little longer than the repository waits before re-asking about a pending game. */

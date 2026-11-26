@@ -159,6 +159,26 @@ class GameSignalsRepositoryTest {
     }
 
     @Test
+    fun a_call_cancelled_during_its_first_batch_releases_every_game_it_was_going_to_fetch() = runTest {
+        // A list that pages in changes the screen's ids, which cancels the call in flight. Found by CodeRabbit on #336.
+        val gate = CompletableDeferred<Unit>()
+        everySuspend { source.fetch(any()) } calls { (ids: List<String>) ->
+            calls += ids
+            gate.await()
+            GameSignalsBatch(games = ids.map { signals(it) }, pending = emptyList())
+        }
+        val many = (1..51).map(::id)
+
+        val cancelled = async { repository.getSignals(many) }
+        runCurrent()
+        cancelled.cancel()
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(setOf(id(51)), repository.getSignals(listOf(id(51))).keys, "the second batch's game isn't stuck waiting")
+    }
+
+    @Test
     fun ids_that_are_not_itad_ids_are_ignored() = runTest {
         assertTrue(repository.getSignals(listOf("12345", "half-life", "")).isEmpty())
         verifySuspend(exactly(0)) { source.fetch(any()) }

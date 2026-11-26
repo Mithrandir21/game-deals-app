@@ -4,6 +4,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -23,6 +25,8 @@ class GameSignalsStateTest {
     /** Answers "still fetching" (nothing) until [readyFrom] asks, then the game's signals. */
     private class FakeRepository(private val signals: GameSignals, private val readyFrom: Int) : GameSignalsRepository {
         val asks = AtomicInteger()
+        val enabled = MutableStateFlow(true)
+        override fun observeEnabled(): Flow<Boolean> = enabled
         override suspend fun getSignals(gameIds: Collection<String>): Map<String, GameSignals> =
             if (asks.incrementAndGet() >= readyFrom) mapOf(signals.gameId to signals) else emptyMap()
     }
@@ -54,6 +58,18 @@ class GameSignalsStateTest {
 
         composeTestRule.mainClock.advanceTimeBy(300_000)
         assertEquals("asked again only once", 2, repository.asks.get())
+    }
+
+    @Test
+    fun switched_off_while_shown_the_review_line_goes_at_once() {
+        // Rows kept what they had loaded until the screen closed (CodeRabbit on #336).
+        val repository = FakeRepository(signals, readyFrom = 1)
+        show(repository)
+        composeTestRule.onNodeWithText("98% positive").assertExists()
+
+        repository.enabled.value = false
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.onNodeWithText("no signals yet").assertExists()
     }
 
     @Test

@@ -3,6 +3,8 @@ package pm.bam.gamedeals.domain.repositories.signals
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,6 +29,9 @@ interface GameSignalsRepository {
      */
     suspend fun getSignals(gameIds: Collection<String>): Map<String, GameSignals>
 
+    /** Whether signals are shown at all (the remote switch), so screens can drop the ones they hold when it turns off. */
+    fun observeEnabled(): Flow<Boolean> = flowOf(true)
+
     companion object {
         const val FRESH_FOR_MS: Long = 6 * 60 * 60 * 1000
     }
@@ -50,6 +55,8 @@ internal class GameSignalsRepositoryImpl(
     // Games being fetched right now, so a second screen asking for one waits for that call instead of making its own.
     private val inFlight = mutableMapOf<String, CompletableDeferred<Unit>>()
 
+    override fun observeEnabled(): Flow<Boolean> = featureFlags.observe(FeatureFlag.GameSignals)
+
     override suspend fun getSignals(gameIds: Collection<String>): Map<String, GameSignals> {
         // Switched off: no Worker calls, and what is already in memory isn't shown either.
         if (!featureFlags.isEnabled(FeatureFlag.GameSignals)) return emptyMap()
@@ -58,6 +65,7 @@ internal class GameSignalsRepositoryImpl(
         val now = clock.nowMillis()
         val result = mutableMapOf<String, GameSignals>()
         val awaited = mutableListOf<Pair<String, CompletableDeferred<Unit>>>()
+        val mine = mutableMapOf<String, CompletableDeferred<Unit>>()
         val toFetch = mutex.withLock {
             ids.filter { id ->
                 val cached = cache[id]
@@ -70,12 +78,32 @@ internal class GameSignalsRepositoryImpl(
                         false
                     }
                     else -> {
-                        inFlight[id] = CompletableDeferred()
+                        inFlight[id] = CompletableDeferred<Unit>().also { mine[id] = it }
                         true
                     }
                 }
             }
         }
+        try {
+            fetchInChunks(toFetch, now, result, mine)
+        } finally {
+            // Release the waiting screens whatever happened, cancellation included: every game this call reserved,
+            // also those in batches a cancellation skipped, or later calls for them would wait forever.
+            withContext(NonCancellable) { mutex.withLock { release(mine, mine.keys) } }
+        }
+        for ((id, done) in awaited) {
+            done.await()
+            mutex.withLock { cache[id]?.let { result[id] = it.signals } }
+        }
+        return result
+    }
+
+    private suspend fun fetchInChunks(
+        toFetch: List<String>,
+        now: Long,
+        result: MutableMap<String, GameSignals>,
+        mine: MutableMap<String, CompletableDeferred<Unit>>,
+    ) {
         for (chunk in toFetch.chunked(GameSignalsSource.MAX_IDS)) {
             try {
                 val batch = try {
@@ -96,15 +124,19 @@ internal class GameSignalsRepositoryImpl(
                     trim()
                 }
             } finally {
-                // Release the waiting screens whatever happened, cancellation included.
-                withContext(NonCancellable) { mutex.withLock { chunk.forEach { inFlight.remove(it)?.complete(Unit) } } }
+                // Screens waiting on this batch can go on as soon as it's done.
+                withContext(NonCancellable) { mutex.withLock { release(mine, chunk) } }
             }
         }
-        for ((id, done) in awaited) {
-            done.await()
-            mutex.withLock { cache[id]?.let { result[id] = it.signals } }
+    }
+
+    /** Completes this call's reservations for [ids] and drops them, leaving any a later call has made since. */
+    private fun release(mine: MutableMap<String, CompletableDeferred<Unit>>, ids: Collection<String>) {
+        ids.toList().forEach { id ->
+            val done = mine.remove(id) ?: return@forEach
+            if (inFlight[id] === done) inFlight.remove(id)
+            done.complete(Unit)
         }
-        return result
     }
 
     /** Keeps memory bounded: drops the oldest entries once there are more than [MAX_CACHED]. */
