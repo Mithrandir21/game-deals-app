@@ -187,6 +187,8 @@ export function isLowestEver(deal) {
 /** The one-line summary used in the page and in chat previews, e.g. "$4.99 at Steam (−75%) · Lowest price ever". */
 export function summaryLine(game) {
   const best = game.deals[0];
+  // A failed prices call says nothing about the stores, so don't claim none sells it.
+  if (!best && game.pricesLoaded === false) return "Prices are unavailable just now. Try again in a minute, or get Game Deals to compare every store.";
   if (!best) return "No store is selling it right now. Get Game Deals to be told when it's back.";
   const parts = [`${money(best.price)} at ${best.shop.name}`];
   if (best.cut > 0) parts[0] += ` (−${best.cut}%)`;

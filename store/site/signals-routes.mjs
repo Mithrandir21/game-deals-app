@@ -73,14 +73,17 @@ export async function handleSignalsRequest(request, env, ctx, deps = {}) {
   for (const id of ids) {
     const row = rows.get(id);
     const data = row?.data ? JSON.parse(row.data) : null;
+    // Being refreshed by another request (or held back after a failed refresh): not a candidate here, so it can't
+    // take a refresh slot from a game that can be refreshed.
+    const claimed = typeof row?.claimed_at === "number" && row.claimed_at > now - CLAIM_TIMEOUT_MS;
     if (data === null) {
       pending.push(id);
-      missing.push(id);
+      if (!claimed) missing.push(id);
       continue;
     }
     // A game ITAD doesn't know is remembered as such for a day, and simply left out.
     if (!data.unknown) games[id] = data;
-    if (now - row.updated_at >= REFRESH_AFTER_MS) stale.push(id);
+    if (now - row.updated_at >= REFRESH_AFTER_MS && !claimed) stale.push(id);
   }
 
   // Missing games first: a stale row still has something to show.
@@ -228,13 +231,17 @@ export function d1Store(db) {
         .bind(...ids).all();
       return new Map(results.map((row) => [row.id, row]));
     },
-    /** Marks [ids] as being refreshed; returns the ones this request now owns (not already claimed by another). */
+    /**
+     * Marks [ids] as being refreshed; returns the ones this request now owns: not claimed by another request, and
+     * still stale (another request may have refreshed one since this one read it).
+     */
     async claim(ids, now) {
       const statements = ids.map((id) => db.prepare(
         `INSERT INTO game_signals (id, claimed_at) VALUES (?1, ?2)
          ON CONFLICT(id) DO UPDATE SET claimed_at = excluded.claimed_at
-         WHERE game_signals.claimed_at IS NULL OR game_signals.claimed_at <= ?3`,
-      ).bind(id, now, now - CLAIM_TIMEOUT_MS));
+         WHERE (game_signals.claimed_at IS NULL OR game_signals.claimed_at <= ?3)
+           AND (game_signals.updated_at IS NULL OR game_signals.updated_at <= ?4)`,
+      ).bind(id, now, now - CLAIM_TIMEOUT_MS, now - REFRESH_AFTER_MS));
       const results = await db.batch(statements);
       return ids.filter((_, i) => (results[i]?.meta?.changes ?? 0) > 0);
     },

@@ -206,7 +206,9 @@ test("if only the prices call fails, the games still show without prices", async
   const response = await visit(`/w/${ENC}`, { fetch: fakeItad({ pricesStatus: 500 }).fetch, cache: null });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /Not on sale anywhere right now/);
+  // Not "not on sale": the call failed, so that isn't known (CodeRabbit on #336).
+  assert.match(html, /Price unavailable right now/);
+  assert.doesNotMatch(html, /Not on sale anywhere/);
   assert.doesNotMatch(html, /class="buy"/);
 });
 
@@ -270,7 +272,7 @@ test("prices that stall leave the games showing without prices, and nothing pric
   const cache = fakeCache();
   const response = await visit(`/w/${ENC}`, { fetch, cache, timeoutMs: 30 });
   assert.equal(response.status, 200);
-  assert.match(await response.text(), /Not on sale anywhere right now/);
+  assert.match(await response.text(), /Price unavailable right now/);
   assert.ok(![...cache.store.keys()].some((k) => k.includes("/price/")), "no price cached");
 });
 

@@ -143,7 +143,9 @@ export async function loadWishlist(io, ids, country) {
   ids.forEach((id, i) => {
     const info = infos[i];
     if (info === FAILED) failed += 1;
-    else if (info !== null) games.push({ id, ...info, ...(prices.get(id) ?? { deals: [], historyLow: null }) });
+    // A game with no price came from a failed prices call, which says nothing about the stores: it shows "price
+    // unavailable", not "not on sale". (A call that worked prices every game it was asked about.)
+    else if (info !== null) games.push({ id, ...info, ...(prices.get(id) ?? { deals: [], historyLow: null, pricesLoaded: false }) });
   });
   if (games.length === 0 && failed > 0) throw new Error("every game failed to load");
   return { games, failed };
@@ -232,6 +234,7 @@ export function titlesLine(games) {
 
 function dealLine(game) {
   const best = game.deals[0];
+  if (!best && game.pricesLoaded === false) return "Price unavailable right now";
   if (!best) return "Not on sale anywhere right now";
   let line = `${money(best.price)}${best.cut > 0 ? ` (−${best.cut}%)` : ""} at ${best.shop.name}`;
   if (isLowestEver(best)) line += " · Lowest price ever";

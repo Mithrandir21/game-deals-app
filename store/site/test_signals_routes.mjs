@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
-  CLAIM_TIMEOUT_MS, MAX_IDS, MAX_REFRESH_PER_REQUEST, REFRESH_AFTER_MS, WEEKS, handleSignalsRequest, isSignalsRoute,
+  CLAIM_TIMEOUT_MS, MAX_IDS, MAX_REFRESH_PER_REQUEST, REFRESH_AFTER_MS, WEEKS, d1Store, handleSignalsRequest, isSignalsRoute,
   parseIds, toSignals, weeklyMaxCuts,
 } from "./signals-routes.mjs";
 
@@ -211,6 +211,27 @@ test("a refresh another request is running isn't started again until it times ou
   assert.equal(busy.itad.calls.length, 0);
   const timedOut = await ask(db, [ID], { now: NOW - 1000 + CLAIM_TIMEOUT_MS });
   assert.equal(timedOut.itad.calls.length, 2);
+});
+
+test("games other requests are refreshing don't take the refresh slots of the rest", async () => {
+  // The same three claimed games were picked every time, so the fourth never was (CodeRabbit on #336).
+  const db = d1();
+  const ids = many(MAX_REFRESH_PER_REQUEST + 1);
+  for (const id of ids.slice(0, MAX_REFRESH_PER_REQUEST)) {
+    db.sqlite.prepare("INSERT INTO game_signals (id, claimed_at) VALUES (?, ?)").run(id, NOW - 1000);
+  }
+  const result = await ask(db, ids);
+  assert.deepEqual(result.body.pending, ids);
+  assert.equal(result.itad.calls.length, 2);
+  assert.ok(result.itad.calls.every((call) => call.url.includes(ids.at(-1))), "the unclaimed game is refreshed");
+});
+
+test("a row another request refreshed after this one read it can't be claimed again until it is stale", async () => {
+  const db = d1();
+  db.sqlite.prepare("INSERT INTO game_signals (id, data, updated_at) VALUES (?, ?, ?)").run(ID, "{}", NOW - 1000);
+  const store = d1Store(db);
+  assert.deepEqual(await store.claim([ID], NOW), []);
+  assert.deepEqual(await store.claim([ID], NOW - 1000 + REFRESH_AFTER_MS), [ID]);
 });
 
 test("a failed refresh keeps its claim, so ITAD isn't asked again until the claim times out", async () => {

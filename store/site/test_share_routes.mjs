@@ -134,7 +134,9 @@ test("if only the prices call fails, the game page still renders without prices"
   const response = await handleShareRequest(request(`/g/${ID}`), env, undefined, { fetch: itad.fetch, cache: null });
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /No store is selling it right now/);
+  // Not "no store is selling it": the call failed, so that isn't known (CodeRabbit on #336).
+  assert.match(html, /Prices are unavailable just now/);
+  assert.doesNotMatch(html, /No store is selling it/);
   assert.doesNotMatch(html, /class="stores"/);
 });
 
@@ -273,6 +275,6 @@ test("a page whose prices were rate-limited shows the game but is never kept", a
   const response = await handleShareRequest(request(`/g/${ID}`), env, undefined, { fetch: itad.fetch, cache });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.match(await response.text(), /No store is selling it right now/);
+  assert.match(await response.text(), /Prices are unavailable just now/);
   assert.equal(cache.store.size, 0);
 });
