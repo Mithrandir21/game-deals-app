@@ -228,6 +228,25 @@ class WaitlistListViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun switched_off_with_the_picker_open_closes_it_and_shares_nothing() = runTest {
+        // The picker stayed open and could still share (CodeRabbit on #336).
+        stubs(itadSnapshot(2), setOf(itadId(1), itadId(2)))
+        val flags = FakeFeatureFlags()
+        val vm = viewModel(flags)
+        advanceUntilIdle()
+        val events = vm.events.observeEmissions(backgroundScope, testDispatcher)
+        vm.openSharePicker()
+        vm.toggleSharePick(itadId(1))
+
+        flags.set(FeatureFlag.WishlistLinks, false)
+        advanceUntilIdle()
+        vm.shareWishlist()
+
+        assertNull(vm.uiState.value.sharePicked)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
     fun sharing_emits_the_wishlist_link_for_the_picked_games_and_closes_the_picker() = runTest {
         stubs(itadSnapshot(3), setOf(itadId(1), itadId(2), itadId(3)))
         val vm = viewModel()

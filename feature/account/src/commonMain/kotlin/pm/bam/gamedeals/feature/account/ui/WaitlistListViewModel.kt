@@ -126,7 +126,10 @@ internal class WaitlistListViewModel(
         refresh()
         // The share button follows its remote switch while the screen is open.
         viewModelScope.launch {
-            featureFlags.observe(FeatureFlag.WishlistLinks).collect { on -> uiState.update { it.copy(shareEnabled = on) } }
+            featureFlags.observe(FeatureFlag.WishlistLinks).collect { on ->
+                // Switched off with the picker open: close it, so nothing more is shared.
+                uiState.update { it.copy(shareEnabled = on, sharePicked = if (on) it.sharePicked else null) }
+            }
         }
         // Re-price when the user changes region (the first emission is the current region — skip it).
         viewModelScope.launch {
@@ -186,6 +189,7 @@ internal class WaitlistListViewModel(
     /** Shares a link to the picked games (any no longer on the waitlist dropped) and closes the picker. */
     fun shareWishlist() {
         val state = uiState.value
+        if (!state.shareEnabled) return
         val onList = state.rows.map { it.gameId }.toSet()
         val link = ShareLinks.wishlist(state.sharePicked.orEmpty().filter { it in onList }) ?: return
         events.tryEmit(WaitlistEvent.ShareWishlist(link))
