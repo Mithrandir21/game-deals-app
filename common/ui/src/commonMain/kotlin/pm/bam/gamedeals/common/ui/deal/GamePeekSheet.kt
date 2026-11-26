@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.LibraryAddCheck
@@ -147,7 +149,10 @@ fun GamePeekSheet(
             dragHandle = { BottomSheetDefaults.DragHandle() },
         ) {
             Box {
-                GamePeekContent(data, isWaitlisted, isCollected, isIgnored, onShare, onToggleWaitlist, onToggleCollection, onToggleIgnore, goToWeb, onViewGamePage, onRetry)
+                // Scrolls: with a large display size and text, the note and the other stores can be taller than the screen.
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GamePeekContent(data, isWaitlisted, isCollected, isIgnored, onShare, onToggleWaitlist, onToggleCollection, onToggleIgnore, goToWeb, onViewGamePage, onRetry)
+                }
                 snackbarHostState?.let { SnackbarHost(hostState = it, modifier = Modifier.align(Alignment.BottomCenter)) }
             }
         }

@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.BottomSheetDefaults
@@ -602,9 +604,12 @@ private fun Filters(
     onTypeSelection: (type: GiveawayType, selection: Boolean) -> Unit,
     onSortBySelection: (sortBy: GiveawaySortBy) -> Unit
 ) {
+    // Scrolls, like the Deals tab's filters: with a large display size and text the sheet is taller than the screen,
+    // and without it the sort options and the last filters can't be reached.
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(GameDealsCustomTheme.spacing.large)
             .navigationBarsPadding()
     ) {
