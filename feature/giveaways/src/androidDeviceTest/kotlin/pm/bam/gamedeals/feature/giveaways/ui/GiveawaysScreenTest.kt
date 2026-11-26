@@ -1,6 +1,12 @@
 package pm.bam.gamedeals.feature.giveaways.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import pm.bam.gamedeals.testing.RecordedCalls2
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -208,6 +214,17 @@ class GiveawaysScreenTest {
         composeTestRule.onNodeWithText(screenSemantics.rulesButton).performClick()
 
         composeTestRule.onNodeWithText(screenSemantics.rulesTitle).assertIsDisplayed()
+        // With a large display size and text the statement sits below the fold of the rules' scrolling list.
+        // Swipe the rules up until it's there; the sheet's list is rebuilt while it settles, so a single scroll can miss.
+        composeTestRule.waitUntil(10_000) {
+            composeTestRule.onAllNodesWithText(screenSemantics.rulesSponsor).fetchSemanticsNodes().isNotEmpty() ||
+                run {
+                    composeTestRule.onAllNodes(hasScrollAction() and hasAnyDescendant(hasText(screenSemantics.rulesTitle)))
+                        .onLast().performTouchInput { swipeUp() }
+                    false
+                }
+        }
+        composeTestRule.onNodeWithText(screenSemantics.rulesSponsor).performScrollTo()
         composeTestRule.onNodeWithText(screenSemantics.rulesSponsor).assertIsDisplayed()
     }
 
