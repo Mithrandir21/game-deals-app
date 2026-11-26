@@ -71,8 +71,11 @@ struct SaleCountdownProvider: TimelineProvider {
             let now = Date()
             let refresh = now.addingTimeInterval(Self.refreshAfter)
             var entries = [SaleCountdownEntry(date: now, countdown: sales.flatMap { SaleCalendar.countdown($0, at: now) }, failed: sales == nil)]
-            // A new entry each time a sale starts or ends before the next fetch, so "Starts in" turns into "Ends in".
-            let changes = (sales ?? []).flatMap { [$0.start, $0.end] }.filter { $0 > now && $0 < refresh }
+            // A new entry each time a sale starts or ends before the next fetch, so "Starts in" turns into "Ends in",
+            // and when a big sale comes within its lead window and takes over from a fest.
+            let changes = (sales ?? [])
+                .flatMap { sale in [sale.start, sale.end] + (sale.kind == .big ? [sale.start.addingTimeInterval(-SaleCalendar.bigSaleLead)] : []) }
+                .filter { $0 > now && $0 < refresh }
             for change in Set(changes).sorted() {
                 entries.append(SaleCountdownEntry(date: change, countdown: SaleCalendar.countdown(sales ?? [], at: change), failed: false))
             }

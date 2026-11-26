@@ -32,6 +32,8 @@ enum SaleLiveActivity {
                   sale.end.timeIntervalSince(now) <= window,
                   !Activity<SaleCountdownAttributes>.activities.contains(where: { $0.attributes.saleId == sale.id })
             else { return }
+            // The loads above can take a while; don't start a countdown for a sale that ended meanwhile.
+            guard Date() < sale.end else { return }
             let attributes = SaleCountdownAttributes(saleId: sale.id, saleName: sale.name, store: sale.store)
             let content = ActivityContent(state: SaleCountdownAttributes.ContentState(endsAt: sale.end), staleDate: sale.end)
             _ = try? Activity.request(attributes: attributes, content: content, pushType: nil)
