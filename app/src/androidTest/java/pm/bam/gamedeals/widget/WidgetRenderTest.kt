@@ -81,6 +81,7 @@ class WidgetRenderTest {
             for ((widthDp, heightDp) in sizesDp) {
                 val case = "$name ${widthDp}x${heightDp}dp font $fontScale"
                 val id = host.allocateAppWidgetId()
+                assertTrue("the test may bind widgets", manager.bindAppWidgetIdIfAllowed(id, provider, options(widthDp, heightDp)))
                 ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                     lateinit var view: AppWidgetHostView
                     var contentWidthDp = widthDp
@@ -97,10 +98,10 @@ class WidgetRenderTest {
                             addView(view, FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt()))
                         })
                     }
-                    assertTrue(
-                        "the test may bind widgets",
-                        manager.bindAppWidgetIdIfAllowed(id, provider, options(contentWidthDp, contentHeightDp)),
-                    )
+                    if (contentWidthDp != widthDp || contentHeightDp != heightDp) {
+                        manager.updateAppWidgetOptions(id, options(contentWidthDp, contentHeightDp))
+                        Thread.sleep(1_000)
+                    }
                     // The bind asks the widget for an update; wait until its views arrive and settle.
                     val texts = waitForTexts(scenario) { view }
                     if (texts.isEmpty()) {
@@ -132,7 +133,13 @@ class WidgetRenderTest {
         repeat(40) {
             Thread.sleep(500)
             var now: List<String> = emptyList()
-            scenario.onActivity { now = textViews(view()).map { it.text.toString() } }
+            scenario.onActivity {
+                val v = view()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && v.paddingLeft + v.paddingTop + v.paddingRight + v.paddingBottom > 0) {
+                    v.setPadding(0, 0, 0, 0)
+                }
+                now = textViews(v).map { it.text.toString() }
+            }
             if (now.isNotEmpty() && now == last) return now
             last = now
         }
