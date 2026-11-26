@@ -134,6 +134,23 @@ class BundleWatchCheckerTest {
     }
 
     @Test
+    fun a_source_that_failed_on_the_first_check_takes_note_on_its_first_good_load_instead_of_alerting() = runTest {
+        // Found by CodeRabbit on #336: an empty baseline from a failed first check turned every match into an alert.
+        seen.value = null
+        bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
+        giveaways.value = listOf(giveaway(id = 7, title = "Celeste (Steam) Giveaway"))
+        everySuspend { bundlesRepository.getBundles() } throws IllegalStateException("offline")
+        assertTrue(checker.collectNewAlerts().isEmpty(), "first check")
+
+        everySuspend { bundlesRepository.getBundles() } calls { bundles }
+        assertTrue(checker.collectNewAlerts().isEmpty(), "bundles load for the first time: note only")
+
+        bundles = bundles + bundle(2, "Fanatical", "celeste-id")
+        giveaways.value = giveaways.value + giveaway(id = 8, title = "Hades (Epic Games) Giveaway")
+        assertEquals(setOf("celeste-id", "hades-id"), checker.collectNewAlerts().map { it.gameId }.toSet(), "then new ones alert")
+    }
+
+    @Test
     fun the_first_check_takes_note_without_alerting() = runTest {
         seen.value = null
         bundles = listOf(bundle(1, "Humble Choice", "hades-id"))

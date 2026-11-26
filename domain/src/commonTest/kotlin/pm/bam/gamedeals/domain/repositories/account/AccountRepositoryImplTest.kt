@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.ItadUser
+import pm.bam.gamedeals.domain.repositories.bundlewatch.BundleWatchSeenStore
 import pm.bam.gamedeals.domain.source.ItadAccountSource
 import pm.bam.gamedeals.domain.source.ItadLoginSource
 import pm.bam.gamedeals.logging.analytics.Analytics
@@ -31,8 +32,14 @@ class AccountRepositoryImplTest {
     private val loginSource = FakeItadLoginSource()
     private val accountSource: ItadAccountSource = mock(MockMode.autoUnit)
     private val analytics = RecordingAnalytics()
+    private val bundleWatchSeen = object : BundleWatchSeenStore {
+        var value: Set<String>? = setOf("b:1:hades")
+        override suspend fun get() = value
+        override suspend fun replace(signatures: Set<String>) { value = signatures }
+        override suspend fun clear() { value = null }
+    }
 
-    private val repo = AccountRepositoryImpl(tokenStore, loginSource, accountSource, analytics)
+    private val repo = AccountRepositoryImpl(tokenStore, loginSource, accountSource, analytics, bundleWatchSeen)
 
     @Test
     fun login_returns_the_user_and_reports_success() = runTest {
@@ -75,6 +82,8 @@ class AccountRepositoryImplTest {
 
         assertEquals(1, tokenStore.clearCount)
         assertEquals(listOf(AnalyticsEvents.ACCOUNT_LOGOUT to emptyMap<String, Any>()), analytics.captured)
+        // So a different account signing in next isn't alerted against this one's bundle matches (CodeRabbit, #336).
+        assertNull(bundleWatchSeen.value, "bundle watch forgets what it has seen")
     }
 
     @Test
@@ -129,7 +138,7 @@ class AccountRepositoryImplTest {
     }
 
     private fun repoWith(store: FakeAuthTokenStore) =
-        AccountRepositoryImpl(store, loginSource, accountSource, analytics)
+        AccountRepositoryImpl(store, loginSource, accountSource, analytics, bundleWatchSeen)
 
     private fun login(result: String): Pair<String, Map<String, Any>> =
         AnalyticsEvents.ACCOUNT_LOGIN to mapOf("result" to result)

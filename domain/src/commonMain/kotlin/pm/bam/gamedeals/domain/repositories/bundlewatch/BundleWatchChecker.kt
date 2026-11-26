@@ -83,14 +83,22 @@ internal class BundleWatchCheckerImpl(
         val giveaways = giveawayMatches(waitlist)
         val matches = bundles.orEmpty() + giveaways.orEmpty()
         val seen = seenStore.get()
+        // A source that hasn't loaded since the first check is still taking note, so its first good load alerts nothing.
+        val bundlesNew = seen == null || BUNDLES_UNSEEN in seen
+        val giveawaysNew = seen == null || GIVEAWAYS_UNSEEN in seen
         // Remember only what is out there now, so the set can't grow without bound and a returning bundle alerts again.
-        // A source that failed to load keeps what it had, or its next good check would re-alert everything.
+        // A source that failed to load keeps what it had (its "not loaded yet" mark included), or its next good check
+        // would re-alert everything.
         val kept = seen.orEmpty().filter { signature ->
             (bundles == null && signature.startsWith(BUNDLE_SIGNATURE)) || (giveaways == null && signature.startsWith(GIVEAWAY_SIGNATURE))
         }
-        seenStore.replace(matches.map { it.signature }.toSet() + kept)
-        if (seen == null) return emptyList()
-        return matches.filter { it.signature !in seen }.distinctBy { it.signature }.map { it.alert }
+        val unseen = listOfNotNull(
+            BUNDLES_UNSEEN.takeIf { bundles == null && bundlesNew },
+            GIVEAWAYS_UNSEEN.takeIf { giveaways == null && giveawaysNew },
+        )
+        seenStore.replace(matches.map { it.signature }.toSet() + kept + unseen)
+        val alertable = (if (bundlesNew) emptyList() else bundles.orEmpty()) + (if (giveawaysNew) emptyList() else giveaways.orEmpty())
+        return alertable.filter { it.signature !in seen.orEmpty() }.distinctBy { it.signature }.map { it.alert }
     }
 
     /** Null when the bundles couldn't be loaded. */
@@ -159,6 +167,10 @@ internal class BundleWatchCheckerImpl(
         private const val ACTIVE = "Active"
         private const val BUNDLE_SIGNATURE = "b:"
         private const val GIVEAWAY_SIGNATURE = "g:"
+
+        // Marks a source that failed on the first check and hasn't loaded since (no real signature has a "?").
+        private const val BUNDLES_UNSEEN = "${BUNDLE_SIGNATURE}?"
+        private const val GIVEAWAYS_UNSEEN = "${GIVEAWAY_SIGNATURE}?"
         private const val GIVEAWAYS_MAX_AGE_MS = 6L * 60 * 60 * 1000
     }
 }
