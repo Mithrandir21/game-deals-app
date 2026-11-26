@@ -323,6 +323,27 @@ class DealSwipeViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun swiping_right_again_while_an_undo_is_still_taking_the_game_off_keeps_it_on_the_waitlist() = runTest {
+        // The add used to see the game still there, do nothing, and then the undo took it off (CodeRabbit on #336).
+        deck.pages[0] = page("a", "b")
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onSwipeRight(vm.top())
+        advanceUntilIdle()
+
+        toggleGate = CompletableDeferred()
+        vm.onUndo()
+        advanceUntilIdle()
+        vm.onSwipeRight(vm.top())
+        advanceUntilIdle()
+        toggleGate?.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue("a" in waitlistIds.value)
+        assertEquals(1, vm.state.value.addedCount)
+    }
+
+    @Test
     fun undo_pressed_twice_quickly_takes_back_once() = runTest {
         deck.pages[0] = page("a", "b", "c")
         val vm = viewModel()

@@ -115,6 +115,9 @@ internal class DealSwipeViewModel(
 
     private var lastSwipe: LastSwipe? = null
 
+    // The last undo's write, so a new add of that game waits for it instead of seeing the game as still added.
+    private var pendingUndo: Job? = null
+
     init {
         viewModelScope.launch {
             accountRepository.observeAuthState()
@@ -138,7 +141,7 @@ internal class DealSwipeViewModel(
 
     fun onSwipeRight(deal: Deal) {
         if (!takeTop(deal)) return
-        lastSwipe = LastSwipe(deal, right = true, write = viewModelScope.async { add(deal) })
+        lastSwipe = LastSwipe(deal, right = true, write = addAfterUndo(deal))
         mutableState.update { it.copy(canUndo = true) }
     }
 
@@ -160,7 +163,7 @@ internal class DealSwipeViewModel(
         mutableState.update {
             it.copy(cards = (listOf(swipe.deal) + it.cards).toImmutableList(), canUndo = false, status = Status.READY)
         }
-        viewModelScope.launch {
+        pendingUndo = viewModelScope.launch {
             val wrote = swipe.write.await()
             if (!swipe.right) {
                 runCatching { dealSwipeRepository.unskip(swipe.deal.gameID) }
@@ -183,7 +186,7 @@ internal class DealSwipeViewModel(
      */
     fun onRetryAdd(deal: Deal) {
         if (mutableState.value.cards.any { it.dealID == deal.dealID }) return
-        val retry = viewModelScope.async { add(deal) }
+        val retry = addAfterUndo(deal)
         val last = lastSwipe
         if (last != null && last.right && last.deal.dealID == deal.dealID) lastSwipe = LastSwipe(deal, right = true, write = retry)
     }
@@ -193,6 +196,19 @@ internal class DealSwipeViewModel(
         if (mutableState.value.status != Status.FAILED) return
         mutableState.update { it.copy(status = Status.LOADING, itadBusy = false) }
         refill()
+    }
+
+    /**
+     * [add] once the last undo's write has landed, so a game swiped right again while an undo is still taking it off
+     * isn't seen as already added and then removed. The undo is picked here, before the add starts, so an undo made
+     * after this swipe (which waits for this add) is never waited on in turn.
+     */
+    private fun addAfterUndo(deal: Deal): Deferred<Boolean> {
+        val undo = pendingUndo
+        return viewModelScope.async {
+            undo?.join()
+            add(deal)
+        }
     }
 
     /** Adds [deal]'s game to the waitlist; true only when this call added it. */
