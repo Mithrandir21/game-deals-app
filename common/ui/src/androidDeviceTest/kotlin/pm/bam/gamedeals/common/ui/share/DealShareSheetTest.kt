@@ -1,6 +1,12 @@
 package pm.bam.gamedeals.common.ui.share
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -17,6 +24,7 @@ import org.junit.Test
 import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
 import pm.bam.gamedeals.common.ui.platform.PlatformActions
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
+import java.io.File
 
 /** The card preview that opens before a deal is shared (matrix 3.2 and 3.4). */
 class DealShareSheetTest {
@@ -63,6 +71,25 @@ class DealShareSheetTest {
             }
         }
         return sharer
+    }
+
+    @Test
+    fun with_a_cover_share_is_held_until_the_art_has_loaded_then_sends_the_image() {
+        // A slow cover was shared as an empty box (CodeRabbit on #336). Local art loads quickly but not at once.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val art = File(context.cacheDir, "share-sheet-art-${System.nanoTime()}.png").apply {
+            outputStream().use { Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val actions = RecordingActions()
+        val sharer = show(actions)
+        composeTestRule.runOnIdle { sharer.share(share.copy(card = card.copy(coverUrl = Uri.fromFile(art).toString()))) }
+
+        composeTestRule.waitUntil(10_000) {
+            composeTestRule.onAllNodes(hasText("Share") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Share").performScrollTo().performClick()
+        composeTestRule.waitUntil(5_000) { actions.images.isNotEmpty() }
+        art.delete()
     }
 
     @Test

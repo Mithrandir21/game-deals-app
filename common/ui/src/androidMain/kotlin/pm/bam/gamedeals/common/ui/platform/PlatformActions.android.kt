@@ -50,12 +50,14 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
     }
 
     /**
-     * Writes [png] into the cache folder the app's FileProvider exposes and returns its content URI. Earlier share
-     * images are removed first: nothing is kept once a newer one is shared.
+     * Writes [png] into the cache folder the app's FileProvider exposes and returns its content URI. Share images
+     * older than [SHARE_IMAGE_KEEP_MS] are removed first: a recent one stays, because the app it went to may read it
+     * only later (a draft, a slow upload), and a share read grant doesn't keep a deleted file.
      */
     private fun writeShareImage(png: ByteArray): Uri {
         val dir = File(context.cacheDir, SHARE_IMAGE_DIR).apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        val cutoff = System.currentTimeMillis() - SHARE_IMAGE_KEEP_MS
+        dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
         val file = File(dir, "game-deals-${System.currentTimeMillis()}.png").apply { writeBytes(png) }
         return FileProvider.getUriForFile(context, context.packageName + SHARE_IMAGE_AUTHORITY_SUFFIX, file)
     }
@@ -120,6 +122,9 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
  */
 const val SHARE_IMAGE_AUTHORITY_SUFFIX = ".shareimages"
 private const val SHARE_IMAGE_DIR = "shared"
+
+/** How long a shared card image stays for the app it went to. Android may clear the cache folder sooner. */
+private const val SHARE_IMAGE_KEEP_MS = 24L * 60 * 60 * 1000
 
 @Composable
 actual fun rememberPlatformActions(): PlatformActions {

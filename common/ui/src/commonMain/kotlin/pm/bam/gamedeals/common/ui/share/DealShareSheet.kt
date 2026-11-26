@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -131,6 +133,13 @@ fun DealShareSheet(sharer: DealSharer) {
     val capture = rememberShareCardCapture()
     val scope = rememberCoroutineScope()
     var failed by remember(share) { mutableStateOf(false) }
+    // The picture waits for the art, or a slow cover would be shared as an empty box. With no cover the placeholder
+    // shows at once; a load that never settles stops holding it back after ART_WAIT_MS.
+    var artSettled by remember(share) { mutableStateOf(card.coverUrl == null) }
+    LaunchedEffect(share) {
+        delay(ART_WAIT_MS)
+        artSettled = true
+    }
     val sheetColor = BottomSheetDefaults.ContainerColor
 
     // Open fully, so the Share button shows without dragging; the column scrolls on short screens.
@@ -153,6 +162,7 @@ fun DealShareSheet(sharer: DealSharer) {
             DealShareCardView(
                 card = card,
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().captureContent(capture, sheetColor),
+                onArtSettled = { artSettled = true },
             )
             Button(
                 onClick = {
@@ -166,6 +176,7 @@ fun DealShareSheet(sharer: DealSharer) {
                         }
                     }
                 },
+                enabled = artSettled,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(Res.string.deal_share_button))
@@ -193,7 +204,7 @@ fun DealShareSheet(sharer: DealSharer) {
  * the app), the end date and the app's name.
  */
 @Composable
-fun DealShareCardView(card: DealShareCard, modifier: Modifier = Modifier) {
+fun DealShareCardView(card: DealShareCard, modifier: Modifier = Modifier, onArtSettled: () -> Unit = {}) {
     Card(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
@@ -207,6 +218,8 @@ fun DealShareCardView(card: DealShareCard, modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 error = painterResource(Res.drawable.videogame_thumb),
                 fallback = painterResource(Res.drawable.videogame_thumb),
+                onSuccess = { onArtSettled() },
+                onError = { onArtSettled() },
                 modifier = Modifier.fillMaxSize(),
             )
             DealBadgeCluster(
@@ -287,3 +300,6 @@ private fun DealShareCardView_Preview() {
         )
     }
 }
+
+/** The longest the Share button waits for the cover art before sharing whatever the card shows. */
+private const val ART_WAIT_MS = 10_000L
