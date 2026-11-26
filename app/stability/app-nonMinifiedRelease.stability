@@ -27,11 +27,13 @@ internal fun pm.bam.gamedeals.navigation.NavGraph(modifier: androidx.compose.ui.
     - navActions: RUNTIME (requires runtime check)
 
 @Composable
-private fun pm.bam.gamedeals.widget.CompactSaleCountdownLines(state: pm.bam.gamedeals.widget.SaleCountdownUi): kotlin.Unit
+private fun pm.bam.gamedeals.widget.CompactSaleCountdownLines(state: pm.bam.gamedeals.widget.SaleCountdownUi, withName: kotlin.Boolean, maxHeadlineLines: kotlin.Int): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (marked @Stable or @Immutable)
+    - withName: STABLE (primitive type)
+    - maxHeadlineLines: STABLE (primitive type)
 
 @Composable
 private fun pm.bam.gamedeals.widget.DealRow(deal: pm.bam.gamedeals.widget.WidgetDeal): kotlin.Unit
@@ -127,11 +129,22 @@ internal fun pm.bam.gamedeals.widget.WidgetHeader(text: kotlin.Int, icon: kotlin
     - icon: STABLE (primitive type)
 
 @Composable
-internal fun pm.bam.gamedeals.widget.WidgetMessage(text: kotlin.Int): kotlin.Unit
+internal fun pm.bam.gamedeals.widget.WidgetHeaderAndMessage(header: kotlin.Int, icon: kotlin.Int, message: kotlin.Int, size: androidx.compose.ui.unit.DpSize): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - header: STABLE (primitive type)
+    - icon: STABLE (primitive type)
+    - message: STABLE (primitive type)
+    - size: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun pm.bam.gamedeals.widget.WidgetMessage(text: kotlin.Int, maxLines: kotlin.Int): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - text: STABLE (primitive type)
+    - maxLines: STABLE (primitive type)
 
 @Composable
 internal fun pm.bam.gamedeals.widget.WidgetThumbnail(bitmap: android.graphics.Bitmap?, modifier: androidx.glance.GlanceModifier): kotlin.Unit
@@ -140,4 +153,11 @@ internal fun pm.bam.gamedeals.widget.WidgetThumbnail(bitmap: android.graphics.Bi
   params:
     - bitmap: UNSTABLE (Java class; stability cannot be inferred)
     - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun pm.bam.gamedeals.widget.widgetRowsAtTextSize(size: androidx.compose.ui.unit.DpSize): kotlin.Int
+  skippable: false
+  restartable: false
+  params:
+    - size: STABLE (marked @Stable or @Immutable)
 
