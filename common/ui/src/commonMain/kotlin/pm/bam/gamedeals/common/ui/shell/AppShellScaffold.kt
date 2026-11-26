@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -57,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
@@ -230,7 +232,17 @@ fun GameDealsAppShell(
                             // The unread tally lives on the toolbar's notification bell, not here — one
                             // on-screen surface for the signal rather than two showing the same number.
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.label)) },
+                            // One line, shrinking a little if it must: with a large display size or the largest text,
+                            // "Giveaways" and "Account" otherwise broke mid-word onto a second line.
+                            label = {
+                                val labelSize = MaterialTheme.typography.labelMedium.fontSize
+                                Text(
+                                    text = stringResource(tab.label),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = labelSize * 0.7f, maxFontSize = labelSize),
+                                )
+                            },
                         )
                     }
                 }
