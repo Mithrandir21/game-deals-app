@@ -171,11 +171,12 @@ internal class GamePageViewModel(
 
         if (gameDetails == null && igdbGame == null) {
             // No usable data on either side. ITAD saying the id doesn't exist → NotFound (a shared link to a removed or
-            // mistyped game); another thrown fetch → retryable Error; otherwise it's a genuine miss.
+            // mistyped game, or a list row for a game ITAD has since removed: retrying can't help); another thrown
+            // fetch → retryable Error; otherwise it's a genuine miss.
             val errored = dealsState is SectionState.Error || igdbResolution.state is SectionState.Error
             emit(
                 when {
-                    dealsNotFound && titleArg == null -> GamePageData.NotFound
+                    dealsNotFound -> GamePageData.NotFound
                     errored -> GamePageData.Error
                     titleArg != null -> GamePageData.NoMatch(titleArg)
                     else -> GamePageData.Error

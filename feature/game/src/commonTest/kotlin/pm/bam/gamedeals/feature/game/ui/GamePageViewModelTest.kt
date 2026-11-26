@@ -329,6 +329,14 @@ class GamePageViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun a_list_row_for_a_game_itad_has_since_removed_is_not_found_rather_than_an_error() = runTest {
+        // With a title passed along, a 404 offered Retry, which can't help (CodeRabbit on #336).
+        everySuspend { gamesRepository.getGameDetails("g1") } calls { throw HttpFailure(404) }
+
+        assertEquals(GamePageViewModel.GamePageData.NotFound, loadState(mapOf("gameId" to "g1", "title" to "Halo")))
+    }
+
+    @Test
     fun other_failures_on_a_link_stay_a_retryable_error() = runTest {
         everySuspend { gamesRepository.getGameDetails("g1") } calls { throw HttpFailure(429) }
 
