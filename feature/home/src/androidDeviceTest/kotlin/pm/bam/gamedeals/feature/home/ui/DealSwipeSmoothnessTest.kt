@@ -32,6 +32,7 @@ import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepository
 import pm.bam.gamedeals.feature.home.ui.DealSwipeViewModel.State
 import pm.bam.gamedeals.feature.home.ui.DealSwipeViewModel.Status
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * How smoothly the swipe deck moves on this phone, for real-device runs (Bam's bar, 2026-11-25: under 10% janky frames
@@ -63,11 +64,12 @@ class DealSwipeSmoothnessTest {
             override suspend fun getSignals(gameIds: Collection<String>) = emptyMap<String, GameSignals>()
         }
 
+        val taken = AtomicInteger() // cards the deck let go: tells a phone that drew nothing apart from one that got no swipes
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {
                     var state by remember { mutableStateOf(State(status = Status.READY, cards = deck.toImmutableList())) }
-                    val dropTop = { state = state.copy(cards = state.cards.drop(1).toImmutableList()) }
+                    val dropTop = { taken.incrementAndGet(); state = state.copy(cards = state.cards.drop(1).toImmutableList()) }
                     GameDealsTheme {
                         CompositionLocalProvider(LocalGameSignals provides signals) {
                             DealSwipeContent(
@@ -98,10 +100,10 @@ class DealSwipeSmoothnessTest {
             val total = Regex("""Total frames rendered: (\d+)""").find(report)?.groupValues?.get(1)?.toInt() ?: 0
             val janky = Regex("""Janky frames: (\d+) \(([\d.]+)%\)""").find(report)
             val jankyPercent = janky?.groupValues?.get(2)?.toDouble() ?: 100.0
-            Log.i(TAG, "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT}: $total frames, ${janky?.groupValues?.get(1)} janky ($jankyPercent%)")
+            Log.i(TAG, "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT}: $total frames, ${janky?.groupValues?.get(1)} janky ($jankyPercent%), ${taken.get()} cards taken")
 
             assumeFalse("emulator: frame timing isn't meaningful", isEmulator())
-            assertTrue("only $total frames drawn for $SWIPES swipes", total >= SWIPES * 5)
+            assertTrue("only $total frames drawn for $SWIPES swipes (${taken.get()} cards taken)", total >= SWIPES * 5)
             assertTrue("$jankyPercent% janky frames over $total frames ($MAX_JANKY_PERCENT% allowed)", jankyPercent < MAX_JANKY_PERCENT)
         }
     }

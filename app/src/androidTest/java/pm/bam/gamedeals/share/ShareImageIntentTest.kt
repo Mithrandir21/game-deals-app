@@ -6,9 +6,11 @@ import android.net.Uri
 import androidx.core.content.IntentCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,11 +48,19 @@ class ShareImageIntentTest {
     }
 
     @Test
-    fun only_the_newest_image_is_kept() = runBlocking {
+    fun a_recent_image_stays_for_the_app_it_went_to_and_a_day_old_one_is_cleared() = runBlocking {
+        val dir = File(app.cacheDir, "shared").apply { deleteRecursively() }
         val actions = AndroidPlatformActions(context)
         actions.shareImage(png, text)
+        val old = dir.listFiles()!!.single()
+        assertTrue(old.setLastModified(System.currentTimeMillis() - 25L * 60 * 60 * 1000))
+
+        delay(5) // image names carry the time in milliseconds
+        actions.shareImage(png, text)
+        assertFalse(old.exists())
+        delay(5)
         actions.shareImage(png, text)
 
-        assertEquals(1, File(app.cacheDir, "shared").listFiles()!!.size)
+        assertEquals(2, dir.listFiles()!!.size)
     }
 }
