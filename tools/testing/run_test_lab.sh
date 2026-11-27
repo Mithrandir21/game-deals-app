@@ -68,7 +68,8 @@ command=(gcloud firebase test android run --quiet --project "$project"
   --directories-to-pull /sdcard/Android/data/pm.bam.gamedeals/files
   --results-history-name "Game Deals device pass"
   --results-dir "game-deals/$stamp")
-[[ -n "$classes" ]] && command+=(--test-targets "class $classes")
+# gcloud splits --test-targets on commas, so each class needs its own "class " prefix.
+[[ -n "$classes" ]] && command+=(--test-targets "class ${classes//,/,class }")
 # MockK can't mock final classes before Android 9, and on Android 9 to 11 its class rewriting makes the app crash as
 # soon as an activity is printed (it looks for an Android 12 class). Tests that use it run on the newer phones only.
 if [[ $skip_mockk -eq 1 && -z "$classes" ]]; then

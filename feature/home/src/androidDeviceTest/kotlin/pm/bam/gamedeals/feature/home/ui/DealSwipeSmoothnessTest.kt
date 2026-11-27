@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -91,8 +94,8 @@ class DealSwipeSmoothnessTest {
             shell("dumpsys gfxinfo ${context.packageName} reset")
             repeat(SWIPES) { swipe ->
                 val y = height * 45 / 100
-                if (swipe % 2 == 0) shell("input swipe ${width / 4} $y ${width * 9 / 10} $y 220")
-                else shell("input swipe ${width * 3 / 4} $y ${width / 10} $y 220")
+                if (swipe % 2 == 0) swipe(fromX = width / 4, toX = width * 9 / 10, y = y)
+                else swipe(fromX = width * 3 / 4, toX = width / 10, y = y)
                 Thread.sleep(450)
             }
             val report = shell("dumpsys gfxinfo ${context.packageName}")
@@ -125,6 +128,28 @@ class DealSwipeSmoothnessTest {
 
     private fun isEmulator() = Build.HARDWARE in setOf("ranchu", "goldfish") || Build.FINGERPRINT.contains("generic")
 
+    /**
+     * A 220 ms finger drag, sent through the test's own input channel. The shell's `input swipe` never reached the app
+     * on the moto g96 in Test Lab (no frames, no cards taken), while this channel is the one every other device test uses.
+     */
+    private fun swipe(fromX: Int, toX: Int, y: Int) {
+        val automation = instrumentation.uiAutomation
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float, time: Long) {
+            val event = MotionEvent.obtain(down, time, action, x, y.toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            automation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, fromX.toFloat(), down)
+        for (step in 1..SWIPE_STEPS) {
+            val time = down + SWIPE_MS * step / SWIPE_STEPS
+            SystemClock.sleep((time - SystemClock.uptimeMillis()).coerceAtLeast(0))
+            send(MotionEvent.ACTION_MOVE, fromX + (toX - fromX) * step / SWIPE_STEPS.toFloat(), time)
+        }
+        send(MotionEvent.ACTION_UP, toX.toFloat(), SystemClock.uptimeMillis())
+    }
+
     private fun shell(command: String): String =
         instrumentation.uiAutomation.executeShellCommand(command).use { pfd ->
             java.io.FileInputStream(pfd.fileDescriptor).bufferedReader().readText()
@@ -134,6 +159,8 @@ class DealSwipeSmoothnessTest {
         const val TAG = "DealSwipeSmoothness"
         const val SWIPES = 30
         const val MAX_JANKY_PERCENT = 10.0
+        const val SWIPE_MS = 220L
+        const val SWIPE_STEPS = 20
         val ART_COLOURS = listOf(Color.RED, Color.BLUE, Color.GREEN, Color.MAGENTA, Color.CYAN, Color.YELLOW, Color.DKGRAY, Color.LTGRAY)
         val STORES = persistentMapOf(61 to Store(storeID = 61, storeName = "Steam", isActive = true, images = StoreImages("", "", "")))
     }
