@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -22,48 +23,50 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 import pm.bam.gamedeals.common.ui.components.StoreIcon
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
+import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.feature.game.generated.resources.Res
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_bundle_games_count
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_bundles
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_history_empty
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_prices_empty
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_regions_empty
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_regions_error
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_regions_expander
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_regions_loading_cd
-import pm.bam.gamedeals.feature.game.generated.resources.game_screen_list_item_savings_label
-import pm.bam.gamedeals.feature.game.generated.resources.game_screen_share_action
-import pm.bam.gamedeals.feature.game.generated.resources.game_screen_store_deal_row_description
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_bundles
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_value_per_hour_subtitle
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_value_per_hour_title
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_value_per_hour_value
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_list_item_savings_label
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_share_action
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_store_deal_row_description
 import pm.bam.gamedeals.feature.game.ui.GamePageViewModel.GamePageData
 import pm.bam.gamedeals.logging.analytics.Analytics
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import org.jetbrains.compose.ui.tooling.preview.Preview
-import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
-import androidx.compose.material3.Surface
 
 // ----- Deal tab -------------------------------------------------------------------------------------------
 
@@ -224,9 +227,15 @@ private fun StoreGameDealRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StoreIcon(storeName = store.storeName, iconUrl = store.iconUrl, iconSize = GameDealsCustomTheme.spacing.large, contentDescription = null)
+                // One line, shrinking a little if it must: on a Galaxy A16 at normal text size "GreenManGaming" broke
+                // mid-word onto a second line. The row's description still reads the whole name.
+                val nameSize = LocalTextStyle.current.fontSize
                 Text(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.medium),
                     text = store.storeName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = nameSize * 0.7f, maxFontSize = nameSize),
                 )
                 Text(
                     modifier = Modifier.padding(GameDealsCustomTheme.spacing.medium),

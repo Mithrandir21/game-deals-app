@@ -1,8 +1,10 @@
 package pm.bam.gamedeals.feature.game.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import pm.bam.gamedeals.testing.RecordedCalls0
-import pm.bam.gamedeals.testing.RecordedCalls1
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,6 +12,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -18,27 +23,35 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import org.jetbrains.compose.resources.stringResource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.koin.compose.KoinApplication
+import org.koin.dsl.module
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.GameDetails
+import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.feature.game.generated.resources.Res
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_message
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_search_button
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_error
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_stats_empty
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_community
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_collection_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_msg
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_retry
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_favourite_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_ignore_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_loading_indicator
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_more_actions
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_navigation_back_button
-import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_retry
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_error
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_stats_empty
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_community
 import pm.bam.gamedeals.feature.game.ui.GamePageViewModel.GamePageData
+import pm.bam.gamedeals.logging.analytics.Analytics
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 
 /**
  * Device UI coverage for the unified [GamePageScreen] (epic #291), expanded from the original title-only
@@ -90,6 +103,33 @@ class GamePageScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun a_long_store_name_stays_on_one_line_on_a_narrow_phone() {
+        // Found by Test Lab's crawler on a Galaxy A16: "GreenManGaming" broke mid-word onto a second line.
+        val store = Store(storeID = 36, storeName = "GreenManGaming", isActive = true, images = Store.StoreImages("", "", ""))
+        val deal = GameDetails.GameDeal(
+            storeID = 36, dealID = "d", priceValue = 17.21, priceDenominated = "$17.21",
+            retailPriceValue = 29.99, retailPriceDenominated = "$29.99", savings = 43,
+        )
+        every { viewModel.uiState } returns MutableStateFlow(dataState().copy(dealDetails = persistentListOf(StoreDealPair(store, deal))))
+        composeTestRule.setContent {
+            // The store row records click-throughs.
+            KoinApplication(application = { modules(module { single<Analytics> { mockk(relaxed = true) } }) }) {
+                GameDealsTheme {
+                    Box(Modifier.width(360.dp)) {
+                        GamePageScreen(onBack = onBack, goToWeb = { _, _ -> }, onSearchDealsByTitle = onSearchByTitle, viewModel = viewModel)
+                    }
+                }
+            }
+        }
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText("GreenManGaming", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse("the name is cut short", layouts.single().hasVisualOverflow)
     }
 
     @Test
