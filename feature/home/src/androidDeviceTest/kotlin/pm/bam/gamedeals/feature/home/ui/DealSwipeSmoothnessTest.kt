@@ -94,8 +94,10 @@ class DealSwipeSmoothnessTest {
             shell("dumpsys gfxinfo ${context.packageName} reset")
             repeat(SWIPES) { swipe ->
                 val y = height * 45 / 100
-                if (swipe % 2 == 0) swipe(fromX = width / 4, toX = width * 9 / 10, y = y)
-                else swipe(fromX = width * 3 / 4, toX = width / 10, y = y)
+                // Start near the middle: on a tablet or an open foldable the card is narrower than the screen and
+                // centred, so a drag from a quarter of the way in starts beside it and moves nothing.
+                if (swipe % 2 == 0) swipe(fromX = width * 2 / 5, toX = width * 19 / 20, y = y)
+                else swipe(fromX = width * 3 / 5, toX = width / 20, y = y)
                 Thread.sleep(450)
             }
             val report = shell("dumpsys gfxinfo ${context.packageName}")
