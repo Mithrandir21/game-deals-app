@@ -8,6 +8,7 @@ import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.domain.repositories.bundlewatch.BundleWatchChecker
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseChecker
@@ -88,11 +89,37 @@ class NotificationPollTest {
     @Test
     fun a_sync_failure_propagates_so_the_worker_can_retry() = runTest {
         everySuspend { sync.syncAndCollectNew() } throws RuntimeException("boom")
+        everySuspend { checker.collectCrossedAlerts() } returns emptyList()
 
         assertFailsWith<RuntimeException> { runNotificationPoll(sync, checker, presenter, reminder, bundleWatch, flags) }
 
         verifySuspend(exactly(0)) { presenter.present(any()) }
         verifySuspend(exactly(1)) { reminder.sync() }
+    }
+
+    @Test
+    fun a_sync_failure_still_delivers_the_franchise_and_bundle_alerts_before_it_propagates() = runTest {
+        val franchise = listOf(alert("f1"))
+        val bundles = listOf(alert("b1"))
+        everySuspend { sync.syncAndCollectNew() } throws RuntimeException("itad down")
+        everySuspend { checker.collectCrossedAlerts() } returns franchise
+        everySuspend { bundleWatch.collectNewAlerts() } returns bundles
+
+        assertFailsWith<RuntimeException> { runNotificationPoll(sync, checker, presenter, reminder, bundleWatch, flags) }
+
+        verifySuspend(exactly(1)) { presenter.present(franchise + bundles) }
+        verifySuspend(exactly(1)) { reminder.onSummaryPosted() }
+    }
+
+    @Test
+    fun a_cancelled_franchise_check_stops_the_poll() = runTest {
+        everySuspend { sync.syncAndCollectNew() } returns listOf(alert("n1"))
+        everySuspend { checker.collectCrossedAlerts() } throws CancellationException("stopped")
+
+        assertFailsWith<CancellationException> { runNotificationPoll(sync, checker, presenter, reminder, bundleWatch, flags) }
+
+        verifySuspend(exactly(0)) { bundleWatch.collectNewAlerts() }
+        verifySuspend(exactly(0)) { presenter.present(any()) }
     }
 
     @Test

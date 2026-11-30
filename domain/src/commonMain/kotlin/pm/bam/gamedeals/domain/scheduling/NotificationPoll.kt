@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.domain.scheduling
 
+import kotlinx.coroutines.CancellationException
 import pm.bam.gamedeals.domain.repositories.bundlewatch.BundleWatchChecker
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseChecker
 import pm.bam.gamedeals.domain.repositories.notifications.NotificationPresenter
@@ -15,8 +16,8 @@ import pm.bam.gamedeals.logging.featureflags.FeatureFlags
  * alerts to the platform [NotificationPresenter]. Extracted from the Android [NotificationPollWorker] so the
  * present-only-when-there's-something guard is unit-testable (and reusable by the iOS BGTask handler).
  *
- * An ITAD-sync failure propagates so the caller (the worker) can map it to a WorkManager retry; the
- * franchise check is best-effort and never fails the poll (a still-delivered ITAD sync shouldn't be lost
+ * An ITAD-sync failure propagates so the caller (the worker) can map it to a WorkManager retry, but only after the
+ * other alerts are handed over; the franchise check is best-effort and never fails the poll (a still-delivered ITAD sync shouldn't be lost
  * because IGDB/ITAD pricing hiccuped). The Winter Sale reminder is aligned first and told about a posted summary;
  * it never throws, so it can't fail the poll either. The remote switches are refreshed first, so the bundle check
  * follows its [FeatureFlag.BundleWatch] switch.
@@ -32,13 +33,26 @@ internal suspend fun runNotificationPoll(
     // The poll is also how switches reach a phone whose app isn't opened; never throws.
     featureFlags.awaitRefresh()
     reminder.sync()
-    val syncAlerts = sync.syncAndCollectNew()
-    val franchiseAlerts = runCatching { checker.collectCrossedAlerts() }.getOrDefault(emptyList())
+    // A failed ITAD sync must not hold back the followed-franchise and bundle alerts, which don't need the account.
+    // It is rethrown once those are out, so the worker still retries; their own "seen" records stop a repeat then.
+    val syncAlerts = catchingFailure { sync.syncAndCollectNew() }
+    val franchiseAlerts = catchingFailure { checker.collectCrossedAlerts() }.getOrDefault(emptyList())
     // Never throws; signed out it is empty. Switched off, it is skipped, so it carries on from what it had seen.
     val bundleAlerts = if (featureFlags.isEnabled(FeatureFlag.BundleWatch)) bundleWatch.collectNewAlerts() else emptyList()
-    val alerts = syncAlerts + franchiseAlerts + bundleAlerts
+    val alerts = syncAlerts.getOrDefault(emptyList()) + franchiseAlerts + bundleAlerts
     if (alerts.isNotEmpty()) {
         presenter.present(alerts)
         reminder.onSummaryPosted()
     }
+    syncAlerts.getOrThrow()
 }
+
+/** Like `runCatching`, but a cancelled poll stops here instead of carrying on as if a check had merely failed. */
+private suspend fun <T> catchingFailure(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
