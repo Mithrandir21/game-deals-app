@@ -140,6 +140,14 @@ test("if only the prices call fails, the game page still renders without prices"
   assert.doesNotMatch(html, /class="stores"/);
 });
 
+test("a prices answer that isn't a list counts as prices that didn't load, not as no store selling it", async () => {
+  const itad = fakeItad({ pricesBody: { error: "not a list" } });
+  const response = await handleShareRequest(request(`/g/${ID}`), env, undefined, { fetch: itad.fetch, cache: null });
+  const html = await response.text();
+  assert.match(html, /Prices are unavailable just now/);
+  assert.doesNotMatch(html, /No store is selling it/);
+});
+
 test("a second visit from the same country is served from the edge cache", async () => {
   const cache = fakeCache();
   const itad = fakeItad();

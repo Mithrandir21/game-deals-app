@@ -306,8 +306,7 @@ test("an ITAD answer of the wrong shape still stores a row, with what can't be r
   assert.equal(stored.waitlisted, null);
   assert.equal(stored.steamAppId, null);
   assert.equal(stored.releaseYear, null);
-  assert.equal(stored.weeklyMaxCut.length, WEEKS);
-  assert.ok(stored.weeklyMaxCut.every((cut) => cut === 0));
+  assert.deepEqual(stored.weeklyMaxCut, [], "an unreadable history is no weeks, not two years without a sale");
   const next = await ask(db, [ID], { now: NOW + 60_000 });
   assert.deepEqual(Object.keys(next.body.games), [ID], "the row is served");
 });

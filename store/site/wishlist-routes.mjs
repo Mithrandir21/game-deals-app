@@ -195,8 +195,9 @@ async function loadPrices(io, headers, ids, country) {
     signal: io.signal,
   });
   if (!response.ok) return result;
-  const body = await response.json();
-  const entries = Array.isArray(body) ? body : [];
+  const entries = await response.json();
+  // An answer that isn't a list says nothing about these games, so they stay "price unavailable" and nothing is kept.
+  if (!Array.isArray(entries)) return result;
   for (const id of missing) {
     const entry = entries.find((e) => e && e.id === id);
     const deals = Array.isArray(entry?.deals) ? entry.deals.filter(isUsableDeal) : [];

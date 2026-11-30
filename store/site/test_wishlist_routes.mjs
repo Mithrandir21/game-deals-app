@@ -32,7 +32,7 @@ const prices = [
   { id: ID2, historyLow: null, deals: [] },
 ];
 
-function fakeItad({ infoStatus = () => 200, pricesStatus = 200 } = {}) {
+function fakeItad({ infoStatus = () => 200, pricesStatus = 200, pricesBody = null } = {}) {
   const calls = [];
   const fetch = async (url, init = {}) => {
     calls.push({ url, init });
@@ -43,7 +43,7 @@ function fakeItad({ infoStatus = () => 200, pricesStatus = 200 } = {}) {
     }
     if (url.includes("/games/prices/v3")) {
       const asked = JSON.parse(init.body);
-      return new Response(JSON.stringify(prices.filter((p) => asked.includes(p.id))), { status: pricesStatus });
+      return new Response(JSON.stringify(pricesBody ?? prices.filter((p) => asked.includes(p.id))), { status: pricesStatus });
     }
     throw new Error(`unexpected ${url}`);
   };
@@ -210,6 +210,15 @@ test("if only the prices call fails, the games still show without prices", async
   assert.match(html, /Price unavailable right now/);
   assert.doesNotMatch(html, /Not on sale anywhere/);
   assert.doesNotMatch(html, /class="buy"/);
+});
+
+test("a prices answer that isn't a list shows the prices as unavailable and caches none of them", async () => {
+  const cache = fakeCache();
+  const response = await visit(`/w/${ENC}`, { fetch: fakeItad({ pricesBody: { error: "not a list" } }).fetch, cache });
+  const html = await response.text();
+  assert.match(html, /Price unavailable right now/);
+  assert.doesNotMatch(html, /Not on sale anywhere/);
+  assert.ok([...cache.store.keys()].every((key) => !key.includes("/price/")), "no price is kept");
 });
 
 test("a missing API key fails safe instead of calling ITAD without one", async () => {

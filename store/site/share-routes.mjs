@@ -136,9 +136,11 @@ export async function loadGame(fetchImpl, apiKey, gameId, country, timeoutMs = I
   // Prices are best-effort: a game page without prices still beats an error.
   let deals = [];
   let historyLow = null;
-  if (pricesResponse.ok) {
-    const prices = await pricesResponse.json();
-    const entry = Array.isArray(prices) ? prices.find((p) => p && p.id === gameId) : null;
+  // An answer that isn't a list says nothing about the stores either, so it counts as prices that didn't load.
+  const prices = pricesResponse.ok ? await pricesResponse.json() : null;
+  const pricesLoaded = Array.isArray(prices);
+  if (pricesLoaded) {
+    const entry = prices.find((p) => p && p.id === gameId);
     if (entry) {
       deals = Array.isArray(entry.deals) ? entry.deals.filter(isUsableDeal) : [];
       historyLow = entry.historyLow?.all ?? null;
@@ -146,7 +148,7 @@ export async function loadGame(fetchImpl, apiKey, gameId, country, timeoutMs = I
   }
   deals.sort((a, b) => a.price.amount - b.price.amount);
   return {
-    pricesLoaded: pricesResponse.ok,
+    pricesLoaded,
     id: gameId,
     title: info.title,
     image: firstHttps(info.assets?.banner600, info.assets?.banner400, info.assets?.boxart, info.assets?.banner300),

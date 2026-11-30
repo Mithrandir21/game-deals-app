@@ -136,17 +136,19 @@ export async function loadSignals(fetchImpl, apiKey, id, now) {
   if (!historyResponse.ok) throw new Error(`ITAD history ${historyResponse.status}`);
   const info = await infoResponse.json();
   const history = await historyResponse.json();
-  return toSignals(info, Array.isArray(history) ? history : [], now);
+  // Anything but a list can't say which weeks had a sale. Reading it as "no sales" would make the next sale look like
+  // the deepest in two years, so the weeks are left out and the app makes no claim about them.
+  return toSignals(info, Array.isArray(history) ? history : null, now);
 }
 
-/** The stored and served shape of one game's signals. */
+/** The stored and served shape of one game's signals. [history] is ITAD's price changes, or null when they couldn't be read. */
 export function toSignals(info, history, now) {
   const review = pickReview(info?.reviews);
   const players = info?.players;
   const stats = info?.stats;
   return {
     updated: now,
-    weeklyMaxCut: weeklyMaxCuts(history, now),
+    weeklyMaxCut: history === null ? [] : weeklyMaxCuts(history, now),
     review,
     players: players && typeof players === "object"
       ? { recent: int(players.recent), day: int(players.day), week: int(players.week), peak: int(players.peak) }
