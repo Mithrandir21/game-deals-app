@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.domain.repositories.notifications
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.DeserializationStrategy
@@ -7,6 +8,7 @@ import kotlinx.serialization.SerializationStrategy
 import pm.bam.gamedeals.common.storage.Storage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -37,14 +39,28 @@ class NotificationStoresTest {
         assertTrue(settings.isEnabled())
         assertTrue(settings.observeEnabled().first())
     }
+
+    @Test
+    fun settings_an_unreadable_value_counts_as_off() = runTest {
+        assertFalse(NotificationSettingsImpl(FakeStorage(failRead = IllegalStateException("corrupt"))).isEnabled())
+    }
+
+    @Test
+    fun settings_a_cancelled_read_is_not_taken_as_off() = runTest {
+        val settings = NotificationSettingsImpl(FakeStorage(failRead = CancellationException("closing")))
+
+        assertFailsWith<CancellationException> { settings.isEnabled() }
+    }
 }
 
-private class FakeStorage(stored: Map<String, Any> = emptyMap()) : Storage {
+private class FakeStorage(stored: Map<String, Any> = emptyMap(), private val failRead: Exception? = null) : Storage {
     private val saved = stored.toMutableMap()
 
     @Suppress("UNCHECKED_CAST")
-    override suspend fun <T : Any> getNullable(storageKey: String, deserializationStrategy: DeserializationStrategy<T>, defaultValue: T?): T? =
-        (saved[storageKey] as T?) ?: defaultValue
+    override suspend fun <T : Any> getNullable(storageKey: String, deserializationStrategy: DeserializationStrategy<T>, defaultValue: T?): T? {
+        failRead?.let { throw it }
+        return (saved[storageKey] as T?) ?: defaultValue
+    }
 
     @Suppress("UNCHECKED_CAST")
     override suspend fun <T : Any> get(storageKey: String, deserializationStrategy: DeserializationStrategy<T>, defaultValue: T?): T =

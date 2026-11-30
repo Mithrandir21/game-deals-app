@@ -7,6 +7,7 @@ import dev.mokkery.everySuspend
 import dev.mokkery.mock
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
@@ -15,6 +16,7 @@ import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.logging.Logger
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /** The shared, app-scoped library reconcile driven by each platform's auth-state observer. */
 class LibraryLifecycleTest {
@@ -54,6 +56,18 @@ class LibraryLifecycleTest {
         verifySuspend(exactly(0)) { ignored.getIgnored() }
         // A logged-out session has no profile to backfill.
         verifySuspend(exactly(0)) { account.refreshUsernameIfMissing() }
+    }
+
+    @Test
+    fun a_cancelled_reconcile_stops_the_rest_instead_of_logging_each_as_failed() = runTest {
+        everySuspend { waitlist.getWaitlist() } throws CancellationException("account changed")
+
+        assertFailsWith<CancellationException> {
+            applyLibraryLifecycle(AuthState.LoggedIn("bob"), waitlist, collection, ignored, account, logger)
+        }
+
+        verifySuspend(exactly(0)) { collection.getCollection() }
+        verifySuspend(exactly(0)) { ignored.getIgnored() }
     }
 
     @Test

@@ -2,9 +2,11 @@ package pm.bam.gamedeals.domain.repositories.cache
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * In-flight de-duplication ("request coalescing") for identical concurrent calls.
@@ -48,7 +50,9 @@ class RequestCoalescer<K : Any>(
                     try {
                         block()
                     } finally {
-                        mutex.withLock { inFlight.remove(key) }
+                        // NonCancellable: a cancelled call waiting for the lock would otherwise skip the removal, and
+                        // every later call for this key would join the dead one.
+                        withContext(NonCancellable) { mutex.withLock { inFlight.remove(key) } }
                     }
                 }.also { inFlight[key] = it }
         }
