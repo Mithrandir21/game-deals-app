@@ -11,10 +11,6 @@ import pm.bam.gamedeals.domain.models.Deal
 @Dao
 internal interface DealsDao {
 
-    /** Returns all the [Deal]s in the database, ordered by their [Deal.releaseDate] in descending order. */
-    @Query("SELECT * FROM Deal ORDER BY savings DESC")
-    fun observeAllDeals(): Flow<List<Deal>>
-
     /** Returns the cached [Deal]s for [storeId] in [country], ordered by savings descending. */
     @Query("SELECT * FROM Deal WHERE storeID IS :storeId AND country IS :country ORDER BY savings DESC")
     suspend fun getStoreDeals(storeId: Int, country: String): List<Deal>

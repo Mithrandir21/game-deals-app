@@ -52,6 +52,16 @@ class BundlesRepositoryTest {
     }
 
     @Test
+    fun get_bundles_cold_cache_write_failure_still_returns_the_fetched_bundles() = runTest {
+        val bundles = listOf(bundle(1), bundle(2))
+        everySuspend { bundlesCacheDao.get(country) } returns null
+        everySuspend { dealsSource.fetchBundles() } returns bundles
+        everySuspend { bundlesCacheDao.upsert(any()) } throws IllegalStateException("disk full")
+
+        assertEquals(bundles, repository.getBundles())
+    }
+
+    @Test
     fun get_bundles_fresh_cache_decodes_without_fetch() = runTest {
         val bundles = listOf(bundle(1))
         everySuspend { bundlesCacheDao.get(country) } returns entryFor(bundles, expires = now + 10_000)

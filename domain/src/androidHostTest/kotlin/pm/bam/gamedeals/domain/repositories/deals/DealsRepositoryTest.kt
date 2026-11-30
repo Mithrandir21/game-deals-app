@@ -15,12 +15,9 @@ import io.mockk.runs
 import io.mockk.slot
 import io.mockk.verify
 import kotlin.test.assertFailsWith
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import pm.bam.gamedeals.common.time.Clock
@@ -89,16 +86,6 @@ class DealsRepositoryTest {
     }
 
 
-    @Test
-    fun `observe all deals`() = runTest {
-        coEvery { dealsDao.observeAllDeals() } returns flowOf(emptyList())
-
-        val result = impl.observeAllDeals().first()
-        assertTrue(result.isEmpty())
-
-        coVerify(exactly = 1) { dealsDao.observeAllDeals() }
-    }
-
 
     @Test
     fun `getDeal - cold cache - fetches, caches the region blob, and returns the fresh value`() = runTest {
@@ -166,6 +153,29 @@ class DealsRepositoryTest {
         coVerify(exactly = 0) { dealsDao.addDeals(*anyVararg()) }
     }
 
+
+    @Test
+    fun `getDeal - cold cache - a failed cache write still returns the fetched details`() = runTest {
+        val dealId = "abc123"
+        val details = dealDetails()
+        coEvery { dealDetailsCacheDao.get(dealId, country) } returns null
+        coEvery { dealsSource.fetchDealDetails(dealId) } returns details
+        coEvery { dealDetailsCacheDao.upsert(any()) } throws IllegalStateException("disk full")
+
+        assertEquals(details, impl.getDeal(dealId))
+    }
+
+    @Test
+    fun `refreshDeals - fetches before taking the database writer, and a failed fetch leaves the stored deals alone`() = runTest {
+        stubTransaction()
+        coEvery { dealsSource.fetchDealsForStore(query = any()) } throws Exception("network down")
+        coEvery { dealsDao.getStoreDeals(1, country) } returns emptyList()
+
+        assertFailsWith<Exception> { impl.refreshDeals(1, force = true) }
+
+        coVerify(exactly = 0) { domainDatabase.useWriterConnection<Unit>(any()) }
+        coVerify(exactly = 0) { dealsDao.clearDealsForStore(any(), any()) }
+    }
 
     @Test
     fun `refreshDeals - forced - fetches via source, stamps expires, writes to DAO`() = runTest {

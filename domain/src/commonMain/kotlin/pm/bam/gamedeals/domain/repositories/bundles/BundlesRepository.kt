@@ -10,6 +10,7 @@ import pm.bam.gamedeals.domain.models.BundleGamePrice
 import pm.bam.gamedeals.domain.repositories.cache.CachedResource
 import pm.bam.gamedeals.domain.repositories.cache.decodeOffMain
 import pm.bam.gamedeals.domain.repositories.cache.encodeOffMain
+import pm.bam.gamedeals.domain.repositories.cache.writeCacheBestEffort
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.source.DealsSource
 import pm.bam.gamedeals.domain.utils.millisInHour
@@ -71,14 +72,16 @@ internal class BundlesRepositoryImpl(
                 val fetched = dealsSource.fetchBundles()
                 refreshed = fetched
                 val now = clock.nowMillis()
-                bundlesCacheDao.upsert(
-                    BundlesCacheEntry(
-                        country = country,
-                        json = json.encodeOffMain(serializer, fetched),
-                        fetchedAt = now,
-                        expires = now + BUNDLES_TTL_MILLIS,
+                writeCacheBestEffort {
+                    bundlesCacheDao.upsert(
+                        BundlesCacheEntry(
+                            country = country,
+                            json = json.encodeOffMain(serializer, fetched),
+                            fetchedAt = now,
+                            expires = now + BUNDLES_TTL_MILLIS,
+                        )
                     )
-                )
+                }
             },
         )
         cache.refreshIfNeeded(force)
