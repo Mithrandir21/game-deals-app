@@ -80,7 +80,9 @@ class TestGameDealsApplication : Application() {
                 commonUiModule,
                 domainModule,
                 domainAndroidModule,
-                remoteModule(RemoteBuildType.RELEASE),
+                // The gamedeals.bam.pm Worker (sale dates, game signals, switches) at a host that never resolves, so no
+                // device test reads live data or spends the production Worker's quota.
+                remoteModule(RemoteBuildType.RELEASE, winterSaleEventBaseUrl = "https://gamedeals-site.invalid"),
                 // Every network client (ITAD, IGDB, GamerPower) is replaced by testNetworkOverridesModule,
                 // so no test reaches a real server.
                 itadNetworkModule,
