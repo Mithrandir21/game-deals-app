@@ -143,8 +143,18 @@ class TagDiscoveryRepositoryTest {
         val result = impl.getTagVocabulary()
 
         assertEquals(vocab + keywords, result)
-        verifySuspend(exactly(1)) { igdbTagDao.clear() }
-        verifySuspend(exactly(1)) { igdbTagDao.upsertAll(any()) }
+        verifySuspend(exactly(1)) { igdbTagDao.replaceAll(any()) }
+    }
+
+    @Test
+    fun getTagVocabulary_returns_the_fetched_vocabulary_when_the_cache_write_fails() = runTest {
+        val vocab = listOf(IgdbTag(IgdbTagDimension.Genre, 12L, "Role-playing (RPG)", "role-playing-rpg"))
+        everySuspend { igdbTagDao.getAll() } returns emptyList()
+        everySuspend { igdbRepository.fetchTagVocabulary() } returns vocab
+        everySuspend { igdbRepository.fetchCuratedKeywords(CURATED_KEYWORD_SLUGS) } returns emptyList()
+        everySuspend { igdbTagDao.replaceAll(any()) } throws IllegalStateException("disk full")
+
+        assertEquals(vocab, impl.getTagVocabulary())
     }
 
     @Test

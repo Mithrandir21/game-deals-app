@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import pm.bam.gamedeals.domain.db.cache.IgdbTagEntry
 
 @Dao
@@ -24,4 +25,11 @@ internal interface IgdbTagDao {
     /** Clears the whole table before a fresh write. */
     @Query("DELETE FROM IgdbTag")
     suspend fun clear()
+
+    /** Swaps the whole vocabulary at once, so a failed write leaves the old one in place rather than an empty table. */
+    @Transaction
+    suspend fun replaceAll(entries: List<IgdbTagEntry>) {
+        clear()
+        upsertAll(entries)
+    }
 }
