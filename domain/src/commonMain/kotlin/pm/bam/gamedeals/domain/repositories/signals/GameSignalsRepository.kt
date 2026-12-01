@@ -139,12 +139,13 @@ internal class GameSignalsRepositoryImpl(
         }
     }
 
-    /** Keeps memory bounded: drops the oldest entries once there are more than [MAX_CACHED]. */
+    /** Keeps memory bounded: drops expired pending marks, and the oldest entries once there are more than [MAX_CACHED]. */
     private fun trim() {
+        // Every time, not only when the cache is full: games the Worker keeps reporting as pending never reach the cache.
+        pendingUntil.entries.removeAll { it.value <= clock.nowMillis() }
         if (cache.size <= MAX_CACHED) return
         cache.entries.sortedBy { it.value.fetchedAt }.take(cache.size - MAX_CACHED + MAX_CACHED / 4)
             .forEach { cache.remove(it.key) }
-        pendingUntil.entries.removeAll { it.value <= clock.nowMillis() }
     }
 
     private companion object {
