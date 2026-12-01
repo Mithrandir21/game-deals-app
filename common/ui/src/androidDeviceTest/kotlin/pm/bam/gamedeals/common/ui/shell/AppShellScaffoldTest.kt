@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.common.ui.shell
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -8,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -17,9 +20,11 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -170,6 +175,35 @@ class AppShellScaffoldTest {
     }
 
     @Test
+    fun tabContentIsToldToLeaveRoomForTheWholeBottomBar() {
+        // Tab content runs underneath the bottom bar, and a list too short to scroll never moves the bar, so its last
+        // rows stayed hidden. Lists leave this much room at their end.
+        var clearance = 0.dp
+        composeTestRule.setContent {
+            GameDealsTheme {
+                GameDealsAppShell(
+                    selectedTab = TopLevelDestination.HOME,
+                    showTopBar = true,
+                    showBottomBar = true,
+                    onSelectTab = {},
+                    activeSearchQuery = null,
+                    onSearchSubmit = {},
+                    onSearchClosed = {},
+                    content = {
+                        clearance = shellBottomClearance()
+                        Box(Modifier.fillMaxSize().testTag(CONTENT))
+                    },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        val contentBottom = composeTestRule.onNodeWithTag(CONTENT).getBoundsInRoot().bottom
+        val barItemTop = composeTestRule.onNode(hasText("Home") and isSelectable()).getBoundsInRoot().top
+        assertTrue("clearance $clearance leaves the bar covering content", contentBottom - clearance <= barItemTop)
+    }
+
+    @Test
     fun accountTabNoLongerCarriesItsOwnBadge() {
         // The unread tally lives on the bell only; the Account tab icon must stay clean.
         setContent(showNotifications = true, unreadCount = 3)
@@ -179,5 +213,6 @@ class AppShellScaffoldTest {
 
     private companion object {
         const val MESSAGE = "Couldn't load deals"
+        const val CONTENT = "content"
     }
 }

@@ -2,11 +2,14 @@ package pm.bam.gamedeals.common.ui.shell
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +41,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +63,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
@@ -279,7 +284,12 @@ fun GameDealsAppShell(
             val bar = if (showBottomBar) (bottomBarHeightPx * (1f - topScrollBehavior.state.collapsedFraction)).roundToInt() else 0
             max(bar, navigationBars.getBottom(density))
         }
-        CompositionLocalProvider(LocalShellBottomCover provides bottomCover) {
+        // The bar's full height (it already includes the system navigation bar), for lists to leave at their end.
+        val navigationBarBottom = navigationBars.getBottom(density)
+        val bottomClearance = with(density) {
+            (if (showBottomBar) max(bottomBarHeightPx.roundToInt(), navigationBarBottom) else navigationBarBottom).toDp()
+        }
+        CompositionLocalProvider(LocalShellBottomCover provides bottomCover, LocalShellBottomClearance provides bottomClearance) {
             content(contentPadding)
         }
     }
@@ -359,6 +369,18 @@ private fun GameDealsAppShell_Preview() {
  * bar as it slides costs no recomposition.
  */
 private val LocalShellBottomCover = staticCompositionLocalOf<() -> Int> { { 0 } }
+
+private val LocalShellBottomClearance = compositionLocalOf<Dp?> { null }
+
+/**
+ * Space a tab screen's scrolling content leaves at its end. Tab content runs underneath the shell's bottom bar so the
+ * bar can slide away on scroll, but a list too short to scroll never moves it, so without this its last items stayed
+ * under the bar. It is the bar's full height while the shell shows one (a gap that only appears at the end of a list
+ * once the bar has slid away), else the system navigation bar.
+ */
+@Composable
+fun shellBottomClearance(): Dp = LocalShellBottomClearance.current
+    ?: WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
 
 /**
  * A tab screen's snackbar host. Tab content runs underneath the shell's bottom bar (so the bar can slide

@@ -90,6 +90,7 @@ import pm.bam.gamedeals.common.ui.adaptive.WidthSizeClass
 import pm.bam.gamedeals.common.ui.adaptive.rememberWidthSizeClass
 import pm.bam.gamedeals.common.ui.components.StoreLabel
 import pm.bam.gamedeals.common.ui.shell.TabSnackbarHost
+import pm.bam.gamedeals.common.ui.shell.shellBottomClearance
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Giveaway
@@ -239,9 +240,12 @@ private fun GiveawaysScreenContent(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = scrollState,
+                            // Room at the end for the bottom bar, which a grid too short to scroll never moves.
                             contentPadding = PaddingValues(
-                                horizontal = GameDealsCustomTheme.spacing.medium,
-                                vertical = GameDealsCustomTheme.spacing.small,
+                                start = GameDealsCustomTheme.spacing.medium,
+                                top = GameDealsCustomTheme.spacing.small,
+                                end = GameDealsCustomTheme.spacing.medium,
+                                bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                             ),
                             horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
                             verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),

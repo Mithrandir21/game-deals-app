@@ -11,13 +11,9 @@ import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
@@ -97,6 +93,7 @@ import pm.bam.gamedeals.common.ui.PreviewStore
 import pm.bam.gamedeals.common.ui.SingleEventEffect
 import pm.bam.gamedeals.common.ui.components.DealListRow
 import pm.bam.gamedeals.common.ui.shell.TabSnackbarHost
+import pm.bam.gamedeals.common.ui.shell.shellBottomClearance
 import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
@@ -641,12 +638,11 @@ private fun DealsListPane(
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    // Reserve the system nav-bar inset so the last row clears the safe zone — the app
-                    // shell hands screens a zero bottom inset (see AppShellScaffold).
+                    // Leave room for the bottom bar so the last row can clear it — the app shell hands screens a
+                    // zero bottom inset (see AppShellScaffold).
                     contentPadding = PaddingValues(
                         top = GameDealsCustomTheme.spacing.small,
-                        bottom = GameDealsCustomTheme.spacing.small +
-                            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
+                        bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                     ),
                 ) {
                     // Recent + saved searches — quick re-run affordance above the browse feed (#6). Only
@@ -863,11 +859,10 @@ private fun SearchResultsBody(
     val signals = rememberGameSignals(visible.map { it.gameID })
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                // Reserve the system nav-bar inset so the last row clears the safe zone (see AppShellScaffold).
+                // Leave room for the bottom bar so the last row can clear it (see AppShellScaffold).
                 contentPadding = PaddingValues(
                     top = GameDealsCustomTheme.spacing.small,
-                    bottom = GameDealsCustomTheme.spacing.small +
-                        WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
+                    bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                 ),
             ) {
                 // "Save this search" pins the active query + current filter as a preset (#6). Once that

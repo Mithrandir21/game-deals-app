@@ -11,12 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -67,6 +63,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.ui.share.DealShareSheet
 import pm.bam.gamedeals.common.ui.share.rememberDealSharer
 import pm.bam.gamedeals.common.ui.shell.TabSnackbarHost
+import pm.bam.gamedeals.common.ui.shell.shellBottomClearance
 import pm.bam.gamedeals.logging.analytics.Analytics
 import pm.bam.gamedeals.logging.analytics.AnalyticsEvents
 import pm.bam.gamedeals.common.ui.PreviewDeal
@@ -381,10 +378,9 @@ private fun HomeFeed(
     val analytics: Analytics = koinInject()
 
     // The app shell deliberately hands screens a zero bottom inset (the hide-on-scroll bottom bar would
-    // otherwise leave a gap when it slides away — see AppShellScaffold), so the feed must reserve the
-    // system navigation-bar inset itself as bottom contentPadding. Without it the last section (Bundles)
-    // scrolls under the gesture pill / device nav bar.
-    val bottomInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues()
+    // otherwise leave a gap when it slides away — see AppShellScaffold), so the feed reserves room for the
+    // bar at its end. Without it the last section (Bundles) stays under the bar or the device nav bar.
+    val bottomInset = PaddingValues(bottom = shellBottomClearance())
 
     // Column counts per section, widening with the available space. Compact = today's phone layout.
     val heroCols = when (widthClass) {
