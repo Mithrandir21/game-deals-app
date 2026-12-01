@@ -19,6 +19,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -115,6 +116,19 @@ class SharedWishlistViewModelTest : MainDispatcherTest() {
         assertEquals(listOf("cheap", "mid", "pricey", "none"), state.others.map { it.gameId })
         assertEquals(1, state.unavailableCount)
         verifySuspend { sharedWishlistRepository.load(listOf("pricey", "none", "cheap", "mid")) }
+    }
+
+    @Test
+    fun a_failed_store_fetch_still_shows_the_shared_list_without_shop_icons() = runTest {
+        // The store list throws when its first fetch fails with nothing cached: a fresh install opening a shared link offline.
+        every { storesRepository.observeStores() } returns flow { throw IllegalStateException("shops unavailable") }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.loading)
+        assertEquals(listOf("cheap", "mid", "pricey", "none"), vm.uiState.value.others.map { it.gameId })
+        assertNull(vm.uiState.value.others.first().storeIconUrl)
     }
 
     @Test

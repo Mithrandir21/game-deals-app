@@ -7,6 +7,8 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -136,7 +138,12 @@ internal class WaitlistListViewModel(
             regionRepository.observeSelectedCountry().drop(1).collect { refresh() }
         }
         viewModelScope.launch {
-            val storeIcons = storesRepository.observeStores().map { stores -> stores.associate { it.storeName to it.iconUrl } }
+            // Shop icons are decoration: the store list throws when its first fetch fails with nothing cached (offline, or
+            // ITAD down), and that must not stop the list itself from showing, so it starts empty and fails to empty.
+            val storeIcons = storesRepository.observeStores()
+                .map { stores -> stores.associate { it.storeName to it.iconUrl } }
+                .onStart { emit(emptyMap()) }
+                .catch { emit(emptyMap()) }
             combine(
                 waitlistRepository.observeWaitlistDisplay(),
                 waitlistRepository.observeWaitlistIds(),

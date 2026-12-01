@@ -11,6 +11,7 @@ import dev.mokkery.mock
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -99,6 +100,18 @@ class WaitlistListViewModelTest : MainDispatcherTest() {
         assertFalse(state.loading)
         assertEquals(WaitlistSort.RECENTLY_ADDED, state.sort)
         assertEquals(listOf("a", "b"), state.rows.map { it.gameId }) // addedEpochMs desc
+    }
+
+    @Test
+    fun a_failed_store_fetch_still_shows_the_waitlist_without_shop_icons() = runTest {
+        stubs(snapshot(), setOf("a", "b"))
+        // The store list throws when its first fetch fails with nothing cached (offline, or ITAD down).
+        every { storesRepository.observeStores() } returns flow { throw IllegalStateException("shops unavailable") }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a", "b"), vm.uiState.value.rows.map { it.gameId })
     }
 
     @Test
