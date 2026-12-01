@@ -234,6 +234,18 @@ test("a row another request refreshed after this one read it can't be claimed ag
   assert.deepEqual(await store.claim([ID], NOW - 1000 + REFRESH_AFTER_MS), [ID]);
 });
 
+test("a refresh that outlived its claim doesn't overwrite a newer one saved since", async () => {
+  const db = d1();
+  const store = d1Store(db);
+  assert.deepEqual(await store.claim([ID], NOW), [ID]);
+  const later = NOW + CLAIM_TIMEOUT_MS;
+  assert.deepEqual(await store.claim([ID], later), [ID], "the first claim timed out");
+  await store.save(ID, { newer: true }, later);
+  await store.save(ID, { newer: false }, NOW); // the first refresh finally returns
+  assert.deepEqual(JSON.parse(db.row(ID).data), { newer: true });
+  assert.equal(db.row(ID).updated_at, later);
+});
+
 test("a failed refresh keeps its claim, so ITAD isn't asked again until the claim times out", async () => {
   const db = d1();
   const failing = fakeItad({ historyStatus: 429 });

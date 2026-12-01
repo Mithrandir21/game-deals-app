@@ -247,9 +247,12 @@ export function d1Store(db) {
       const results = await db.batch(statements);
       return ids.filter((_, i) => (results[i]?.meta?.changes ?? 0) > 0);
     },
-    /** Stores a refreshed row and releases its claim. */
+    /**
+     * Stores a refreshed row and releases its claim, if this request still holds it: the claim is the [now] it was made
+     * with. A refresh that outlived its claim must not overwrite a newer one another request saved since.
+     */
     async save(id, data, now) {
-      await db.prepare("UPDATE game_signals SET data = ?1, updated_at = ?2, claimed_at = NULL WHERE id = ?3")
+      await db.prepare("UPDATE game_signals SET data = ?1, updated_at = ?2, claimed_at = NULL WHERE id = ?3 AND claimed_at = ?2")
         .bind(JSON.stringify(data), now, id).run();
     },
   };
