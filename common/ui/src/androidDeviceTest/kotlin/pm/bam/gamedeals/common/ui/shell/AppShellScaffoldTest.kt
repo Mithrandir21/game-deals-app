@@ -9,13 +9,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -138,6 +142,31 @@ class AppShellScaffoldTest {
         val messageBottom = composeTestRule.onNodeWithText(MESSAGE).getBoundsInRoot().bottom
         val barItemTop = composeTestRule.onNode(hasText("Home") and isSelectable()).getBoundsInRoot().top
         assertTrue("message bottom $messageBottom is below the bar's top $barItemTop", messageBottom <= barItemTop)
+    }
+
+    @Test
+    fun anUnsubmittedSearchSurvivesRecreation() {
+        val restorer = StateRestorationTester(composeTestRule)
+        restorer.setContent {
+            GameDealsTheme {
+                GameDealsAppShell(
+                    selectedTab = TopLevelDestination.HOME,
+                    showTopBar = true,
+                    showBottomBar = true,
+                    onSelectTab = {},
+                    activeSearchQuery = null,
+                    onSearchSubmit = {},
+                    onSearchClosed = {},
+                    content = { Text("Content") },
+                )
+            }
+        }
+        composeTestRule.onNodeWithContentDescription("Search").performClick()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("port")
+
+        restorer.emulateSavedInstanceStateRestore()
+
+        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("port")
     }
 
     @Test

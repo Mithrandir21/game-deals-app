@@ -105,12 +105,23 @@ fun GameDealsAppShell(
     val isDealsTab = selectedTab == TopLevelDestination.DEALS
     val showSearchField = manualSearch || (isDealsTab && activeSearchQuery != null)
 
-    // Sync field text with active query.
+    // Sync the field text with the active query when the field opens or the query changes. What it last synced to is
+    // saved too, so a recreated screen (rotation, process restore) keeps the unsubmitted text instead of resetting it.
+    var syncedShow by rememberSaveable { mutableStateOf(false) }
+    var syncedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(showSearchField, activeSearchQuery) {
+        if (showSearchField == syncedShow && activeSearchQuery == syncedQuery) return@LaunchedEffect
+        syncedShow = showSearchField
+        syncedQuery = activeSearchQuery
         if (showSearchField) searchText = activeSearchQuery.orEmpty()
     }
-    // Reset manual search state on tab change.
-    LaunchedEffect(selectedTab) { manualSearch = false }
+    // Close a manually opened search on a real tab change, not when the screen is recreated.
+    var searchTab by rememberSaveable { mutableStateOf(selectedTab?.name) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab?.name == searchTab) return@LaunchedEffect
+        searchTab = selectedTab?.name
+        manualSearch = false
+    }
 
     // Both bars hide on scroll-down, re-enter on scroll-up: the top bar uses Material's enterAlways
     // behavior; the bottom bar mirrors its collapse progress (below) so they move + settle in lockstep.
