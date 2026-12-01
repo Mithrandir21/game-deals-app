@@ -424,10 +424,13 @@ private fun GamePageContent(
     }
 
     if (data is GamePageData.Data && editingNote) {
-        NoteEditDialog(initial = note.orEmpty(), onDismiss = { editingNote = false }, onConfirm = { text ->
+        NoteEditDialog(initial = note.orEmpty(), onDismiss = { editingNote = false }, onConfirm = { text, openedWith ->
             editingNote = false
-            val trimmed = text.trim()
-            if (trimmed.isEmpty()) onDeleteNote() else onSaveNote(trimmed)
+            when (val edit = noteEdit(text, openedWith)) {
+                is NoteEdit.Save -> onSaveNote(edit.text)
+                NoteEdit.Delete -> onDeleteNote()
+                NoteEdit.Nothing -> Unit
+            }
         })
     }
 

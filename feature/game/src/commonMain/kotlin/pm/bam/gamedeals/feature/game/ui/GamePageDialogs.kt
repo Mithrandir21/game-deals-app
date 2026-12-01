@@ -53,8 +53,29 @@ import androidx.compose.runtime.setValue
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 
+internal sealed interface NoteEdit {
+    data class Save(val text: String) : NoteEdit
+    data object Delete : NoteEdit
+    data object Nothing : NoteEdit
+}
+
+/**
+ * What saving the note editor does. An empty save deletes only a note the editor showed when it opened ([openedWith]):
+ * a note that hadn't loaded yet also opens as an empty box, and saving that must not delete it.
+ */
+internal fun noteEdit(text: String, openedWith: String): NoteEdit {
+    val trimmed = text.trim()
+    return when {
+        trimmed.isNotEmpty() -> NoteEdit.Save(trimmed)
+        openedWith.isNotBlank() -> NoteEdit.Delete
+        else -> NoteEdit.Nothing
+    }
+}
+
 @Composable
-internal fun NoteEditDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+internal fun NoteEditDialog(initial: String, onDismiss: () -> Unit, onConfirm: (text: String, openedWith: String) -> Unit) {
+    // What the editor showed when it opened: the note may load (or change) while it is open.
+    val openedWith = remember { initial }
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -68,7 +89,7 @@ internal fun NoteEditDialog(initial: String, onDismiss: () -> Unit, onConfirm: (
                 placeholder = { Text(stringResource(Res.string.game_screen_note_dialog_placeholder)) },
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(Res.string.game_screen_note_dialog_save)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(text, openedWith) }) { Text(stringResource(Res.string.game_screen_note_dialog_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.game_screen_note_dialog_cancel)) } },
     )
 }
@@ -130,7 +151,7 @@ internal fun CandidatePickerSheet(
 @Composable
 private fun NoteEditDialogPreview() {
     GameDealsTheme {
-        NoteEditDialog(initial = "Waiting for a deeper discount.", onDismiss = {}, onConfirm = {})
+        NoteEditDialog(initial = "Waiting for a deeper discount.", onDismiss = {}, onConfirm = { _, _ -> })
     }
 }
 
