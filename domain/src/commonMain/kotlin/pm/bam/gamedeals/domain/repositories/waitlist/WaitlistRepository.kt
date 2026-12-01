@@ -61,6 +61,13 @@ interface WaitlistRepository {
      */
     suspend fun refreshWaitlistDisplay()
 
+    /**
+     * [refreshWaitlistDisplay], returning the snapshot it built and kept. Its rows come from the one waitlist read the
+     * refresh made, so they are that waitlist's games. Null when signed out, or when the account changed before the
+     * snapshot could be kept. Throws as [refreshWaitlistDisplay] does.
+     */
+    suspend fun rebuildWaitlistDisplay(): WaitlistDisplaySnapshot?
+
     /** Wipes the locally-cached id set + display snapshot (no remote call) — used to clear the row on logout. */
     suspend fun clearLocal()
 
@@ -129,23 +136,29 @@ internal class WaitlistRepositoryImpl(
     }
 
     override suspend fun refreshWaitlistDisplay() {
+        rebuildWaitlistDisplay()
+    }
+
+    override suspend fun rebuildWaitlistDisplay(): WaitlistDisplaySnapshot? {
         val session = authTokenStore.currentSessionId()
         // Reuses the reconcile (clears the dao + returns empty when logged out, else replaces the id set).
         val entries = getWaitlist()
         if (session == null || entries.isEmpty()) {
             // Logged out or an empty waitlist — wipe the display cache so cold start isn't stale.
+            val empty = WaitlistDisplaySnapshot(regionCode = currentRegion(), refreshedAtEpochMs = clock.nowMillis())
             displayStore.clear()
-            displayFlow.value = WaitlistDisplaySnapshot(regionCode = currentRegion(), refreshedAtEpochMs = clock.nowMillis())
-            return
+            displayFlow.value = empty
+            return empty.takeIf { session != null }
         }
         val region = currentRegion()
         val prices = fetchPrices(entries.map { it.gameId })
         val items = entries.map { it.toDisplayItem(prices.byGameId[it.gameId]) }
         val snapshot = WaitlistDisplaySnapshot(items = items, regionCode = region, refreshedAtEpochMs = clock.nowMillis(), priceFetchIncomplete = prices.incomplete)
         // Priced after a sign-out (or for an account that has since been replaced): not this user's waitlist any more.
-        authTokenStore.ifSessionCurrent(session) {
+        return authTokenStore.ifSessionCurrent(session) {
             displayStore.replace(snapshot)
             displayFlow.value = snapshot
+            snapshot
         }
     }
 
