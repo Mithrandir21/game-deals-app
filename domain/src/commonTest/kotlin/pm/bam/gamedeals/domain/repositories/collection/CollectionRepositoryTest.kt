@@ -141,6 +141,18 @@ class CollectionRepositoryTest {
         assertEquals(2, source.collectionFetches)
     }
 
+    @Test
+    fun a_locked_keychain_leaves_the_display_unread_instead_of_failing_its_collectors() = runTest {
+        val store = FakeCollectionDisplayStore().apply { saved = listOf(CollectionEntry("a", "A")) }
+        val auth = FakeAuthTokenStore(access = "token").apply { locked = true }
+        val repo = repo(FakeAccountSource(), auth, FakeCollectionDao(), displayStore = store)
+
+        assertNull(repo.observeCollectionDisplay().first())
+
+        auth.locked = false
+        assertEquals(store.saved, repo.observeCollectionDisplay().first())
+    }
+
     private fun repo(
         source: ItadAccountSource,
         auth: AuthTokenStore,

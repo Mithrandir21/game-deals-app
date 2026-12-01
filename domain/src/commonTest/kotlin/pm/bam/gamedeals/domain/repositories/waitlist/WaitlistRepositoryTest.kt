@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.common.time.Clock
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.db.cache.WaitlistGameIdEntry
 import pm.bam.gamedeals.domain.db.dao.WaitlistDao
@@ -236,6 +237,18 @@ class WaitlistRepositoryTest {
         assertTrue(repo.observeWaitlistDisplay().first()!!.items.isEmpty())
     }
 
+    @Test
+    fun a_locked_keychain_leaves_the_display_unread_instead_of_failing_its_collectors() = runTest {
+        val store = FakeWaitlistDisplayStore().apply { saved = WaitlistDisplaySnapshot(regionCode = "US", refreshedAtEpochMs = 1L) }
+        val auth = FakeAuthTokenStore(access = "token").apply { locked = true }
+        val repo = repo(FakeAccountSource(), auth, FakeWaitlistDao(), displayStore = store)
+
+        assertNull(repo.observeWaitlistDisplay().first())
+
+        auth.locked = false
+        assertEquals(store.saved, repo.observeWaitlistDisplay().first())
+    }
+
     private fun repo(
         source: ItadAccountSource,
         auth: AuthTokenStore,
@@ -311,7 +324,13 @@ internal class FakeAuthTokenStore(private var access: String?) : AuthTokenStore 
         access = "other-token"
     }
 
-    override suspend fun currentSessionId(): String? = access?.let { sessionId }
+    /** Reads throw, as the iOS Keychain does before first unlock. */
+    var locked = false
+
+    override suspend fun currentSessionId(): String? {
+        if (locked) throw StorageUnavailableException("auth", "locked")
+        return access?.let { sessionId }
+    }
     override fun observeAuthState(): Flow<AuthState> =
         flowOf(if (access != null) AuthState.LoggedIn("user") else AuthState.LoggedOut)
     override suspend fun getAccessToken(): String? = access

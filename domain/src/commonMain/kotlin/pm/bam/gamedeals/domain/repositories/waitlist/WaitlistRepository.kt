@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.repositories.cache.LIBRARY_REUSE_MILLIS
 import pm.bam.gamedeals.domain.repositories.cache.RecentResult
@@ -115,7 +116,13 @@ internal class WaitlistRepositoryImpl(
         displayFlow.onStart {
             if (displayFlow.value != null) return@onStart
             // Only the signed-in session's snapshot: a read that a sign-out overtakes must not bring the old one back.
-            val session = authTokenStore.currentSessionId() ?: return@onStart
+            // A Keychain that can't be read yet (iOS, before first unlock) leaves the display unread rather than failing every
+            // collector: the app-scope widget export collects this at launch, background launches included.
+            val session = try {
+                authTokenStore.currentSessionId()
+            } catch (_: StorageUnavailableException) {
+                null
+            } ?: return@onStart
             val stored = displayStore.get() ?: return@onStart
             authTokenStore.ifSessionCurrent(session) { displayFlow.compareAndSet(null, stored) }
         }
