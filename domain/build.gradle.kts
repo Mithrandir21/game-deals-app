@@ -15,7 +15,7 @@ val generateBundledSales by tasks.registering {
     outputs.dir(outputDir)
     doLast {
         val literal = salesFile.asFile.readText()
-            .replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n")
+            .replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n").replace("\r", "\\r")
         val target = outputDir.get().file("pm/bam/gamedeals/domain/repositories/salecalendar/BundledSales.kt").asFile
         target.parentFile.mkdirs()
         target.writeText(
