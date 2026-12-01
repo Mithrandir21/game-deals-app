@@ -1,10 +1,12 @@
 package pm.bam.gamedeals.feature.game.ui
 
-import pm.bam.gamedeals.domain.models.PriceHistory.PricePoint
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
+import com.patrykandpatrick.vico.compose.common.data.MutableExtraStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import pm.bam.gamedeals.domain.models.PriceHistory.PricePoint
 
 class PriceHistoryChartDataTest {
 
@@ -195,5 +197,16 @@ class PriceHistoryChartDataTest {
         val points = listOf(pt(900, 60.0), pt(950, 12.0), pt(980, 30.0))
         assertEquals(12.0, lowestPoint(points)?.priceValue)
         assertNull(lowestPoint(emptyList()))
+    }
+
+    @Test
+    fun the_chart_range_takes_in_a_regular_price_above_every_sale_price() {
+        val range = RangeIncluding(59.99)
+
+        assertTrue(range.getMaxY(minY = 5.0, maxY = 20.0, extraStore = MutableExtraStore()) >= 59.99)
+        assertEquals(
+            CartesianLayerRangeProvider.auto().getMaxY(5.0, 20.0, MutableExtraStore()),
+            RangeIncluding(null).getMaxY(5.0, 20.0, MutableExtraStore()),
+        )
     }
 }
