@@ -136,7 +136,10 @@ internal class BundleWatchCheckerImpl(
     /** Null when the giveaways couldn't be loaded. A failed refresh still checks the ones already stored. */
     private suspend fun giveawayMatches(waitlist: List<WaitlistEntry>): List<Match>? {
         val byKey = waitlist.groupBy { matchKey(it.title) }.filterKeys { it.isNotEmpty() }
+        // A stored list serves through a failed refresh without an error, so a refresh that throws had nothing stored:
+        // the empty table then means "never loaded", not "no giveaways", and the source counts as failed.
         bestEffort("giveaway refresh") { giveawaysRepository.refreshGiveawaysIfOlderThan(GIVEAWAYS_MAX_AGE_MS); emptyList<Unit>() }
+            ?: return null
         val giveaways = bestEffort("giveaways") { giveawaysRepository.observeGiveaways().first() } ?: return null
         return giveaways
             .filter { it.type == GiveawayType.GAME || it.type == GiveawayType.DLC }

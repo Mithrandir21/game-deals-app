@@ -6,6 +6,7 @@ import dev.mokkery.answering.returns
 import dev.mokkery.answering.throws
 import dev.mokkery.every
 import dev.mokkery.everySuspend
+import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,6 +160,22 @@ class BundleWatchCheckerTest {
         bundles = bundles + bundle(2, "Fanatical", "celeste-id")
         giveaways.value = giveaways.value + giveaway(id = 8, title = "Hades (Epic Games) Giveaway")
         assertEquals(setOf("celeste-id", "hades-id"), checker.collectNewAlerts().deliverAll().map { it.gameId }.toSet(), "then new ones alert")
+    }
+
+    @Test
+    fun giveaways_that_never_loaded_take_note_on_their_first_good_load_instead_of_alerting() = runTest {
+        // Both sources fail on the first check, and nothing was ever stored: the empty table isn't an empty feed.
+        seen.value = null
+        everySuspend { bundlesRepository.getBundles() } throws IllegalStateException("ITAD down")
+        everySuspend { giveawaysRepository.refreshGiveawaysIfOlderThan(any()) } throws IllegalStateException("offline")
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "first check")
+
+        everySuspend { giveawaysRepository.refreshGiveawaysIfOlderThan(any()) } returns Unit
+        giveaways.value = listOf(giveaway(id = 7, title = "Celeste (Steam) Giveaway"))
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "giveaways load for the first time: note only")
+
+        giveaways.value = giveaways.value + giveaway(id = 8, title = "Hades (Epic Games) Giveaway")
+        assertEquals(listOf("hades-id"), checker.collectNewAlerts().deliverAll().map { it.gameId }, "then new ones alert")
     }
 
     @Test
