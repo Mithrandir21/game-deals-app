@@ -135,8 +135,8 @@ class SignInJourneyTest {
     }
 }
 
-internal fun ComposeTestRule.waitFor(matcher: SemanticsMatcher) {
-    waitUntil(timeoutMillis = 15_000) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+internal fun ComposeTestRule.waitFor(matcher: SemanticsMatcher, timeoutMillis: Long = 15_000) {
+    waitUntil(timeoutMillis) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 }
 
 internal fun ComposeTestRule.click(matcher: SemanticsMatcher) {
