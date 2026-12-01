@@ -183,10 +183,15 @@ internal class HomeViewModel(
     private var loadJob: Job? = null
 
     init {
-        // Initial load, then reload whenever the selected region or the mature opt-in changes. Home reads deals via the
-        // un-cached getDeals passthrough, so the reload always fetches the new region's prices.
+        // Initial load, then reload whenever the selected region, the mature opt-in or sign-in changes. Home reads deals
+        // via the un-cached getDeals passthrough, so the reload always fetches the new region's prices; the
+        // recommendations come from the signed-in user's library, so signing in or out changes them.
         viewModelScope.launch {
-            combine(regionRepository.observeSelectedCountry().map { it.code }, settingsRepository.observeMatureOptIn()) { region, mature -> region to mature }
+            combine(
+                regionRepository.observeSelectedCountry().map { it.code },
+                settingsRepository.observeMatureOptIn(),
+                accountRepository.observeAuthState().map { it is AuthState.LoggedIn },
+            ) { region, mature, signedIn -> Triple(region, mature, signedIn) }
                 .distinctUntilChanged()
                 .collect { load() }
         }

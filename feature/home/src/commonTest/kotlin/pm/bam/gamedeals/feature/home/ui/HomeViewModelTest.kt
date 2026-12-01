@@ -14,6 +14,7 @@ import dev.mokkery.verifySuspend
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -231,6 +232,19 @@ class HomeViewModelTest : MainDispatcherTest() {
         assertFalse(ranked.isNewHistoricalLow)
         assertFalse(ranked.isStoreLow)
         assertTrue(ranked.hasVoucher)
+    }
+
+    @Test
+    fun signing_in_reloads_home_so_the_recommendations_follow_the_new_library() = runTest {
+        val auth = MutableStateFlow<AuthState>(AuthState.LoggedOut)
+        every { accountRepository.observeAuthState() } returns auth
+
+        createViewModel()
+        advanceUntilIdle()
+        auth.value = AuthState.LoggedIn("bam")
+        advanceUntilIdle()
+
+        verifySuspend(exactly(2)) { recommendationsRepository.getRecommendations(any()) }
     }
 
     @Test
