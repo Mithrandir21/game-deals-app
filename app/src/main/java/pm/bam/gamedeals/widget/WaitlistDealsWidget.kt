@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -36,7 +38,12 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import pm.bam.gamedeals.R
@@ -78,13 +85,25 @@ class WaitlistDealsWidget : GlanceAppWidget(), KoinComponent {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = load(context)
+        val seen = dataChanges().first()
+        val initial = load(context)
         provideContent {
+            // The session outlives this draw, and an update while it runs only recomposes it, so the content reloads
+            // itself when the data changes. What the first load already saw is skipped; its own refresh is not.
+            val state by produceState(initial) {
+                dataChanges().dropWhile { it == seen }.collectLatest { value = load(context) }
+            }
             GlanceTheme {
                 WaitlistDealsContent(state)
             }
         }
     }
+
+    private fun dataChanges() = combine(
+        authTokenStore.observeAuthState().map { it is AuthState.LoggedIn },
+        waitlistRepository.observeWaitlistIds(),
+        waitlistRepository.observeWaitlistDisplay(),
+    ) { loggedIn, ids, snapshot -> Triple(loggedIn, ids, snapshot) }.distinctUntilChanged()
 
     @VisibleForTesting
     internal suspend fun load(context: Context): WaitlistDealsState {
@@ -96,9 +115,10 @@ class WaitlistDealsWidget : GlanceAppWidget(), KoinComponent {
         // otherwise refresh on every redraw, since each refresh redraws the widget).
         val missingNewGames = snapshot != null && snapshot.isMissingAny(waitlisted) && refreshedForIds != waitlisted
         if (snapshot == null || snapshot.isStale(region) || missingNewGames) {
-            if (missingNewGames) refreshedForIds = waitlisted
             try {
                 waitlistRepository.refreshWaitlistDisplay()
+                // Only a refresh that went through counts: a failed one (offline) is tried again on the next draw.
+                if (missingNewGames) refreshedForIds = waitlisted
                 snapshot = waitlistRepository.observeWaitlistDisplay().first()
             } catch (ce: CancellationException) {
                 throw ce
