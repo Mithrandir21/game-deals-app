@@ -98,6 +98,8 @@ internal fun PriceHistoryChart(
     val windowed = remember(allPoints, range, nowEpochMs) {
         windowedPriceHistory(allPoints, range, nowEpochMs)
     }
+    // From the full history: the sampled line can drop the point that carries the latest regular price.
+    val msrp = remember(allPoints) { latestRegular(allPoints) }
 
     Column(modifier) {
         Text(
@@ -118,6 +120,7 @@ internal fun PriceHistoryChart(
         } else {
             PriceHistoryGraph(
                 points = windowed,
+                msrp = msrp,
                 modifier = Modifier.padding(top = GameDealsCustomTheme.spacing.small),
             )
         }
@@ -147,6 +150,7 @@ private fun PriceHistoryRangeSelector(
 @Composable
 private fun PriceHistoryGraph(
     points: List<PricePoint>,
+    msrp: Double?,
     modifier: Modifier = Modifier,
 ) {
     val xs = remember(points) { points.map { it.timestampEpochMs.toEpochDay().toDouble() } }
@@ -156,7 +160,6 @@ private fun PriceHistoryGraph(
     }
     val lowX = remember(points) { lowestPoint(points)?.timestampEpochMs?.toEpochDay()?.toDouble() }
     val currentX = remember(points) { points.last().timestampEpochMs.toEpochDay().toDouble() }
-    val msrp = remember(points) { latestRegular(points) }
 
     val modelProducer = remember { CartesianChartModelProducer() }
     LaunchedEffect(xs, ys) {
