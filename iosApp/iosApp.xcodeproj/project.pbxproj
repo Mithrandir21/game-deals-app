@@ -268,7 +268,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "cd \"$SRCROOT/..\"\n# CI provides JAVA_HOME; locally fall back to Android Studio's bundled JDK.\nexport JAVA_HOME=\"${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}\"\n./gradlew :iosApp:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "cd \"$SRCROOT/..\"\n# An explicit JAVA_HOME (CI) wins; otherwise any installed JDK 17+, then Android Studio's bundled one.\nif [ -z \"$JAVA_HOME\" ]; then\n  JAVA_HOME=\"$(/usr/libexec/java_home -v 17+ 2>/dev/null)\"\nfi\nSTUDIO_JBR=\"/Applications/Android Studio.app/Contents/jbr/Contents/Home\"\nif [ -z \"$JAVA_HOME\" ] && [ -x \"$STUDIO_JBR/bin/java\" ]; then\n  JAVA_HOME=\"$STUDIO_JBR\"\nfi\nif [ -z \"$JAVA_HOME\" ]; then\n  echo \"error: No JDK 17 or newer found for the Kotlin build. Set JAVA_HOME, install a JDK, or install Android Studio.\"\n  exit 1\nfi\nexport JAVA_HOME\n./gradlew :iosApp:embedAndSignAppleFrameworkForXcode\n";
 		};
 		P100000000000000000000E5 /* Upload dSYMs to Sentry */ = {
 			isa = PBXShellScriptBuildPhase;
