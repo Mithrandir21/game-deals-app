@@ -80,6 +80,9 @@
     <string name="giveaway_rules_accuracy_heading">Dates and values</string>
     <string name="giveaway_rules_accuracy_body">End dates and original values come from the provider and can change. A giveaway can end early or run out without notice.</string>
     <string name="giveaway_rules_sponsor_heading">Apple and Google</string>
+    <!-- App Store build: names only Apple, because guideline 2.3.10 bans Google Play mentions in the iPhone app. -->
+    <string name="giveaway_rules_sponsor_heading_apple">Apple</string>
+    <string name="giveaway_rules_sponsor_body_apple">Apple is not a sponsor of any giveaway or contest in this app and is not involved with them in any way.</string>
     <string name="giveaway_rules_sponsor_body">Apple is not a sponsor of any giveaway or contest in this app and is not involved with them in any way. The same applies to Google.</string>
     <string name="giveaway_rules_contact_heading">Questions</string>
     <string name="giveaway_rules_contact_body">Questions about a giveaway go to its provider. Questions about this app go to support@bam.pm.</string>

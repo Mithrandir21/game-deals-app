@@ -160,7 +160,7 @@ struct WaitlistDealsWidgetView: View {
     @ViewBuilder private var content: some View {
         switch entry.state {
         case .signedOut:
-            Message(text: "Sign in with IsThereAnyDeal to see your waitlist deals. Tap to sign in.")
+            Message(text: "Connect your IsThereAnyDeal account to see your waitlist deals. Tap to connect.")
         case .notLoaded:
             Message(text: "Open the app to load your waitlist.")
         case .emptyWaitlist:

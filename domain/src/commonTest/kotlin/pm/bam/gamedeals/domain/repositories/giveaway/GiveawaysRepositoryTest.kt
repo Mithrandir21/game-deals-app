@@ -40,7 +40,30 @@ class GiveawaysRepositoryTest {
     private val now = 1_000_000L
     private val clock = Clock { now }
 
-    private val impl = GiveawaysRepositoryImpl(logger, giveawaysDao, gamerPowerSource, clock)
+    private val impl = GiveawaysRepositoryImpl(logger, giveawaysDao, gamerPowerSource, clock, hideGooglePlayContent = false)
+    private val appStoreImpl = GiveawaysRepositoryImpl(logger, giveawaysDao, gamerPowerSource, clock, hideGooglePlayContent = true)
+
+    @Test
+    fun app_store_build_hides_android_giveaways_everywhere() = runTest {
+        val androidOnly = giveaway(id = 1, platforms = persistentListOf(GiveawayPlatform.ANDROID))
+        val mixed = giveaway(id = 2, platforms = persistentListOf(GiveawayPlatform.PC, GiveawayPlatform.ANDROID))
+        every { giveawaysDao.observeAllGiveaways() } returns flowOf(listOf(androidOnly, mixed))
+
+        val all = appStoreImpl.observeGiveaways().first()
+        val searched = appStoreImpl.observeGiveaways(GiveawaySearchParameters()).first()
+
+        val expected = listOf(mixed.copy(platforms = persistentListOf(GiveawayPlatform.PC)))
+        assertEquals(expected, all)
+        assertEquals(expected, searched)
+    }
+
+    @Test
+    fun google_play_build_keeps_android_giveaways() = runTest {
+        val androidOnly = giveaway(id = 1, platforms = persistentListOf(GiveawayPlatform.ANDROID))
+        every { giveawaysDao.observeAllGiveaways() } returns flowOf(listOf(androidOnly))
+
+        assertEquals(listOf(androidOnly), impl.observeGiveaways().first())
+    }
 
     @Test
     fun observe_giveaways_with_descending_publishedDate_order() = runTest {

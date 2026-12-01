@@ -8,6 +8,8 @@ import pm.bam.gamedeals.domain.db.dao.GiveawaysDao
 import pm.bam.gamedeals.domain.models.Giveaway
 import pm.bam.gamedeals.domain.models.GiveawaySearchParameters
 import pm.bam.gamedeals.domain.models.GiveawaySortBy
+import pm.bam.gamedeals.domain.models.hidesGooglePlayContent
+import pm.bam.gamedeals.domain.models.withoutGooglePlayContent
 import pm.bam.gamedeals.domain.repositories.cache.CachedResource
 import pm.bam.gamedeals.domain.source.GamerPowerSource
 import pm.bam.gamedeals.domain.utils.millisInHour
@@ -33,7 +35,12 @@ internal class GiveawaysRepositoryImpl(
     private val giveawaysDao: GiveawaysDao,
     private val gamerPowerSource: GamerPowerSource,
     private val clock: Clock,
+    /** Hides Android and Google Play giveaways; set in the App Store build (see [hidesGooglePlayContent]). */
+    private val hideGooglePlayContent: Boolean = hidesGooglePlayContent,
 ) : GiveawaysRepository {
+
+    private fun List<Giveaway>.forThisStore(): List<Giveaway> =
+        if (hideGooglePlayContent) withoutGooglePlayContent() else this
 
     private val cache = CachedResource(
         clock = clock,
@@ -47,7 +54,7 @@ internal class GiveawaysRepositoryImpl(
 
     override fun observeGiveaways(): Flow<List<Giveaway>> =
         giveawaysDao.observeAllGiveaways()
-            .map { items -> items.sortedByDescending { it.publishedDate } }
+            .map { items -> items.forThisStore().sortedByDescending { it.publishedDate } }
             .onError { error(logger, it) }
 
     override fun observeGiveaways(giveawaySearchParameters: GiveawaySearchParameters): Flow<List<Giveaway>> {
@@ -60,6 +67,7 @@ internal class GiveawaysRepositoryImpl(
             .map { it.platform }
 
         return giveawaysDao.observeAllGiveaways()
+            .map { items -> items.forThisStore() }
             .map { items ->
                 if (requestedPlatforms.isEmpty()) return@map items
                 else items.filter { giveaway -> giveaway.platforms.any { requestedPlatforms.contains(it) } }
