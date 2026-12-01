@@ -127,6 +127,8 @@ room-compiler = { group = "androidx.room", name = "room-compiler", version.ref =
 room-runtime-multiplatform = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "androidx-sqlite" }
+# The bundled SQLite driver as a desktop jar (Linux/macOS/Windows natives), so host tests can run the real Room database.
+androidx-sqlite-bundled-jvm = { group = "androidx.sqlite", name = "sqlite-bundled-jvm", version.ref = "androidx-sqlite" }
 
 # Ktor — HTTP client (KMP).
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }

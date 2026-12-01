@@ -80,6 +80,8 @@ kotlin {
                 implementation(libs.coroutines.testing)
                 implementation(libs.core.testing)
                 implementation(libs.kotlinx)
+                // Runs the real database (Room over the bundled SQLite) in host tests instead of fake DAOs.
+                implementation(libs.androidx.sqlite.bundled.jvm)
             }
         }
     }
