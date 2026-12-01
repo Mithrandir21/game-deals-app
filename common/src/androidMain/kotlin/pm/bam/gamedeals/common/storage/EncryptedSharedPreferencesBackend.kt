@@ -56,10 +56,12 @@ internal class EncryptedSharedPreferencesBackend(
     @WorkerThread
     override fun remove(key: String): Boolean = prefs.edit().remove(key).commit()
 
-    private fun secretKey(): SecretKey {
+    // Under a process-wide lock: two first writes at once would each find no key and generate one, and the second
+    // replaces the first under the same alias, leaving whatever the first encrypted unreadable.
+    private fun secretKey(): SecretKey = synchronized(KEY_LOCK) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
+        (keyStore.getEntry(keyAlias, null) as? KeyStore.SecretKeyEntry)?.let { return@synchronized it.secretKey }
+        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
             init(
                 KeyGenParameterSpec.Builder(
                     keyAlias,
@@ -73,6 +75,7 @@ internal class EncryptedSharedPreferencesBackend(
     }
 
     private companion object {
+        private val KEY_LOCK = Any()
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val DEFAULT_KEY_ALIAS = "gamedeals_secure_storage_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
