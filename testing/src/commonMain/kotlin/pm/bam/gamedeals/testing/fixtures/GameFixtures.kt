@@ -35,6 +35,7 @@ fun gameDeal(
     retailPriceDenominated: String = "$19.99",
     savings: Int = 50,
     url: String = "",
+    storeName: String? = null,
 ) = GameDetails.GameDeal(
     storeID = storeID,
     dealID = dealID,
@@ -44,6 +45,7 @@ fun gameDeal(
     retailPriceDenominated = retailPriceDenominated,
     savings = savings,
     url = url,
+    storeName = storeName,
 )
 
 fun gameInfo(

@@ -243,6 +243,7 @@ private fun ItadDeal.toGameDeal(): GameDetails.GameDeal {
         isNewHistoricalLow = isNewHistoricalLow,
         isStoreLow = isStoreLow,
         expiryEpochMs = expiryEpochMs,
+        storeName = shop.name,
     )
 }
 

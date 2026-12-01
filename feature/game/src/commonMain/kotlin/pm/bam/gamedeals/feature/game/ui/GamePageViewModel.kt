@@ -240,17 +240,23 @@ internal class GamePageViewModel(
     /**
      * Maps a game's deals onto their stores for the Prices tab (no-op when there's no deal side).
      *
-     * Deals whose shop can't be resolved are dropped rather than thrown on — this runs inside the
-     * page flow's `catch`, so a single unknown shop used to collapse the *whole* game page (title,
-     * artwork, IGDB metadata, price history and all) into an error state (Sentry KOTLIN-E).
+     * A deal whose shop isn't in the cached shop list is shown under the shop name ITAD sent with the price (no icon):
+     * with no shop list at all (a fresh install offline, or ITAD's shops endpoint down) the page would otherwise drop
+     * every price. Only a deal with neither is dropped, rather than thrown on — this runs inside the page flow's
+     * `catch`, so a single unknown shop used to collapse the *whole* game page (title, artwork, IGDB metadata, price
+     * history and all) into an error state (Sentry KOTLIN-E).
      */
     private suspend fun mapDealDetails(gameDetails: GameDetails?): ImmutableList<StoreDealPair> =
         gameDetails?.deals
             ?.mapNotNull { deal ->
-                storesRepository.getStore(deal.storeID)?.let { StoreDealPair(store = it, deal = deal) }
+                (storesRepository.getStore(deal.storeID) ?: deal.namedShop())?.let { StoreDealPair(store = it, deal = deal) }
             }
             ?.toImmutableList()
             ?: persistentListOf()
+
+    /** The deal's shop as named in the price reply, for when the shop list doesn't have it. */
+    private fun GameDetails.GameDeal.namedShop(): Store? =
+        storeName?.let { Store(storeID = storeID, storeName = it, isActive = true, images = Store.StoreImages(banner = "", logo = "", icon = "")) }
 
     /** A captured fetch outcome wrapped for the UI: [SectionState.Loaded] on success (value may be null/empty), [SectionState.Error] when it threw. */
     private suspend fun <T> fetchSection(onError: (Throwable) -> Unit = {}, block: suspend () -> T): SectionState<T> = try {

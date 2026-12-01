@@ -46,8 +46,8 @@ class SharedLinkJourneyTest {
 
     @Test
     fun a_game_link_opens_that_games_page() {
+        // No shop list: a fresh install whose first shop fetch failed still shows the price, under the shop's own name.
         FakeItadServer.bestPrice(HADES, shop = "Steam", price = 4.99, regular = 24.99, cut = 80)
-        FakeItadServer.shops()
         open(ShareLinks.game(HADES)!!)
 
         compose.waitFor(hasText("Hades"))

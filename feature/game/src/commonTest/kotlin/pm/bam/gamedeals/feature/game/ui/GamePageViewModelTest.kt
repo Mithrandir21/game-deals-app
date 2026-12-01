@@ -192,6 +192,25 @@ class GamePageViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun a_deal_whose_shop_isnt_cached_still_shows_its_price_under_the_name_it_came_with() = runTest {
+        // A fresh install whose shop list couldn't load (offline, or ITAD's shops endpoint down) has no shops cached.
+        val details = gameDetails(
+            info = GameDetails.GameInfo(title = "Halo Infinite", artwork = GameArtwork(banner300 = "t")),
+            deals = persistentListOf(gameDeal(storeID = 61, priceDenominated = "$4.99", storeName = "Steam")),
+        )
+        everySuspend { gamesRepository.getGameDetails("g1") } returns details
+        everySuspend { storesRepository.getStore(any()) } returns null
+
+        val state = loadState(mapOf("gameId" to "g1"))
+
+        assertTrue(state is GamePageViewModel.GamePageData.Data)
+        val shown = state.dealDetails.single()
+        assertEquals(61, shown.store.storeID)
+        assertEquals("Steam", shown.store.storeName)
+        assertEquals("$4.99", shown.deal.priceDenominated)
+    }
+
+    @Test
     fun a_page_whose_shops_are_all_unresolvable_still_renders_without_deals() = runTest {
         val details = gameDetails(
             info = GameDetails.GameInfo(title = "Halo Infinite", artwork = GameArtwork(banner300 = "t")),
