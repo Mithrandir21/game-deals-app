@@ -27,19 +27,20 @@ import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.deal.StoreDealPair
 import pm.bam.gamedeals.common.ui.share.DealShare
 import pm.bam.gamedeals.common.ui.share.DealShareBuilder
-import pm.bam.gamedeals.domain.models.Deal
 import pm.bam.gamedeals.domain.models.DEFAULT_COUNTRY
+import pm.bam.gamedeals.domain.models.Deal
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
+import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
 import pm.bam.gamedeals.domain.repositories.deals.DealsRepository
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
-import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
-import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
+import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.testing.MainDispatcherTest
 import pm.bam.gamedeals.testing.TestingLoggingListener
+import pm.bam.gamedeals.testing.fixtures.deal
 import pm.bam.gamedeals.testing.fixtures.gameDetails
 import pm.bam.gamedeals.testing.fixtures.store
 import pm.bam.gamedeals.testing.utils.observeEmissions
@@ -275,6 +276,30 @@ class StoreViewModelTest : MainDispatcherTest() {
         // After retry, the store details load succeeds.
         assertEquals(StoreViewModel.StoreScreenData.Data(store), emissions.last())
         verifySuspend(exactly(2)) { storesRepository.getStore(storeId) }
+    }
+
+    @Test
+    fun failed_deals_are_reported_and_retry_loads_them() = runTest {
+        val storeId = 1
+        val loaded = listOf(deal())
+        everySuspend { storesRepository.getStore(storeId) } returns store(storeID = storeId)
+        var calls = 0
+        every { dealsRepository.observeStoreDeals(storeId) } calls {
+            calls++
+            if (calls == 1) flow { throw RuntimeException("offline") } else flowOf(loaded)
+        }
+
+        val viewModel = createViewModel(storeId)
+        val failed = viewModel.dealsFailed.observeEmissions(this.backgroundScope, testDispatcher)
+        val deals = viewModel.deals.observeEmissions(this.backgroundScope, testDispatcher)
+        runCurrent()
+        assertEquals(true, failed.last())
+
+        viewModel.retry()
+        runCurrent()
+
+        assertEquals(false, failed.last())
+        assertEquals(loaded, deals.last())
     }
 
     @Test
