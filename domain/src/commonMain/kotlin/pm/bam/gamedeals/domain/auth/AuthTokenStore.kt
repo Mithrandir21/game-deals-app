@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.common.storage.Storage
 import pm.bam.gamedeals.common.storage.getNullable
 import pm.bam.gamedeals.common.storage.save
@@ -160,11 +161,11 @@ internal class AuthTokenStoreImpl(
     override fun observeAuthState(): Flow<AuthState> =
         authState
             // Only fills a state that is still unread: a login or logout that lands while this read is suspended is newer.
-            .onStart { seed() }
+            .onStart { seedIfReadable() }
             .filterNotNull()
 
     override fun observeSessionId(): Flow<String?> =
-        sessionId.onStart { seed() }.filter { it != NOT_LOADED }
+        sessionId.onStart { seedIfReadable() }.filter { it != NOT_LOADED }
 
     override suspend fun currentSessionId(): String? {
         seed()
@@ -194,10 +195,21 @@ internal class AuthTokenStoreImpl(
         }
     }
 
-    // Fills a state that is still unread: a login or logout that lands while this read is suspended is newer.
     private suspend fun seed() {
         if (authState.value != null && sessionId.value != NOT_LOADED) return
-        val stored = loadFromStorage()
+        seedWith(readStorage())
+    }
+
+    // Storage that can't be read yet leaves observers waiting rather than told "signed out"; the next successful read fills it.
+    private suspend fun seedIfReadable() {
+        try {
+            seed()
+        } catch (_: StorageUnavailableException) {
+        }
+    }
+
+    // Fills a state that is still unread: a login or logout that lands while this read is suspended is newer.
+    private fun seedWith(stored: StoredAuthToken?) {
         authState.compareAndSet(null, stored.toAuthState())
         sessionId.compareAndSet(NOT_LOADED, stored?.sessionId)
     }
@@ -249,16 +261,20 @@ internal class AuthTokenStoreImpl(
         }
     }
 
-    // An unreadable token counts as signed out. A cancelled read stays a cancellation: as "signed out" it would be kept
-    // as the app-wide state by the observer above.
-    private suspend fun loadFromStorage(): StoredAuthToken? =
+    // A token that can't be decoded counts as signed out. Storage that can't be read right now (a locked Keychain) and a
+    // cancelled read are rethrown: taken for "signed out", either would sign the user out and clear their library.
+    private suspend fun readStorage(): StoredAuthToken? =
         try {
             storage.getNullable<StoredAuthToken>(AUTH_TOKEN_KEY)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: StorageUnavailableException) {
+            throw e
         } catch (_: Exception) {
             null
         }
+
+    private suspend fun loadFromStorage(): StoredAuthToken? = readStorage().also(::seedWith)
 
     @OptIn(ExperimentalStdlibApi::class)
     private fun newSessionId(): String = Random.nextLong().toHexString()
