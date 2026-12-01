@@ -138,8 +138,13 @@ internal fun GiveawaysScreen(
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
 
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    var existingParameters by rememberSaveable(stateSaver = parametersSaver) { mutableStateOf(GiveawaySearchParameters()) }
-
+    // The filters the list shows, and the sheet's edits until it closes. Both are saved; a view model created for a
+    // restored screen (after the system closed the app) starts unfiltered, so it is handed the applied filters again.
+    var appliedParameters by rememberSaveable(stateSaver = parametersSaver) { mutableStateOf(GiveawaySearchParameters()) }
+    var existingParameters by rememberSaveable(stateSaver = parametersSaver) { mutableStateOf(appliedParameters) }
+    LaunchedEffect(viewModel) {
+        if (appliedParameters != GiveawaySearchParameters()) viewModel.loadGiveaway(appliedParameters)
+    }
 
     GiveawaysScreenContent(
         data = uiState.value,
@@ -147,11 +152,15 @@ internal fun GiveawaysScreen(
         onReload = { viewModel.reloadGiveaways() },
         goToWeb = goToWeb,
         existingParameters = existingParameters,
+        appliedFilterCount = appliedParameters.activeCount,
         showFilters = showFilters,
         onShowFiltersChanged = { newShowFilters ->
             showFilters = newShowFilters
-            if (!newShowFilters) {
-                viewModel.loadGiveaway(existingParameters)
+            if (newShowFilters) {
+                existingParameters = appliedParameters
+            } else {
+                appliedParameters = existingParameters
+                viewModel.loadGiveaway(appliedParameters)
             }
         },
         onPlatformSelection = { platform, selection ->
@@ -181,6 +190,7 @@ private fun GiveawaysScreenContent(
     onReload: () -> Unit,
     goToWeb: (url: String, gameTitle: String) -> Unit,
     existingParameters: GiveawaySearchParameters,
+    appliedFilterCount: Int = existingParameters.activeCount,
     showFilters: Boolean,
     onShowFiltersChanged: (showFilters: Boolean) -> Unit,
     onPlatformSelection: (platform: GiveawayPlatform, selection: Boolean) -> Unit,
@@ -221,7 +231,7 @@ private fun GiveawaysScreenContent(
                 // Filter affordance mirrors the Deals tab (the shared shell top bar is content-agnostic),
                 // keeping the same look and feel across screens.
                 FilterBar(
-                    activeCount = existingParameters.activeCount,
+                    activeCount = appliedFilterCount,
                     onClick = { onShowFiltersChanged(true) },
                     onRulesClick = { showRules = true },
                 )
