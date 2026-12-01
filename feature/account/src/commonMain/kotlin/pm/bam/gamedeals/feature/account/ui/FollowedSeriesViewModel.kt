@@ -190,12 +190,14 @@ internal class FollowedSeriesViewModel(
             coroutineScope {
                 members.map { game ->
                     async {
+                        var lookupFailed = false
                         val itadId = game.steamAppId?.let { steamId ->
                             try {
-                                gamesRepository.findGameIdBySteamAppId(steamId, game.name)
+                                gamesRepository.lookUpGameIdBySteamAppId(steamId, game.name)
                             } catch (ce: CancellationException) {
                                 throw ce
                             } catch (t: Throwable) {
+                                lookupFailed = true
                                 null
                             }
                         }
@@ -204,10 +206,16 @@ internal class FollowedSeriesViewModel(
                             title = game.name,
                             coverUrl = game.coverImageId?.let { igdbImageUrl(it, IgdbImageSize.CoverBig) },
                             itadGameId = itadId,
-                        )
+                        ) to lookupFailed
                     }
                 }.awaitAll()
-            }.also { gamesCache[franchiseId] = it }
+            }.let { resolved ->
+                val games = resolved.map { it.first }
+                // Same for a failed id lookup: kept, it would leave that game out of the counts until the screen
+                // was reopened, as if it weren't sold.
+                if (resolved.none { it.second }) gamesCache[franchiseId] = games
+                games
+            }
         }
 
     fun unfollow(franchiseId: Long) {

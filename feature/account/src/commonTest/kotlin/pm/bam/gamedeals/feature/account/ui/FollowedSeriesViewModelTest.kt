@@ -3,6 +3,7 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import dev.mokkery.MockMode
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.every
 import dev.mokkery.everySuspend
@@ -12,6 +13,7 @@ import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -166,8 +168,8 @@ class FollowedSeriesViewModelTest : MainDispatcherTest() {
         every { followedRepository.observeFollowed() } returns flowOf(listOf(franchise(1L, "Halo", addedAtMs = 0L)))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns
             listOf(igdbGame(10L, "Halo 5", steamAppId = 500), igdbGame(11L, "Halo Infinite", steamAppId = 600))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(500, "Halo 5") } returns "itad-10"
-        everySuspend { gamesRepository.findGameIdBySteamAppId(600, "Halo Infinite") } returns "itad-11"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(500, "Halo 5") } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(600, "Halo Infinite") } returns "itad-11"
 
         val vm = viewModel()
         advanceUntilIdle()
@@ -181,6 +183,27 @@ class FollowedSeriesViewModelTest : MainDispatcherTest() {
         assertEquals(11L, item.games.first().igdbGameId)
         assertFalse(item.games.first().owned)
         assertTrue(item.games.last().owned)
+    }
+
+    @Test
+    fun a_failed_id_lookup_is_tried_again_instead_of_kept() = runTest {
+        every { accountRepository.observeAuthState() } returns flowOf(AuthState.LoggedIn(username = "u"))
+        val owned = MutableStateFlow(persistentSetOf<String>())
+        every { collectionRepository.observeCollectionIds() } returns owned
+        every { followedRepository.observeFollowed() } returns flowOf(listOf(franchise(1L, "Halo", addedAtMs = 0L)))
+        everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
+        var calls = 0
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(500, "Halo 5") } calls {
+            calls++
+            if (calls == 1) error("offline") else "itad-10"
+        }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+        owned.value = persistentSetOf("itad-10")
+        advanceUntilIdle()
+
+        assertEquals(1, vm.uiState.value.items.single().ownedCount)
     }
 
     @Test
