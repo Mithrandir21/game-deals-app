@@ -15,6 +15,7 @@ import {
   GAME_PATH, ITAD, ITAD_TIMEOUT_MS, SITE, PAGE_HEADERS, countryOf, escapeHtml, firstHttps, getTheApp, isLowestEver, isUsableDeal,
   money, shell,
 } from "./share-routes.mjs";
+import { admitted, budgetFor, spend, tooManyRequests } from "./upstream-limits.mjs";
 
 export const WISHLIST_PATH = "/w/";
 export const MAX_GAMES = 10;
@@ -115,10 +116,15 @@ export async function handleWishlistRequest(request, env, ctx, deps = {}) {
   // Called as a plain function: Cloudflare's fetch throws "Illegal invocation" when called as `io.fetch(…)`.
   const fetchImpl = deps.fetch ?? fetch;
   const callItad = (input, init) => fetchImpl(input, init);
+  if (!(await admitted(env, request, "pages"))) return tooManyRequests();
+  // Each ITAD call the cache can't answer comes out of the Worker's shared cap; a game it can't pay for shows as failed.
+  const budget = budgetFor(env, deps);
+  const now = Date.now();
+  const pay = (calls) => spend(budget, "pages", calls, now);
   let list;
   try {
     const signal = AbortSignal.timeout(deps.timeoutMs ?? ITAD_TIMEOUT_MS);
-    list = await loadWishlist({ fetch: callItad, cache, ctx, apiKey: env.ITAD_API_KEY, signal }, ids, country);
+    list = await loadWishlist({ fetch: callItad, cache, ctx, apiKey: env.ITAD_API_KEY, signal, pay }, ids, country);
   } catch {
     return listPage(renderUnavailable(), 503, head);
   }
@@ -158,6 +164,7 @@ async function loadInfo(io, headers, id) {
   const key = cacheKey(`info/${id}`);
   const hit = io.cache ? await io.cache.match(key) : undefined;
   if (hit) return (await hit.json()).info;
+  if (io.pay && !(await io.pay(1))) throw new Error("over the Worker's ITAD allowance");
   const response = await io.fetch(`${ITAD}/games/info/v2?id=${id}`, { headers, signal: io.signal });
   let info;
   if (response.status === 400 || response.status === 404) {
@@ -188,6 +195,7 @@ async function loadPrices(io, headers, ids, country) {
     else missing.push(id);
   }
   if (missing.length === 0) return result;
+  if (io.pay && !(await io.pay(1))) return result;
   const response = await io.fetch(`${ITAD}/games/prices/v3?country=${country}`, {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },

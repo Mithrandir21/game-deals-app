@@ -11,6 +11,7 @@
 // held as the ITAD_API_KEY Worker secret, never in this file.
 
 import { assetLinksJson, appleAppSiteAssociationJson } from "./app-links.mjs";
+import { admitted, budgetFor, spend, tooManyRequests } from "./upstream-limits.mjs";
 
 export const GAME_PATH = "/g/";
 // "Get the app" for anything shared that isn't a game (the year card): Apple devices go to the App Store, the rest
@@ -81,6 +82,10 @@ export async function handleShareRequest(request, env, ctx, deps = {}) {
     const hit = await cache.match(cacheKey);
     if (hit) return forBrowser(hit, head);
   }
+
+  // Not cached: this costs ITAD two calls with the shared key, so it is limited per caller and by the Worker's cap.
+  if (!(await admitted(env, request, "pages"))) return tooManyRequests();
+  if (!(await spend(budgetFor(env, deps), "pages", 2, Date.now()))) return page(renderUnavailable(gameId), 503, 0, head);
 
   const fetchImpl = deps.fetch ?? fetch;
   let html;

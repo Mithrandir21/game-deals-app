@@ -18,6 +18,7 @@
 // (at most MAX_REFRESH_PER_REQUEST per request); the app asks again later. Stale rows are served while they refresh.
 
 import { ITAD } from "./share-routes.mjs";
+import { admitted, budgetFor, spend, tooManyRequests } from "./upstream-limits.mjs";
 
 export const SIGNALS_PATH = "/api/signals/v1";
 export const MAX_IDS = 50;
@@ -34,6 +35,8 @@ export const MAX_REFRESH_PER_REQUEST = 3;
 export const MAX_TAGS = 10;
 const MAX_TEXT = 60;
 const HISTORY_COUNTRY = "US";
+// Info and history.
+const CALLS_PER_REFRESH = 2;
 // The `since` for a game's first read: earlier than anything ITAD has, so the whole history comes back.
 const FULL_HISTORY_SINCE = Date.parse("2000-01-01T00:00:00Z");
 // A history bigger than this isn't read: its weeks are left out rather than guessed. The biggest full histories seen
@@ -68,6 +71,8 @@ export async function handleSignalsRequest(request, env, ctx, deps = {}) {
     ids = null;
   }
   if (ids === null) return jsonResponse({ error: `send {"ids": [...]} with 1 to ${MAX_IDS} ITAD game ids` }, 400);
+  // Per caller, before any database work.
+  if (!(await admitted(env, request, "signals"))) return tooManyRequests();
 
   const now = (deps.now ?? Date.now)();
   const store = d1Store(env.SIGNALS_DB);
@@ -107,7 +112,8 @@ export async function handleSignalsRequest(request, env, ctx, deps = {}) {
   // Missing games first: a stale row still has something to show.
   const wanted = [...missing, ...stale].slice(0, MAX_REFRESH_PER_REQUEST);
   if (wanted.length > 0) {
-    const refresh = refreshGames(store, deps.fetch ?? fetch, env.ITAD_API_KEY, wanted, now, boundaries).catch(() => {});
+    const budget = budgetFor(env, deps, () => store.prune(now));
+    const refresh = refreshGames(store, budget, deps.fetch ?? fetch, env.ITAD_API_KEY, wanted, now, boundaries).catch(() => {});
     if (ctx?.waitUntil) ctx.waitUntil(refresh); else await refresh;
   }
   return jsonResponse({ games, pending }, 200);
@@ -127,16 +133,24 @@ export function parseIds(body) {
 }
 
 /**
- * Claims each of [ids] for refresh (skipping ones another request is already refreshing), then refreshes them.
- * [boundaries] holds each stored row's state at the start of its weeks, for an incremental history read.
+ * Claims each of [ids] for refresh (skipping ones another request is already refreshing), then refreshes them. Each game
+ * first takes its two ITAD calls from the Worker's shared cap: one that can't waits for a later request, and gets no row,
+ * so made-up ids can't grow the database faster than the cap allows. [boundaries] holds each stored row's state at the
+ * start of its weeks, for an incremental history read.
  */
-async function refreshGames(store, fetchImpl, apiKey, ids, now, boundaries) {
-  const claimed = await store.claim(ids, now);
-  const budget = { left: HISTORY_BYTES_PER_REQUEST, used: false };
+async function refreshGames(store, budget, fetchImpl, apiKey, ids, now, boundaries) {
+  const allowed = [];
+  for (const id of ids) {
+    if (!(await spend(budget, "signals", CALLS_PER_REFRESH, now))) break;
+    allowed.push(id);
+  }
+  if (allowed.length === 0) return;
+  const claimed = await store.claim(allowed, now);
+  const parsing = { left: HISTORY_BYTES_PER_REQUEST, used: false };
   await Promise.all(claimed.map(async (id) => {
     let data;
     try {
-      data = await loadSignals(fetchImpl, apiKey, id, now, boundaries.get(id) ?? null, budget);
+      data = await loadSignals(fetchImpl, apiKey, id, now, boundaries.get(id) ?? null, parsing);
     } catch {
       return; // Keep the claim: the game is retried once it times out.
     }
@@ -358,6 +372,15 @@ export function d1Store(db) {
     async save(id, data, now) {
       await db.prepare("UPDATE game_signals SET data = ?1, updated_at = ?2, claimed_at = NULL WHERE id = ?3 AND claimed_at = ?2")
         .bind(JSON.stringify(data), now, id).run();
+    },
+    /**
+     * Drops rows that only made-up or mistyped ids leave behind: ids ITAD didn't know two days ago, and claims whose
+     * refresh never landed a day on. Real games keep their rows. Runs when a request starts a new budget window.
+     */
+    async prune(now) {
+      await db.prepare(
+        `DELETE FROM game_signals WHERE (data IS NULL AND claimed_at < ?1) OR (data = '{"unknown":true}' AND updated_at < ?2)`,
+      ).bind(now - 24 * 60 * 60 * 1000, now - 2 * 24 * 60 * 60 * 1000).run();
     },
   };
 }

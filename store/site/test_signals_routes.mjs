@@ -17,7 +17,9 @@ const many = (count) => Array.from({ length: count }, (_, n) => `018d937f-0000-7
 /** A D1Database stand-in over Node's SQLite, with the real schema from migrations/, so the SQL itself is tested. */
 function d1() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("./migrations/0001_game_signals.sql", import.meta.url), "utf8"));
+  for (const migration of ["0001_game_signals.sql", "0002_itad_budget.sql"]) {
+    sqlite.exec(readFileSync(new URL(`./migrations/${migration}`, import.meta.url), "utf8"));
+  }
   const statement = (sql, params = []) => ({
     bind: (...values) => statement(sql, values),
     all: async () => ({ results: sqlite.prepare(sql).all(...params) }),
