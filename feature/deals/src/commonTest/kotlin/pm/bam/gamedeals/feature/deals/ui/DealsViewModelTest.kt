@@ -53,6 +53,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -399,6 +400,25 @@ class DealsViewModelTest : MainDispatcherTest() {
         runCurrent()
 
         assertEquals(DealsViewModel.SearchResultsState.NoResults, emissions.last())
+    }
+
+    @Test
+    fun a_new_search_closes_the_peeked_game_and_the_same_search_keeps_it() = runTest {
+        everySuspend { dealsRepository.getDeals(any()) } returns emptyList()
+        everySuspend { gamesRepository.searchGames(searchParameters = any()) } returns emptyList()
+        val vm = createViewModel()
+        vm.setSearchQuery("Halo")
+        advanceUntilIdle()
+
+        vm.peekGame("g1", "Stray", null)
+        runCurrent()
+        vm.setSearchQuery("Halo")
+        runCurrent()
+        assertNotNull(vm.gamePeek.value)
+
+        vm.setSearchQuery("Portal")
+        runCurrent()
+        assertNull(vm.gamePeek.value)
     }
 
     @Test

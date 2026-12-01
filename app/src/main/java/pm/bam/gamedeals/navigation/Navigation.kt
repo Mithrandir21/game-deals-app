@@ -123,6 +123,8 @@ internal class NavigationActions(private val navController: NavHostController) {
      */
     fun searchDeals(query: String) {
         navigateTopLevel(Destination.Deals)
+        // Restoring the tab also restores any game page opened from it, which would cover the results.
+        navController.popBackStack(Destination.Deals, inclusive = false)
         SearchController.search(query)
     }
 

@@ -309,7 +309,11 @@ internal class DealsViewModel(
     }
 
     /** Update the title-search text; blank returns to browse mode. */
-    fun setSearchQuery(query: String) = searchQueryState.update { query }
+    fun setSearchQuery(query: String) {
+        // New results replace the list, so a game peeked from the old one no longer belongs on top of them.
+        if (query != searchQueryState.value) dismissPeek()
+        searchQueryState.update { query }
+    }
 
     fun clearSearch() = searchQueryState.update { "" }
 
