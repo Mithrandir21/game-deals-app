@@ -31,6 +31,11 @@ class EventDocumentValidationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "visibleFrom < saleStart < end"):
             validate_document(json.dumps(invalid))
 
+    def test_fractional_seconds_or_missing_seconds_are_rejected(self):
+        for value in ("2026-12-18T17:00:00.000Z", "2026-12-18T17:00Z"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "whole second"):
+                validate_document(json.dumps(dict(VALID, saleStart=value)))
+
     def test_unknown_fields_are_allowed(self):
         older = dict(VALID, handPicks=["ignored"])
         self.assertIn("handPicks", validate_document(json.dumps(older)))
