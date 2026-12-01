@@ -148,4 +148,34 @@ class AuthTokenStoreImplTest {
         assertFalse(backing.containsKey(AUTH_TOKEN_KEY))
     }
 
+
+    @Test
+    fun a_login_that_lands_while_the_first_read_is_in_flight_is_kept() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        afterRead = { gate.await() }
+        val firstObserver = launch { store.observeAuthState().first() }
+        runCurrent() // the first read has seen no token and is parked
+
+        afterRead = null
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        gate.complete(Unit)
+        firstObserver.join()
+
+        assertIs<AuthState.LoggedIn>(store.observeAuthState().first())
+    }
+
+    @Test
+    fun a_cancelled_first_read_does_not_leave_a_signed_in_user_signed_out() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        val fresh = AuthTokenStoreImpl(storage) // a new launch: nothing read yet
+        afterRead = { CompletableDeferred<Unit>().await() } // never returns
+        val firstObserver = launch { fresh.observeAuthState().first() }
+        runCurrent()
+        firstObserver.cancel()
+        runCurrent()
+
+        afterRead = null
+        assertIs<AuthState.LoggedIn>(fresh.observeAuthState().first())
+    }
+
 }

@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.domain.auth
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -106,7 +107,8 @@ internal class AuthTokenStoreImpl(
 
     override fun observeAuthState(): Flow<AuthState> =
         authState
-            .onStart { if (authState.value == null) authState.value = loadFromStorage().toAuthState() }
+            // Only fills a state that is still unread: a login or logout that lands while this read is suspended is newer.
+            .onStart { if (authState.value == null) authState.compareAndSet(null, loadFromStorage().toAuthState()) }
             .filterNotNull()
 
     override suspend fun getAccessToken(): String? = loadFromStorage()?.accessToken
@@ -150,8 +152,16 @@ internal class AuthTokenStoreImpl(
         }
     }
 
+    // An unreadable token counts as signed out. A cancelled read stays a cancellation: as "signed out" it would be kept
+    // as the app-wide state by the observer above.
     private suspend fun loadFromStorage(): StoredAuthToken? =
-        runCatching { storage.getNullable<StoredAuthToken>(AUTH_TOKEN_KEY) }.getOrNull()
+        try {
+            storage.getNullable<StoredAuthToken>(AUTH_TOKEN_KEY)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
     private fun StoredAuthToken?.toAuthState(): AuthState =
         this?.let { AuthState.LoggedIn(it.username, needsReconnect = it.scopeVersion < CURRENT_SCOPE_VERSION) }
