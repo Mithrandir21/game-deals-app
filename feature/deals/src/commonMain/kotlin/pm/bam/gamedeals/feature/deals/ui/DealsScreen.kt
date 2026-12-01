@@ -630,10 +630,24 @@ private fun DealsListPane(
                     modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center)
                 )
 
-                data.status == DealsScreenData.Status.DATA && data.deals.isEmpty() -> Text(
-                    text = stringResource(Res.string.deals_screen_empty_label),
-                    modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center).politeLiveRegion(),
-                )
+                // Saved and recent searches stay reachable above the message: a filter that matches nothing is when
+                // the user most needs another search.
+                data.status == DealsScreenData.Status.DATA && data.deals.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                    if (recentSearches.isNotEmpty() || savedSearches.isNotEmpty()) {
+                        SearchSuggestions(
+                            recent = recentSearches,
+                            saved = savedSearches,
+                            onRunSearch = onRunSearch,
+                            onApplySavedSearch = onApplySavedSearch,
+                            onRemoveSavedSearch = onRemoveSavedSearch,
+                            onClearRecentSearches = onClearRecentSearches,
+                        )
+                    }
+                    Text(
+                        text = stringResource(Res.string.deals_screen_empty_label),
+                        modifier = Modifier.fillMaxWidth().weight(1f).wrapContentSize(Alignment.Center).politeLiveRegion(),
+                    )
+                }
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),

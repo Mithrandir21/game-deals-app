@@ -1,9 +1,6 @@
 package pm.bam.gamedeals.feature.deals.ui
 
 import androidx.activity.ComponentActivity
-import pm.bam.gamedeals.testing.ANY_ARG
-import pm.bam.gamedeals.testing.RecordedCalls0
-import pm.bam.gamedeals.testing.RecordedCalls3
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -23,6 +20,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import pm.bam.gamedeals.common.navigation.SearchController
 import pm.bam.gamedeals.common.ui.PreviewDeal
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
@@ -40,6 +38,9 @@ import pm.bam.gamedeals.feature.deals.generated.resources.deals_search_loading_i
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_search_no_results_label
 import pm.bam.gamedeals.feature.deals.ui.DealsViewModel.DealsScreenData
 import pm.bam.gamedeals.feature.deals.ui.DealsViewModel.SearchResultsState
+import pm.bam.gamedeals.testing.ANY_ARG
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls3
 
 /**
  * Device UI coverage for the [DealsScreen] beyond the existing filter-sheet a11y test: the browse list
@@ -151,6 +152,22 @@ class DealsScreenTest {
         setContent()
 
         composeTestRule.onNodeWithText(labels.empty).assertIsDisplayed()
+    }
+
+    @Test
+    fun anEmptyFeedKeepsSavedSearchesReachable() {
+        every { viewModel.uiState } returns MutableStateFlow(
+            DealsScreenData(status = DealsScreenData.Status.DATA, deals = persistentListOf())
+        )
+        val saved = SavedSearch(name = SAVED_NAME, query = SAVED_NAME, filter = DealsFilter(), addedAtMs = 0L)
+        every { viewModel.savedSearches } returns MutableStateFlow<ImmutableList<SavedSearch>>(persistentListOf(saved))
+
+        setContent()
+
+        composeTestRule.onNodeWithText(labels.empty).assertIsDisplayed()
+        composeTestRule.onNodeWithText(SAVED_NAME).assertIsDisplayed().performClick()
+        verify(exactly = 1) { viewModel.applySavedFilter(saved.filter) }
+        SearchController.clear()
     }
 
     @Test
@@ -273,5 +290,6 @@ class DealsScreenTest {
         const val DEAL_GAME_ID = "111"
         const val SEARCH_TITLE = "Hades"
         const val SEARCH_GAME_ID = "777"
+        const val SAVED_NAME = "metroidvania"
     }
 }
