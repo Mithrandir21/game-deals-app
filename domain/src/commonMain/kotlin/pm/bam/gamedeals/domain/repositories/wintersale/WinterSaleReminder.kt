@@ -54,8 +54,15 @@ interface WinterSaleReminder {
     /** A waitlist or series summary was just posted; drop a reminder due within the next hour. */
     suspend fun onSummaryPosted()
 
-    /** Android fire-time check. [WinterSaleReminderDecision.Show] is returned at most once per event. */
+    /**
+     * Android fire-time check. [WinterSaleReminderDecision.Show] is returned until [markDelivered] records the post, so a
+     * job stopped in between shows the reminder again (under the same notification) rather than never. Bam chose an
+     * occasional repeat over a missed alert.
+     */
     suspend fun claimDelivery(): WinterSaleReminderDecision
+
+    /** Android, after posting the reminder [claimDelivery] allowed: the event's reminder is done. */
+    suspend fun markDelivered()
 }
 
 internal class WinterSaleReminderImpl(
@@ -106,10 +113,9 @@ internal class WinterSaleReminderImpl(
                 when {
                     !enabled -> { cancelPending(record); WinterSaleReminderDecision.Skip }
                     state is WinterSaleEventState.Hidden && state.reason == WinterSaleHiddenReason.Unavailable -> WinterSaleReminderDecision.Retry
-                    state is WinterSaleEventState.Available && state.event.id == record.eventId && state.phase == WinterSalePhase.OnSale -> {
-                        save(record.copy(status = Status.Done))
-                        WinterSaleReminderDecision.Show
-                    }
+                    state is WinterSaleEventState.Available && state.event.id == record.eventId && state.phase == WinterSalePhase.OnSale ->
+                        // A copy saved earlier can't show the event was switched off since; only a fresh check can.
+                        if (state.usingCachedDocument) WinterSaleReminderDecision.Retry else WinterSaleReminderDecision.Show
                     else -> {
                         // Fired early (clock skew, moved start), or the event went away: let the normal rules re-arm or cancel.
                         reconcileLocked(state, enabled, firing = true)
@@ -118,6 +124,10 @@ internal class WinterSaleReminderImpl(
                 }
             }
         } ?: WinterSaleReminderDecision.Retry
+    }
+
+    override suspend fun markDelivered() {
+        safely { mutex.withLock { load()?.takeIf { it.status == Status.Scheduled }?.let { save(it.copy(status = Status.Done)) } } }
     }
 
     private suspend fun reconcileLocked(state: WinterSaleEventState, enabled: Boolean, firing: Boolean = false) {
@@ -139,9 +149,14 @@ internal class WinterSaleReminderImpl(
         val serverNow = available.observedServerNowEpochMillis
         val fireAt = event.saleStartEpochMillis + current.offsetMillis
         val alreadyDue = current.status == Status.Scheduled && current.fireAtServerEpochMillis?.let { serverNow >= it } == true
-        // A due reminder is left alone: on Android its job may not have run yet (Doze, no connection) and claims it
-        // when it does; on iOS it has already fired. Cancelling here would drop an Android reminder unseen.
-        if (alreadyDue && !firing) return
+        // A due reminder whose job (Android) or request (iOS) is still there is left alone: an Android job may not have
+        // run yet (Doze, no connection) and claims it when it does. Cancelling it would drop the reminder unseen. With
+        // nothing left (an iOS request that fired, a record restored onto a new phone, a lost or given-up job), it is
+        // finished without a late alert: Bam chose no catch-up. A failed check counts as pending.
+        if (alreadyDue && !firing) {
+            if (!pendingOrUnknown()) save(current.copy(status = Status.Done))
+            return
+        }
         if (fireAt >= event.endEpochMillis || serverNow >= fireAt) {
             // Too late to remind: the first check came after the fire time, and the user is in the app during the sale anyway.
             save(current.copy(status = Status.Done))

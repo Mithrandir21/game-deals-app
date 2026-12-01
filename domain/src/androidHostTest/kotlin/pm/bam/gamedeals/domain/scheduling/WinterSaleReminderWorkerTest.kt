@@ -5,6 +5,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -33,11 +34,15 @@ class WinterSaleReminderWorkerTest {
     fun tearDown() = stopKoin()
 
     @Test
-    fun show_posts_the_reminder_and_succeeds() = runTest {
+    fun show_posts_the_reminder_then_marks_it_delivered_and_succeeds() = runTest {
         coEvery { reminder.claimDelivery() } returns WinterSaleReminderDecision.Show
+        coEvery { reminder.markDelivered() } returns Unit
 
         assertEquals(ListenableWorker.Result.success(), worker(attempt = 0).doWork())
-        coVerify(exactly = 1) { presenter.present() }
+        coVerifyOrder {
+            presenter.present()
+            reminder.markDelivered()
+        }
     }
 
     @Test

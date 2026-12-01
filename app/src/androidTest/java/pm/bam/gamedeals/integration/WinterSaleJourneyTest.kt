@@ -147,6 +147,7 @@ private object QuietReminder : WinterSaleReminder {
     override suspend fun cancel() = Unit
     override suspend fun onSummaryPosted() = Unit
     override suspend fun claimDelivery() = WinterSaleReminderDecision.Skip
+    override suspend fun markDelivered() = Unit
 }
 
 /** ITAD's side of the sale: Steam with 33,646 deals, the other seven hub stores with 1,000 each, and three pages per shelf. */

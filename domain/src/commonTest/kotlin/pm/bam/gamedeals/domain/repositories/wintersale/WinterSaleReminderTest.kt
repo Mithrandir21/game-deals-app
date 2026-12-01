@@ -204,9 +204,56 @@ class WinterSaleReminderTest {
         events.state = available(serverNow = SALE_START + OFFSET)
 
         assertEquals(WinterSaleReminderDecision.Show, reminder.claimDelivery())
+        reminder.markDelivered()
         assertEquals(WinterSaleReminderDecision.Skip, reminder.claimDelivery())
         reminder.reconcile(available(serverNow = SALE_START - HOUR, saleStart = SALE_START + 5 * HOUR))
         assertEquals(1, scheduler.scheduled.size)
+    }
+
+    @Test
+    fun a_reminder_the_job_never_marked_delivered_is_shown_again_rather_than_lost() = runTest {
+        val reminder = reminder()
+        reminder.reconcile(available(serverNow = SALE_START - HOUR))
+        events.state = available(serverNow = SALE_START + OFFSET)
+
+        assertEquals(WinterSaleReminderDecision.Show, reminder.claimDelivery())
+        // The job stopped before it could record the post; WorkManager runs it again.
+        assertEquals(WinterSaleReminderDecision.Show, reminder.claimDelivery())
+    }
+
+    @Test
+    fun a_saved_copy_of_the_document_at_fire_time_retries_instead_of_showing() = runTest {
+        val reminder = reminder()
+        reminder.reconcile(available(serverNow = SALE_START - HOUR))
+        // The host can't be reached, so the event comes from the copy saved earlier: it may have been switched off since.
+        events.state = available(serverNow = SALE_START + OFFSET, cached = true)
+
+        assertEquals(WinterSaleReminderDecision.Retry, reminder.claimDelivery())
+        events.state = available(serverNow = SALE_START + OFFSET)
+        assertEquals(WinterSaleReminderDecision.Show, reminder.claimDelivery())
+    }
+
+    @Test
+    fun an_overdue_reminder_with_nothing_pending_is_finished_without_a_late_alert() = runTest {
+        val reminder = reminder()
+        reminder.reconcile(available(serverNow = SALE_START - HOUR))
+        scheduler.pending = false // restored onto a new phone, or the job was lost
+        reminder.reconcile(available(serverNow = SALE_START + OFFSET + 10 * MINUTE))
+
+        assertEquals(1, scheduler.scheduled.size)
+        events.state = available(serverNow = SALE_START + OFFSET + 10 * MINUTE)
+        assertEquals(WinterSaleReminderDecision.Skip, reminder.claimDelivery())
+    }
+
+    @Test
+    fun an_overdue_reminder_whose_pending_check_fails_is_left_alone() = runTest {
+        val reminder = reminder()
+        reminder.reconcile(available(serverNow = SALE_START - HOUR))
+        scheduler.pending = null
+        reminder.reconcile(available(serverNow = SALE_START + OFFSET + 10 * MINUTE))
+
+        events.state = available(serverNow = SALE_START + OFFSET + 10 * MINUTE)
+        assertEquals(WinterSaleReminderDecision.Show, reminder.claimDelivery())
     }
 
     @Test
@@ -255,12 +302,13 @@ class WinterSaleReminderTest {
         assertEquals(WinterSaleReminderDecision.Retry, reminder.claimDelivery())
     }
 
-    private fun available(serverNow: Long, saleStart: Long = SALE_START, id: String = "winter") = WinterSaleEventState.Available(
-        WinterSaleEvent(id, saleStart - 7 * DAY, saleStart, saleStart + 18 * DAY, "Winter", "Before", "During"),
-        if (serverNow < saleStart) WinterSalePhase.BeforeSale else WinterSalePhase.OnSale,
-        serverNow,
-        usingCachedDocument = false,
-    )
+    private fun available(serverNow: Long, saleStart: Long = SALE_START, id: String = "winter", cached: Boolean = false) =
+        WinterSaleEventState.Available(
+            WinterSaleEvent(id, saleStart - 7 * DAY, saleStart, saleStart + 18 * DAY, "Winter", "Before", "During"),
+            if (serverNow < saleStart) WinterSalePhase.BeforeSale else WinterSalePhase.OnSale,
+            serverNow,
+            usingCachedDocument = cached,
+        )
 
     private class FixedOffset(private val offset: Long) : Random() {
         override fun nextBits(bitCount: Int): Int = 0

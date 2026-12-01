@@ -18,6 +18,8 @@ internal class WinterSaleReminderWorker(
     override suspend fun doWork(): Result = when (get<WinterSaleReminder>().claimDelivery()) {
         WinterSaleReminderDecision.Show -> {
             get<WinterSaleReminderPresenter>().present()
+            // Only once it is posted: a worker stopped before this runs again and posts it again, rather than never.
+            get<WinterSaleReminder>().markDelivered()
             Result.success()
         }
         WinterSaleReminderDecision.Retry -> if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
