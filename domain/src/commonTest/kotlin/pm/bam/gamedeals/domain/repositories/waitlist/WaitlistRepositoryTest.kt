@@ -28,6 +28,7 @@ import pm.bam.gamedeals.domain.models.NotificationDetail
 import pm.bam.gamedeals.domain.models.NotificationGame
 import pm.bam.gamedeals.domain.models.ItadUser
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
+import pm.bam.gamedeals.domain.models.WaitlistDisplayItem
 import pm.bam.gamedeals.domain.models.WaitlistDisplaySnapshot
 import pm.bam.gamedeals.domain.models.WaitlistEntry
 import pm.bam.gamedeals.domain.RecordingAnalytics
@@ -225,6 +226,63 @@ class WaitlistRepositoryTest {
     }
 
     @Test
+    fun a_failed_price_fetch_keeps_each_games_last_known_price_instead_of_blanking_it() = runTest {
+        val source = FakeAccountSource(waitlist = listOf(WaitlistEntry("a", "A"), WaitlistEntry("b", "B")))
+        val deals = mock<DealsSource>(MockMode.autoUnit)
+        var pricesReachable = true
+        everySuspend { deals.fetchBundleGamePrices(any()) } calls { (ids: List<String>) ->
+            if (!pricesReachable) error("ITAD unreachable")
+            ids.map { usdPrice(it, "$5.00") }
+        }
+        val store = FakeWaitlistDisplayStore()
+        val repo = repo(source, FakeAuthTokenStore("token"), FakeWaitlistDao(), dealsSource = deals, displayStore = store)
+        repo.refreshWaitlistDisplay()
+
+        pricesReachable = false
+        repo.refreshWaitlistDisplay()
+
+        val snapshot = repo.observeWaitlistDisplay().first()!!
+        assertEquals(listOf("$5.00", "$5.00"), snapshot.items.map { it.bestPriceDenominated })
+        assertTrue(snapshot.priceFetchIncomplete)
+        assertEquals(snapshot, store.saved)
+    }
+
+    @Test
+    fun a_price_that_came_back_with_no_deal_shows_no_price_even_if_one_was_shown_before() = runTest {
+        val source = FakeAccountSource(waitlist = listOf(WaitlistEntry("a", "A"), WaitlistEntry("b", "B")))
+        val deals = mock<DealsSource>(MockMode.autoUnit)
+        var saleOver = false
+        everySuspend { deals.fetchBundleGamePrices(any()) } calls { (ids: List<String>) ->
+            ids.filter { !saleOver || it == "a" }.map { usdPrice(it, "$5.00") }
+        }
+        val repo = repo(source, FakeAuthTokenStore("token"), FakeWaitlistDao(), dealsSource = deals)
+        repo.refreshWaitlistDisplay()
+
+        saleOver = true
+        repo.refreshWaitlistDisplay()
+
+        val snapshot = repo.observeWaitlistDisplay().first()!!
+        assertEquals("$5.00", snapshot.items.first { it.gameId == "a" }.bestPriceDenominated)
+        assertNull(snapshot.items.first { it.gameId == "b" }.bestPriceDenominated)
+        assertFalse(snapshot.priceFetchIncomplete)
+    }
+
+    @Test
+    fun last_known_prices_from_another_region_are_never_kept() = runTest {
+        val source = FakeAccountSource(waitlist = listOf(WaitlistEntry("a", "A")))
+        val deals = mock<DealsSource>(MockMode.autoUnit)
+        everySuspend { deals.fetchBundleGamePrices(any()) } calls { error("ITAD unreachable") }
+        val store = FakeWaitlistDisplayStore().apply {
+            saved = WaitlistDisplaySnapshot(items = listOf(WaitlistDisplayItem("a", "A", bestPriceDenominated = "£4.00")), regionCode = "GB")
+        }
+        val repo = repo(source, FakeAuthTokenStore("token"), FakeWaitlistDao(), dealsSource = deals, displayStore = store, region = FakeRegionRepository("US"))
+
+        repo.refreshWaitlistDisplay()
+
+        assertNull(repo.observeWaitlistDisplay().first()!!.items.single().bestPriceDenominated)
+    }
+
+    @Test
     fun refresh_when_logged_out_clears_the_display_cache() = runTest {
         val store = FakeWaitlistDisplayStore().apply {
             saved = WaitlistDisplaySnapshot(regionCode = "US", refreshedAtEpochMs = 1L)
@@ -260,6 +318,12 @@ class WaitlistRepositoryTest {
         clock: Clock = Clock { 0L },
     ) = WaitlistRepositoryImpl(source, auth, dao, analytics, dealsSource, region, displayStore, clock, TestingLoggingListener())
 }
+
+private fun usdPrice(gameId: String, price: String) = BundleGamePrice(
+    gameId = gameId, bestShopName = "Steam", bestPriceValue = 5.0, bestPriceDenominated = price,
+    bestCutPercent = 50, bestRegularDenominated = "$10.00", historicalLowValue = 4.0,
+    historicalLowDenominated = "$4.00", currency = "USD",
+)
 
 private class FakeRegionRepository(private val code: String = "US") : RegionRepository {
     override val supportedCountries: List<Country> = listOf(Country(code, code, "EUR"))

@@ -159,8 +159,15 @@ internal class WaitlistRepositoryImpl(
         }
         val region = currentRegion()
         val prices = fetchPrices(entries.map { it.gameId })
-        val items = entries.map { it.toDisplayItem(prices.byGameId[it.gameId]) }
-        val snapshot = WaitlistDisplaySnapshot(items = items, regionCode = region, refreshedAtEpochMs = clock.nowMillis(), priceFetchIncomplete = prices.incomplete)
+        // A game whose price request failed keeps the price last shown for it in this region, so a passing outage (or
+        // a list served from the short reuse window while offline) doesn't blank every price on the list and empty the
+        // widget. A game whose request worked shows exactly what came back: no deal means no price.
+        val lastKnown = if (prices.failedIds.isEmpty()) emptyMap() else lastSnapshotIn(region)
+        val items = entries.map { entry ->
+            lastKnown[entry.gameId]?.takeIf { entry.gameId in prices.failedIds }?.withEntry(entry)
+                ?: entry.toDisplayItem(prices.byGameId[entry.gameId])
+        }
+        val snapshot = WaitlistDisplaySnapshot(items = items, regionCode = region, refreshedAtEpochMs = clock.nowMillis(), priceFetchIncomplete = prices.failedIds.isNotEmpty())
         // Priced after a sign-out (or for an account that has since been replaced): not this user's waitlist any more.
         return authTokenStore.ifSessionCurrent(session) {
             displayStore.replace(snapshot)
@@ -182,22 +189,34 @@ internal class WaitlistRepositoryImpl(
     // tolerate a failed chunk (those games simply render price-less) rather than blanking the whole list.
     private suspend fun fetchPrices(gameIds: List<String>): PriceFetch {
         val prices = mutableMapOf<String, BundleGamePrice>()
-        var incomplete = false
+        val failed = mutableSetOf<String>()
         for (chunk in gameIds.chunked(PRICE_BATCH_SIZE)) {
             val fetched = try {
                 dealsSource.fetchBundleGamePrices(chunk)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Throwable) {
-                incomplete = true
+                failed += chunk
                 emptyList()
             }
             fetched.forEach { prices[it.gameId] = it }
         }
-        return PriceFetch(prices, incomplete)
+        return PriceFetch(prices, failed)
     }
 
-    private data class PriceFetch(val byGameId: Map<String, BundleGamePrice>, val incomplete: Boolean)
+    /** The items of the snapshot on screen (or saved) when it was priced for [region]; empty for any other region. */
+    private suspend fun lastSnapshotIn(region: String): Map<String, WaitlistDisplayItem> =
+        (displayFlow.value ?: displayStore.get())
+            ?.takeIf { it.regionCode == region }
+            ?.items?.associateBy { it.gameId }
+            .orEmpty()
+
+    /** This item's last known price with [entry]'s current details. */
+    private fun WaitlistDisplayItem.withEntry(entry: WaitlistEntry) =
+        copy(title = entry.title, artwork = entry.artwork, type = entry.type, mature = entry.mature, addedEpochMs = entry.addedEpochMs)
+
+    /** [failedIds] are the games whose price request failed, as opposed to ones that came back without a deal. */
+    private data class PriceFetch(val byGameId: Map<String, BundleGamePrice>, val failedIds: Set<String>)
 
     private fun WaitlistEntry.toDisplayItem(price: BundleGamePrice?): WaitlistDisplayItem =
         WaitlistDisplayItem(
