@@ -80,12 +80,14 @@ internal class NotificationDayViewModel(
             val entries = runCatchingLogged(logger) { notificationsRepository.observeNotifications().first() }
                 .getOrElse { emptyList() }
                 .filter { it.day == day }
-            // (entryId, game) pairs across all the day's entries, fetched in parallel.
+            // (entryId, game) pairs across all the day's entries, fetched in parallel. All on the main thread, so the
+            // flag needs no lock.
+            var failed = false
             val pairs = coroutineScope {
                 entries.map { entry ->
                     async {
                         runCatchingLogged(logger) { notificationsRepository.getNotificationDetail(entry.id).games }
-                            .getOrElse { emptyList() }
+                            .getOrElse { failed = true; emptyList() }
                             .map { entry.id to it }
                     }
                 }.awaitAll().flatten()
@@ -94,7 +96,7 @@ internal class NotificationDayViewModel(
             // One card per game (a game may be referenced by several entries the same day) — distinct ids
             // also keep the LazyColumn keys unique.
             val games = pairs.map { it.second }.distinctBy { it.gameId }
-            uiState.update { it.copy(loading = false, games = games.toImmutableList(), regionNote = regionNote(games)) }
+            uiState.update { it.copy(loading = false, games = games.toImmutableList(), regionNote = regionNote(games), loadFailed = failed) }
         }
     }
 
@@ -127,6 +129,8 @@ internal class NotificationDayViewModel(
         val loading: Boolean = false,
         val games: ImmutableList<NotificationDealGame> = persistentListOf(),
         val regionNote: RegionNote? = null,
+        /** Some of the day's alerts couldn't be loaded, so [games] may be missing some. */
+        val loadFailed: Boolean = false,
     )
 
     /** The alerts are priced in [alertCurrency] (the ITAD website account's region), the app in [appCurrency]. */

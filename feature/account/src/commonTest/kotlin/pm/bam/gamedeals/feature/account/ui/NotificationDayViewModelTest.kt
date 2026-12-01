@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import dev.mokkery.MockMode
 import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
 import dev.mokkery.every
 import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
@@ -189,6 +190,18 @@ class NotificationDayViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         verifySuspend(exactly(2)) { notificationsRepository.markRead("n1") }
+    }
+
+    @Test
+    fun a_day_whose_alerts_fail_to_load_says_so() = runTest {
+        every { notificationsRepository.observeNotifications() } returns flowOf(listOf(notification("n1")))
+        everySuspend { notificationsRepository.getNotificationDetail("n1") } throws IllegalStateException("offline")
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.games.isEmpty())
+        assertTrue(vm.uiState.value.loadFailed)
     }
 
     @Test

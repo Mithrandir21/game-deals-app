@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.collections.immutable.persistentListOf
@@ -57,6 +58,7 @@ import pm.bam.gamedeals.domain.models.NotificationDealGame
 import pm.bam.gamedeals.domain.models.NotificationShopDeal
 import pm.bam.gamedeals.domain.models.hero
 import pm.bam.gamedeals.feature.account.generated.resources.Res
+import pm.bam.gamedeals.feature.account.generated.resources.account_list_load_failed
 import pm.bam.gamedeals.feature.account.generated.resources.account_navigation_back
 import pm.bam.gamedeals.feature.account.generated.resources.account_notification_alert_time_prices
 import pm.bam.gamedeals.feature.account.generated.resources.account_notification_best_deal
@@ -146,8 +148,10 @@ private fun NotificationDayScreenContent(
 
                 data.games.isEmpty() -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringResource(Res.string.account_notification_detail_empty),
-                        modifier = Modifier.politeLiveRegion(),
+                        // A day whose alerts failed to load isn't an empty day.
+                        text = stringResource(if (data.loadFailed) Res.string.account_list_load_failed else Res.string.account_notification_detail_empty),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.politeLiveRegion().padding(horizontal = GameDealsCustomTheme.spacing.large),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
