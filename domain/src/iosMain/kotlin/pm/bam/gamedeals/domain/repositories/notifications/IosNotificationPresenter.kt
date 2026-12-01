@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.domain.repositories.notifications
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotificationAction
 import platform.UserNotifications.UNNotificationActionOptionForeground
@@ -29,8 +31,9 @@ internal class IosNotificationPresenter(
     private val analytics: Analytics,
 ) : NotificationPresenter {
 
-    override suspend fun present(alerts: List<PendingNotificationAlert>) {
-        if (alerts.isEmpty()) return
+    override suspend fun present(alerts: List<PendingNotificationAlert>): PresentedAlerts {
+        if (alerts.isEmpty()) return PresentedAlerts()
+        val posted = mutableSetOf<AlertKind>()
         val byKind = alerts.groupBy { it.kind }
         val waitlistAlerts = byKind[AlertKind.WAITLIST].orEmpty()
         val franchiseAlerts = byKind[AlertKind.FOLLOWED_SERIES].orEmpty()
@@ -38,62 +41,64 @@ internal class IosNotificationPresenter(
         if (waitlistAlerts.isNotEmpty()) {
             // One line per game — a game that dropped several times this poll collapses to its cheapest deal.
             val games = waitlistAlerts.flatMap { it.games }.mergedByGameId()
-            post(
+            if (post(
                 identifier = WAITLIST_SUMMARY_ID,
                 title = "Waitlist price drops",
                 lines = games.map { it.toLine() },
                 fallback = "${waitlistAlerts.size} new deals",
                 route = NotificationRoute.Notifications,
                 category = WAITLIST_CATEGORY_ID,
-            )
+            )) posted += AlertKind.WAITLIST
             analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "waitlist", "count" to games.size))
         }
         if (franchiseAlerts.isNotEmpty()) {
             // Each franchise alert's title already self-describes ("X is Y% off in Z"); one line per game.
             val franchiseGames = franchiseAlerts.distinctBy { it.gameId }
-            post(
+            if (post(
                 identifier = FRANCHISE_SUMMARY_ID,
                 title = "Followed-series deals",
                 lines = franchiseGames.map { it.title },
                 fallback = "${franchiseAlerts.size} new deals",
                 route = NotificationRoute.FollowedSeries,
                 category = FRANCHISE_CATEGORY_ID,
-            )
+            )) posted += AlertKind.FOLLOWED_SERIES
             analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "franchise", "count" to franchiseGames.size))
         }
         // Bundle watch: one summary for bundles, one for giveaways; each alert's title self-describes.
         byKind[AlertKind.WAITLIST_BUNDLE]?.let { bundleAlerts ->
-            post(
+            if (post(
                 identifier = BUNDLE_WATCH_BUNDLES_ID,
                 title = "Waitlisted games in bundles",
                 lines = bundleAlerts.map { it.title }.distinct(),
                 fallback = "${bundleAlerts.size} new bundles",
                 route = NotificationRoute.Bundles,
                 category = null,
-            )
+            )) posted += AlertKind.WAITLIST_BUNDLE
             analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "bundle_watch_bundles", "count" to bundleAlerts.size))
         }
         byKind[AlertKind.WAITLIST_GIVEAWAY]?.let { giveawayAlerts ->
-            post(
+            if (post(
                 identifier = BUNDLE_WATCH_GIVEAWAYS_ID,
                 title = "Waitlisted games for free",
                 lines = giveawayAlerts.map { it.title }.distinct(),
                 fallback = "${giveawayAlerts.size} new giveaways",
                 route = NotificationRoute.Giveaways,
                 category = null,
-            )
+            )) posted += AlertKind.WAITLIST_GIVEAWAY
             analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "bundle_watch_giveaways", "count" to giveawayAlerts.size))
         }
+        return PresentedAlerts(posted = posted)
     }
 
-    private fun post(
+    /** Posts one summary and waits for iOS to take it; false when it refused, so the alerts stay new for the next poll. */
+    private suspend fun post(
         identifier: String,
         title: String,
         lines: List<String>,
         fallback: String,
         route: NotificationRoute,
         category: String?,
-    ) {
+    ): Boolean {
         val body = when {
             lines.isEmpty() -> fallback
             lines.size <= MAX_GAME_LINES -> lines.joinToString("\n")
@@ -109,8 +114,11 @@ internal class IosNotificationPresenter(
         }
         // Reusing a stable identifier replaces an undelivered summary rather than stacking copies.
         val request = UNNotificationRequest.requestWithIdentifier(identifier, content, trigger = null)
-        UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(request) { err ->
-            if (err != null) error(logger) { "Failed to post '$identifier' notification: ${err.localizedDescription}" }
+        return suspendCancellableCoroutine { continuation ->
+            UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(request) { err ->
+                if (err != null) error(logger) { "Failed to post '$identifier' notification: ${err.localizedDescription}" }
+                continuation.resume(err == null)
+            }
         }
     }
 

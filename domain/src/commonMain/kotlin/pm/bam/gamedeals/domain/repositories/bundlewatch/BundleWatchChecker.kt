@@ -15,6 +15,7 @@ import pm.bam.gamedeals.domain.models.WaitlistEntry
 import pm.bam.gamedeals.domain.repositories.bundles.BundlesRepository
 import pm.bam.gamedeals.domain.repositories.giveaway.GiveawaysRepository
 import pm.bam.gamedeals.domain.repositories.notifications.AlertKind
+import pm.bam.gamedeals.domain.repositories.notifications.CollectedAlerts
 import pm.bam.gamedeals.domain.repositories.notifications.PendingNotificationAlert
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.logging.Logger
@@ -33,8 +34,11 @@ import pm.bam.gamedeals.logging.warn
  * note of what is already out there, so nobody gets a burst of alerts for bundles that have run for weeks.
  */
 interface BundleWatchChecker {
-    /** New bundle and giveaway matches since the last check, as alerts; empty when signed out. Never throws. */
-    suspend fun collectNewAlerts(): List<PendingNotificationAlert>
+    /**
+     * New bundle and giveaway matches since the last check, as alerts; empty when signed out. Never throws. A match is
+     * remembered as seen only when [CollectedAlerts.acknowledge] says its alert was posted.
+     */
+    suspend fun collectNewAlerts(): CollectedAlerts
 }
 
 /** Builds the tray lines; domain has no string resources, so the DI module supplies the English copy. */
@@ -62,22 +66,22 @@ internal class BundleWatchCheckerImpl(
     private val logger: Logger,
 ) : BundleWatchChecker {
 
-    override suspend fun collectNewAlerts(): List<PendingNotificationAlert> = try {
+    override suspend fun collectNewAlerts(): CollectedAlerts = try {
         collect()
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
         warn(logger, error) { "Bundle watch check failed" }
-        emptyList()
+        CollectedAlerts.None
     }
 
-    private suspend fun collect(): List<PendingNotificationAlert> {
+    private suspend fun collect(): CollectedAlerts {
         // Empty when signed out (the repository clears its cache then) or when the waitlist is empty.
         val waitlist = waitlistRepository.getWaitlist()
         if (waitlist.isEmpty()) {
             // Forget what was seen, so signing in (again) starts by taking note rather than alerting.
             seenStore.clear()
-            return emptyList()
+            return CollectedAlerts.None
         }
         val bundles = bundleMatches(waitlist)
         val giveaways = giveawayMatches(waitlist)
@@ -96,9 +100,15 @@ internal class BundleWatchCheckerImpl(
             BUNDLES_UNSEEN.takeIf { bundles == null && bundlesNew },
             GIVEAWAYS_UNSEEN.takeIf { giveaways == null && giveawaysNew },
         )
-        seenStore.replace(matches.map { it.signature }.toSet() + kept + unseen)
         val alertable = (if (bundlesNew) emptyList() else bundles.orEmpty()) + (if (giveawaysNew) emptyList() else giveaways.orEmpty())
-        return alertable.filter { it.signature !in seen.orEmpty() }.distinctBy { it.signature }.map { it.alert }
+        val fresh = alertable.filter { it.signature !in seen.orEmpty() }.distinctBy { it.signature }
+        val alerts = fresh.map { it.alert }
+        // A match whose alert the phone didn't post stays unseen, so the next check alerts it again.
+        return CollectedAlerts(alerts) { delivered ->
+            val posted = delivered.map { it.notificationId }.toSet()
+            val notPosted = fresh.filter { it.alert.notificationId !in posted }.map { it.signature }.toSet()
+            seenStore.replace(matches.map { it.signature }.toSet() + kept + unseen - notPosted)
+        }
     }
 
     /** Null when the bundles couldn't be loaded. */

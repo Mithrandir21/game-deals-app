@@ -8,6 +8,7 @@ import pm.bam.gamedeals.domain.models.FranchiseSaleGame
 import pm.bam.gamedeals.domain.models.IgdbGame
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.igdb.IgdbRepository
+import pm.bam.gamedeals.domain.repositories.notifications.CollectedAlerts
 import pm.bam.gamedeals.domain.repositories.notifications.PendingNotificationAlert
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 
@@ -30,7 +31,8 @@ import pm.bam.gamedeals.domain.repositories.region.RegionRepository
  * Best-effort throughout — a failed franchise (IGDB/ITAD error) contributes nothing rather than failing.
  */
 interface FollowedFranchiseChecker {
-    suspend fun collectCrossedAlerts(): List<PendingNotificationAlert>
+    /** Newly on-sale games as alerts; they're remembered as seen only when [CollectedAlerts.acknowledge] says posted. */
+    suspend fun collectCrossedAlerts(): CollectedAlerts
 
     /** The full set of games currently on sale across followed franchises (no persistence/dedup). */
     suspend fun currentOnSale(): List<FranchiseSaleGame>
@@ -46,7 +48,7 @@ internal class FollowedFranchiseCheckerImpl(
     private val franchiseAlertTitle: (gameTitle: String, franchiseName: String, cutPercent: Int, priceDenominated: String) -> String,
 ) : FollowedFranchiseChecker, FranchiseFollowSeeder {
 
-    override suspend fun collectCrossedAlerts(): List<PendingNotificationAlert> {
+    override suspend fun collectCrossedAlerts(): CollectedAlerts {
         val country = regionRepository.getSelectedCountryCode()
         val onSale = onSaleIn(country)
         // Persist the full snapshot every poll (regardless of deltas) so the Followed-series screen always
@@ -57,20 +59,24 @@ internal class FollowedFranchiseCheckerImpl(
         val seenCountry = seenStore.country()
         val currentSignatures = onSale.map { it.signature }.toSet()
         val new = onSale.filter { it.signature !in seen }.distinctBy { it.signature }
-        // Prune the remembered set to what's on sale right now, so an ended-then-returned deal re-alerts.
-        seenStore.replace(currentSignatures, country)
 
         // Signatures carry the price, which is in the country's currency. After a country switch every one
         // of them is new although no deal changed, so the first poll there only takes note of what's on sale.
-        if (seenCountry != null && seenCountry != country) return emptyList()
+        if (seenCountry != null && seenCountry != country) return CollectedAlerts(emptyList()) { seenStore.replace(currentSignatures, country) }
 
-        return new.map { game ->
+        val alerts = new.map { game ->
             PendingNotificationAlert(
                 notificationId = "$FOLLOWED_DEAL_ID_PREFIX${game.signature}",
                 title = franchiseAlertTitle(game.title, game.franchiseName, game.cutPercent, game.priceDenominated),
                 games = emptyList(),
                 gameId = game.itadGameId,
             )
+        }
+        // Prune the remembered set to what's on sale right now, so an ended-then-returned deal re-alerts. A deal the
+        // phone didn't post stays unseen, so the next poll alerts it again.
+        return CollectedAlerts(alerts) { delivered ->
+            val notPosted = (alerts - delivered.toSet()).map { it.notificationId.removePrefix(FOLLOWED_DEAL_ID_PREFIX) }.toSet()
+            seenStore.replace(currentSignatures - notPosted, country)
         }
     }
 

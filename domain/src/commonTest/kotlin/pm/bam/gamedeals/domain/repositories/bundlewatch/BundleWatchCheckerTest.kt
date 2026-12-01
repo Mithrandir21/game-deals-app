@@ -18,6 +18,7 @@ import pm.bam.gamedeals.domain.models.WaitlistEntry
 import pm.bam.gamedeals.domain.repositories.bundles.BundlesRepository
 import pm.bam.gamedeals.domain.repositories.giveaway.GiveawaysRepository
 import pm.bam.gamedeals.domain.repositories.notifications.AlertKind
+import pm.bam.gamedeals.domain.repositories.notifications.deliverAll
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.testing.TestingLoggingListener
 import pm.bam.gamedeals.testing.fixtures.giveaway
@@ -65,6 +66,16 @@ class BundleWatchCheckerTest {
     )
 
     @Test
+    fun a_bundle_alert_the_phone_refused_comes_back_on_the_next_check() = runTest {
+        bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
+
+        checker.collectNewAlerts().acknowledge(handledKinds = emptySet())
+
+        assertEquals(listOf("Hades is in Humble Choice, from \$11.99"), checker.collectNewAlerts().deliverAll().map { it.title })
+        assertEquals(emptyList(), checker.collectNewAlerts().deliverAll())
+    }
+
+    @Test
     fun a_big_waitlist_against_many_bundles_loads_each_source_once_and_finds_every_match() = runTest {
         var waitlistLoads = 0
         var bundleLoads = 0
@@ -77,7 +88,7 @@ class BundleWatchCheckerTest {
         } + bundle(51, "Repeat", "w20")
         giveaways.value = (1..100).map { giveaway(id = it, title = "Waitlisted ${it * 7} (Steam) Giveaway") }
 
-        val alerts = checker.collectNewAlerts()
+        val alerts = checker.collectNewAlerts().deliverAll()
 
         assertEquals(1, waitlistLoads)
         assertEquals(1, bundleLoads)
@@ -85,21 +96,21 @@ class BundleWatchCheckerTest {
         assertEquals(101, alerts.count { it.kind == AlertKind.WAITLIST_BUNDLE })
         assertEquals(100, alerts.count { it.kind == AlertKind.WAITLIST_GIVEAWAY })
         assertEquals(alerts.size, alerts.map { it.notificationId }.toSet().size, "no duplicates")
-        assertTrue(checker.collectNewAlerts().isEmpty(), "all remembered")
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "all remembered")
     }
 
     @Test
     fun a_waitlisted_game_in_a_new_bundle_alerts_once() = runTest {
         bundles = listOf(bundle(1, "Humble Choice", "other", "hades-id"))
 
-        val alerts = checker.collectNewAlerts()
+        val alerts = checker.collectNewAlerts().deliverAll()
         assertEquals(1, alerts.size)
         val alert = alerts.single()
         assertEquals("Hades is in Humble Choice, from \$11.99", alert.title)
         assertEquals("hades-id", alert.gameId)
         assertEquals(AlertKind.WAITLIST_BUNDLE, alert.kind)
 
-        assertTrue(checker.collectNewAlerts().isEmpty(), "already alerted")
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "already alerted")
     }
 
     @Test
@@ -108,7 +119,7 @@ class BundleWatchCheckerTest {
             bundle(1, "Tiered", "other", tierGameIds = listOf("celeste-id")),
             bundle(2, "Ended", "hades-id", expiry = now - 1),
         )
-        assertEquals(listOf("celeste-id"), checker.collectNewAlerts().map { it.gameId })
+        assertEquals(listOf("celeste-id"), checker.collectNewAlerts().deliverAll().map { it.gameId })
     }
 
     @Test
@@ -118,7 +129,7 @@ class BundleWatchCheckerTest {
             giveaway(id = 8, title = "Hades II (Steam) Giveaway"),
             giveaway(id = 9, title = "Celeste Soundtrack (itch.io) Giveaway"),
         )
-        val alert = checker.collectNewAlerts().single()
+        val alert = checker.collectNewAlerts().deliverAll().single()
         assertEquals("Hades is free on Epic Games", alert.title)
         assertEquals("hades-id", alert.gameId)
         assertEquals(AlertKind.WAITLIST_GIVEAWAY, alert.kind)
@@ -130,7 +141,7 @@ class BundleWatchCheckerTest {
             giveaway(id = 1, title = "Hades (Epic Games) Giveaway", status = "Expired"),
             giveaway(id = 2, title = "Hades (Epic Games) Giveaway", type = GiveawayType.OTHER),
         )
-        assertTrue(checker.collectNewAlerts().isEmpty())
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty())
     }
 
     @Test
@@ -140,67 +151,67 @@ class BundleWatchCheckerTest {
         bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
         giveaways.value = listOf(giveaway(id = 7, title = "Celeste (Steam) Giveaway"))
         everySuspend { bundlesRepository.getBundles() } throws IllegalStateException("offline")
-        assertTrue(checker.collectNewAlerts().isEmpty(), "first check")
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "first check")
 
         everySuspend { bundlesRepository.getBundles() } calls { bundles }
-        assertTrue(checker.collectNewAlerts().isEmpty(), "bundles load for the first time: note only")
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "bundles load for the first time: note only")
 
         bundles = bundles + bundle(2, "Fanatical", "celeste-id")
         giveaways.value = giveaways.value + giveaway(id = 8, title = "Hades (Epic Games) Giveaway")
-        assertEquals(setOf("celeste-id", "hades-id"), checker.collectNewAlerts().map { it.gameId }.toSet(), "then new ones alert")
+        assertEquals(setOf("celeste-id", "hades-id"), checker.collectNewAlerts().deliverAll().map { it.gameId }.toSet(), "then new ones alert")
     }
 
     @Test
     fun the_first_check_takes_note_without_alerting() = runTest {
         seen.value = null
         bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
-        assertTrue(checker.collectNewAlerts().isEmpty())
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty())
         assertEquals(setOf("b:1:hades-id"), seen.value)
 
         bundles = bundles + bundle(2, "Fanatical", "celeste-id")
-        assertEquals(listOf("celeste-id"), checker.collectNewAlerts().map { it.gameId })
+        assertEquals(listOf("celeste-id"), checker.collectNewAlerts().deliverAll().map { it.gameId })
     }
 
     @Test
     fun signed_out_forgets_what_was_seen_so_the_next_sign_in_starts_by_taking_note() = runTest {
         seen.value = setOf("b:1:hades-id")
         waitlist = emptyList()
-        assertTrue(checker.collectNewAlerts().isEmpty())
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty())
         assertNull(seen.value)
     }
 
     @Test
     fun a_bundle_that_ends_and_returns_alerts_again() = runTest {
         bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
-        checker.collectNewAlerts()
+        checker.collectNewAlerts().deliverAll()
         bundles = emptyList()
-        checker.collectNewAlerts()
+        checker.collectNewAlerts().deliverAll()
         bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
-        assertEquals(1, checker.collectNewAlerts().size)
+        assertEquals(1, checker.collectNewAlerts().deliverAll().size)
     }
 
     @Test
     fun a_failure_loading_one_source_still_checks_the_other_and_never_throws() = runTest {
         everySuspend { bundlesRepository.getBundles() } throws IllegalStateException("ITAD down")
         giveaways.value = listOf(giveaway(id = 7, title = "Celeste (GOG) Giveaway"))
-        assertEquals(listOf("celeste-id"), checker.collectNewAlerts().map { it.gameId })
+        assertEquals(listOf("celeste-id"), checker.collectNewAlerts().deliverAll().map { it.gameId })
 
         everySuspend { waitlistRepository.getWaitlist() } throws IllegalStateException("offline")
-        assertTrue(checker.collectNewAlerts().isEmpty())
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty())
     }
 
     @Test
     fun a_source_that_fails_once_does_not_re_alert_what_it_already_alerted() = runTest {
         bundles = listOf(bundle(1, "Humble Choice", "hades-id"))
         giveaways.value = listOf(giveaway(id = 7, title = "Celeste (GOG) Giveaway"))
-        assertEquals(2, checker.collectNewAlerts().size)
+        assertEquals(2, checker.collectNewAlerts().deliverAll().size)
 
         everySuspend { bundlesRepository.getBundles() } throws IllegalStateException("ITAD down")
-        assertTrue(checker.collectNewAlerts().isEmpty())
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty())
         assertEquals(setOf("b:1:hades-id", "g:7:celeste-id"), seen.value)
 
         everySuspend { bundlesRepository.getBundles() } calls { bundles }
-        assertTrue(checker.collectNewAlerts().isEmpty(), "the bundle was already alerted before the failure")
+        assertTrue(checker.collectNewAlerts().deliverAll().isEmpty(), "the bundle was already alerted before the failure")
     }
 
     @Test

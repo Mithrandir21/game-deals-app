@@ -3,6 +3,7 @@ package pm.bam.gamedeals.domain.scheduling
 import kotlinx.coroutines.CancellationException
 import pm.bam.gamedeals.domain.repositories.bundlewatch.BundleWatchChecker
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseChecker
+import pm.bam.gamedeals.domain.repositories.notifications.AlertKind
 import pm.bam.gamedeals.domain.repositories.notifications.NotificationPresenter
 import pm.bam.gamedeals.domain.repositories.notifications.NotificationSync
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleReminder
@@ -36,14 +37,24 @@ internal suspend fun runNotificationPoll(
     // A failed ITAD sync must not hold back the followed-franchise and bundle alerts, which don't need the account.
     // It is rethrown once those are out, so the worker still retries; their own "seen" records stop a repeat then.
     val syncAlerts = catchingFailure { sync.syncAndCollectNew() }
-    val franchiseAlerts = catchingFailure { checker.collectCrossedAlerts() }.getOrDefault(emptyList())
+    val franchiseAlerts = catchingFailure { checker.collectCrossedAlerts() }.getOrNull()
     // Never throws; signed out it is empty. Switched off, it is skipped, so it carries on from what it had seen.
-    val bundleAlerts = if (featureFlags.isEnabled(FeatureFlag.BundleWatch)) bundleWatch.collectNewAlerts() else emptyList()
-    val alerts = syncAlerts.getOrDefault(emptyList()) + franchiseAlerts + bundleAlerts
-    if (alerts.isNotEmpty()) {
-        presenter.present(alerts)
-        reminder.onSummaryPosted()
+    val bundleAlerts = if (featureFlags.isEnabled(FeatureFlag.BundleWatch)) bundleWatch.collectNewAlerts() else null
+    val batches = listOfNotNull(syncAlerts.getOrNull(), franchiseAlerts, bundleAlerts)
+    val alerts = batches.flatMap { it.alerts }
+    // Each source records what it saw only after the phone has taken its alerts: one that failed to post comes back next
+    // poll. With nothing to post, every source still records its baseline and pruning.
+    val handled = if (alerts.isEmpty()) {
+        AlertKind.entries.toSet()
+    } else {
+        val presented = presenter.present(alerts)
+        if (presented.posted.isNotEmpty()) reminder.onSummaryPosted()
+        presented.handled
     }
+    franchiseAlerts?.let { batch -> catchingFailure { batch.acknowledge(handled) } }
+    bundleAlerts?.let { batch -> catchingFailure { batch.acknowledge(handled) } }
+    // The ITAD sync's record is the one that must not be lost silently, so its failure fails the poll (and retries it).
+    syncAlerts.getOrNull()?.acknowledge(handled)
     syncAlerts.getOrThrow()
 }
 

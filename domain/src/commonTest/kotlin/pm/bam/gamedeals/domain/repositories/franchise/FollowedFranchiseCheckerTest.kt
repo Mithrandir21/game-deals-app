@@ -15,6 +15,7 @@ import pm.bam.gamedeals.domain.models.FranchiseSaleGame
 import pm.bam.gamedeals.domain.models.IgdbGame
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.igdb.IgdbRepository
+import pm.bam.gamedeals.domain.repositories.notifications.deliverAll
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,7 +57,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { followedRepository.getFollowed() } returns emptyList()
         everySuspend { seenStore.get() } returns emptySet()
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
 
         verifySuspend(exactly(0)) { igdbRepository.fetchFranchiseGames(any(), any()) }
         verifySuspend(exactly(0)) { gamesRepository.getGamePrices(any()) }
@@ -70,7 +71,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
-        checker.collectCrossedAlerts()
+        checker.collectCrossedAlerts().deliverAll()
 
         // The full current on-sale set is persisted (regardless of which are *new*) for the in-app screen.
         verifySuspend(exactly(1)) {
@@ -108,7 +109,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
-        val alerts = checker.collectCrossedAlerts()
+        val alerts = checker.collectCrossedAlerts().deliverAll()
 
         assertEquals(1, alerts.size)
         assertEquals("itad-10", alerts.first().gameId)
@@ -124,7 +125,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { seenStore.get() } returns setOf("itad-10@7.49")
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
         // Still pruned to the current on-sale set, so an ended-then-returned deal re-alerts later.
         verifySuspend(exactly(1)) { seenStore.replace(setOf("itad-10@7.49"), "US") }
     }
@@ -137,7 +138,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { seenStore.get() } returns setOf("itad-10@7.49")
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 5.0, cut = 80))
 
-        val alerts = checker.collectCrossedAlerts()
+        val alerts = checker.collectCrossedAlerts().deliverAll()
 
         assertEquals(1, alerts.size)
         assertEquals("itad-10", alerts.first().gameId)
@@ -151,7 +152,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = null, cut = null))
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
         verifySuspend(exactly(1)) { seenStore.replace(emptySet(), "US") }
     }
 
@@ -161,7 +162,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = null))
         everySuspend { seenStore.get() } returns emptySet()
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
 
         verifySuspend(exactly(0)) { gamesRepository.findGameIdBySteamAppId(any(), any()) }
         verifySuspend(exactly(0)) { gamesRepository.getGamePrices(any()) }
@@ -174,7 +175,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns null
         everySuspend { seenStore.get() } returns emptySet()
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
 
         verifySuspend(exactly(0)) { gamesRepository.getGamePrices(any()) }
     }
@@ -185,7 +186,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } throws RuntimeException("igdb down")
         everySuspend { seenStore.get() } returns emptySet()
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
     }
 
     @Test
@@ -199,7 +200,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { regionRepository.getSelectedCountryCode() } returns "JP"
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 750.0, cut = 75))
 
-        assertTrue(checker.collectCrossedAlerts().isEmpty())
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
         verifySuspend(exactly(1)) { seenStore.replace(setOf("itad-10@750.0"), "JP") }
     }
 
@@ -213,7 +214,7 @@ class FollowedFranchiseCheckerTest {
         everySuspend { seenStore.country() } returns null
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
-        assertEquals(1, checker.collectCrossedAlerts().size)
+        assertEquals(1, checker.collectCrossedAlerts().deliverAll().size)
     }
 
     @Test

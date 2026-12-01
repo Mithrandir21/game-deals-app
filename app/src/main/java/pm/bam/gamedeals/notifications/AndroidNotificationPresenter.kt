@@ -14,6 +14,7 @@ import pm.bam.gamedeals.domain.models.mergedByGameId
 import pm.bam.gamedeals.domain.repositories.notifications.NotificationPresenter
 import pm.bam.gamedeals.domain.repositories.notifications.AlertKind
 import pm.bam.gamedeals.domain.repositories.notifications.PendingNotificationAlert
+import pm.bam.gamedeals.domain.repositories.notifications.PresentedAlerts
 import pm.bam.gamedeals.logging.analytics.Analytics
 import pm.bam.gamedeals.logging.analytics.AnalyticsEvents
 
@@ -60,8 +61,11 @@ internal class AndroidNotificationPresenter(
         )
     }
 
-    override suspend fun present(alerts: List<PendingNotificationAlert>) {
-        if (alerts.isEmpty() || !manager.areNotificationsEnabled()) return
+    override suspend fun present(alerts: List<PendingNotificationAlert>): PresentedAlerts {
+        val kinds = alerts.map { it.kind }.toSet()
+        // Turned off by the user: nothing to post, and nothing to save up for when they turn them back on.
+        if (alerts.isEmpty() || !manager.areNotificationsEnabled()) return PresentedAlerts(suppressed = kinds)
+        val posted = mutableSetOf<AlertKind>()
         val byKind = alerts.groupBy { it.kind }
         val waitlistAlerts = byKind[AlertKind.WAITLIST].orEmpty()
         val franchiseAlerts = byKind[AlertKind.FOLLOWED_SERIES].orEmpty()
@@ -82,6 +86,7 @@ internal class AndroidNotificationPresenter(
                     ),
                 )
                 analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "waitlist", "count" to games.size))
+                posted += AlertKind.WAITLIST
             }
             if (franchiseAlerts.isNotEmpty()) {
                 // Each franchise alert's title already self-describes ("X is Y% off in Z"). One line per
@@ -98,6 +103,7 @@ internal class AndroidNotificationPresenter(
                     ),
                 )
                 analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "franchise", "count" to franchiseGames.size))
+                posted += AlertKind.FOLLOWED_SERIES
             }
             // Bundle watch: one summary for bundles (tap → Bundles), one for giveaways (tap → Giveaways). Each
             // alert's title self-describes ("Hades is in Humble Choice, from $11.99").
@@ -111,6 +117,7 @@ internal class AndroidNotificationPresenter(
                     actions = emptyList(),
                 )
                 analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "bundle_watch_bundles", "count" to bundleAlerts.size))
+                posted += AlertKind.WAITLIST_BUNDLE
             }
             byKind[AlertKind.WAITLIST_GIVEAWAY]?.let { giveawayAlerts ->
                 notifySummary(
@@ -122,10 +129,13 @@ internal class AndroidNotificationPresenter(
                     actions = emptyList(),
                 )
                 analytics.capture(AnalyticsEvents.NOTIFICATION_SHOWN, mapOf("kind" to "bundle_watch_giveaways", "count" to giveawayAlerts.size))
+                posted += AlertKind.WAITLIST_GIVEAWAY
             }
         } catch (_: SecurityException) {
-            // POST_NOTIFICATIONS revoked between the check and notify() — drop silently.
+            // POST_NOTIFICATIONS revoked between the check and notify(): the rest count as turned off.
+            return PresentedAlerts(posted = posted, suppressed = kinds - posted)
         }
+        return PresentedAlerts(posted = posted)
     }
 
     // POST_NOTIFICATIONS is guarded by present(): it bails on !areNotificationsEnabled() and wraps the
