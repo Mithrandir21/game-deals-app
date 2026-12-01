@@ -294,6 +294,13 @@ class WinterSaleGuideViewModelTest {
             fixture.vm.onResume()
             runCurrent()
             assertEquals("offline", logger.at(LogLevel.ERROR).single().throwable?.message)
+            // With no guide to show, the screen is told the load failed rather than left blank.
+            assertTrue(fixture.vm.state.value.loadFailed)
+
+            fixture.guide.fail = false
+            fixture.vm.refresh()
+            runCurrent()
+            assertFalse(fixture.vm.state.value.loadFailed)
         } finally {
             fixture.vm.onPause()
             fixture.vm.viewModelScope.cancel()
