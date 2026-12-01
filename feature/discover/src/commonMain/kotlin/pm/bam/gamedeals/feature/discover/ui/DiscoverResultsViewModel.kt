@@ -122,6 +122,7 @@ internal class DiscoverResultsViewModel(
                         status = if (page.results.isEmpty()) ResultsScreenData.Status.EMPTY else ResultsScreenData.Status.DATA,
                         results = page.results.distinctBy { it.igdbId }.toImmutableList(),
                         endReached = page.endReached,
+                        loadedOffset = page.nextOffset,
                     )
                 }
             } catch (c: CancellationException) {
@@ -152,6 +153,7 @@ internal class DiscoverResultsViewModel(
                         results = (state.results + page.results).distinctBy { it.igdbId }.toImmutableList(),
                         appending = false,
                         endReached = page.endReached,
+                        loadedOffset = page.nextOffset,
                     )
                 }
             } catch (c: CancellationException) {
@@ -212,6 +214,8 @@ internal class DiscoverResultsViewModel(
         val results: ImmutableList<TagDiscoveryResult> = persistentListOf(),
         val appending: Boolean = false,
         val endReached: Boolean = false,
+        /** How far the upstream list has been read; it moves with every page, even one that added nothing new. */
+        val loadedOffset: Int = 0,
     ) {
         enum class Status { LOADING, ERROR, EMPTY, DATA }
     }

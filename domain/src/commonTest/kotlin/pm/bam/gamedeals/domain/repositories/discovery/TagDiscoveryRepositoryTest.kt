@@ -105,6 +105,26 @@ class TagDiscoveryRepositoryTest {
     }
 
     @Test
+    fun a_refill_with_more_than_the_page_has_room_for_stops_at_the_last_game_kept() = runTest {
+        // pageSize 2. Page 1 yields 1 tracked; page 2 yields 2, one more than fits. The page keeps 2 results and the
+        // cursor resumes right after the game it kept (offset 3), so Echo opens the next page instead of being skipped.
+        everySuspend { igdbRepository.fetchGamesByTags(filter, 2, 0) } returns
+            listOf(igdbGame(1L, "Alpha", steamAppId = 10), igdbGame(2L, "Delta", steamAppId = null))
+        everySuspend { igdbRepository.fetchGamesByTags(filter, 2, 2) } returns
+            listOf(igdbGame(3L, "Gamma", steamAppId = 30), igdbGame(4L, "Echo", steamAppId = 40))
+        everySuspend { gamesRepository.findGameIdBySteamAppId(10, "Alpha") } returns "itad-A"
+        everySuspend { gamesRepository.findGameIdBySteamAppId(30, "Gamma") } returns "itad-C"
+        everySuspend { gamesRepository.findGameIdBySteamAppId(40, "Echo") } returns "itad-E"
+        everySuspend { gamesRepository.getGamePrices(any()) } returns emptyList()
+
+        val page = impl.discover(filter, offset = 0, pageSize = 2)
+
+        assertEquals(listOf("itad-A", "itad-C"), page.results.map { it.gameId })
+        assertEquals(3, page.nextOffset)
+        assertFalse(page.endReached)
+    }
+
+    @Test
     fun discover_skips_pricing_when_no_page_game_resolves_to_itad() = runTest {
         // Single short page of untracked games → endReached, no lookups, no price call.
         everySuspend { igdbRepository.fetchGamesByTags(filter, 30, 0) } returns

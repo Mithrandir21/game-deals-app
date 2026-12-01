@@ -226,6 +226,7 @@ internal fun DealsScreen(
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
     val currentSearchSaved by viewModel.currentSearchSaved.collectAsStateWithLifecycle()
     val loadMoreError = stringResource(Res.string.deals_screen_load_more_error_msg)
+    val loadMoreRetry = stringResource(Res.string.deals_screen_loading_error_retry)
     val searchSavedConfirmation = stringResource(Res.string.deals_search_saved_confirmation)
 
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -242,7 +243,11 @@ internal fun DealsScreen(
     SingleEventEffect(viewModel.events) { event ->
         when (event) {
             is DealsViewModel.DealsUiEvent.ShareDeal -> dealSharer.share(event.share)
-            DealsViewModel.DealsUiEvent.LoadMoreError -> snackbarHostState.showSnackbar(loadMoreError)
+            // A failed page isn't retried by itself (that could loop), so the message offers it.
+            DealsViewModel.DealsUiEvent.LoadMoreError ->
+                if (snackbarHostState.showSnackbar(loadMoreError, actionLabel = loadMoreRetry) == SnackbarResult.ActionPerformed) {
+                    viewModel.loadNextPage()
+                }
             DealsViewModel.DealsUiEvent.SignInRequired -> SignInPromptController.request()
             DealsViewModel.DealsUiEvent.ActionFailed -> snackbarHostState.showSnackbar(actionFailed)
             DealsViewModel.DealsUiEvent.SearchSaved -> snackbarHostState.showSnackbar(searchSavedConfirmation)
@@ -596,7 +601,9 @@ private fun DealsListPane(
             data.deals.isNotEmpty() && (visibleDeals.isEmpty() || lastVisible >= visibleDeals.size - LOAD_MORE_THRESHOLD)
         }
     }
-    LaunchedEffect(shouldLoadMore) {
+    // Also keyed on the rows loaded so far: a page whose games are all ignored adds nothing to the list, so the user is
+    // still at its end and the next page has to follow without the "near the end" signal changing.
+    LaunchedEffect(shouldLoadMore, data.loadedCount) {
         if (shouldLoadMore) onLoadMore()
     }
 

@@ -155,6 +155,24 @@ class DealsScreenTest {
     }
 
     @Test
+    fun aPageOfOnlyIgnoredGamesStillLoadsTheNextOne() {
+        val ignored = PreviewDeal.copy(dealID = "d1", gameID = "ignored-game")
+        every { viewModel.ignoredIds } returns MutableStateFlow<ImmutableSet<String>>(persistentSetOf("ignored-game"))
+        val state = MutableStateFlow(DealsScreenData(status = DealsScreenData.Status.DATA, deals = persistentListOf(ignored), loadedCount = 1))
+        every { viewModel.uiState } returns state
+
+        setContent()
+        composeTestRule.waitForIdle()
+        verify(exactly = 1) { viewModel.loadNextPage() }
+
+        // The next page held only ignored games too: nothing new on screen, but the feed moved on.
+        state.value = state.value.copy(deals = persistentListOf(ignored, ignored.copy(dealID = "d2")), loadedCount = 2)
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 2) { viewModel.loadNextPage() }
+    }
+
+    @Test
     fun anEmptyFeedKeepsSavedSearchesReachable() {
         every { viewModel.uiState } returns MutableStateFlow(
             DealsScreenData(status = DealsScreenData.Status.DATA, deals = persistentListOf())

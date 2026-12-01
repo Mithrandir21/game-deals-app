@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,12 +89,17 @@ internal fun DiscoverResultsScreen(
     val storeIconsByName by viewModel.storeIconsByName.collectAsStateWithLifecycle()
     val gamePeek by viewModel.gamePeek.collectAsStateWithLifecycle()
     val loadMoreError = stringResource(Res.string.discover_results_load_more_error)
+    val loadMoreRetry = stringResource(Res.string.discover_results_retry)
 
     val dealSharer = rememberDealSharer()
     DealShareSheet(dealSharer)
     SingleEventEffect(viewModel.events) { event ->
         when (event) {
-            DiscoverResultsViewModel.DiscoverResultsUiEvent.LoadMoreError -> snackbarHostState.showSnackbar(loadMoreError)
+            // A failed page isn't retried by itself (that could loop), so the message offers it.
+            DiscoverResultsViewModel.DiscoverResultsUiEvent.LoadMoreError ->
+                if (snackbarHostState.showSnackbar(loadMoreError, actionLabel = loadMoreRetry) == SnackbarResult.ActionPerformed) {
+                    viewModel.loadNextPage()
+                }
             DiscoverResultsViewModel.DiscoverResultsUiEvent.SignInRequired -> SignInPromptController.request()
             DiscoverResultsViewModel.DiscoverResultsUiEvent.ActionFailed -> snackbarHostState.showSnackbar(actionFailed)
             is DiscoverResultsViewModel.DiscoverResultsUiEvent.ShareDeal -> dealSharer.share(event.share)
@@ -153,7 +159,9 @@ private fun DiscoverResultsContent(
             state.results.isNotEmpty() && lastVisible >= state.results.size - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(shouldLoadMore) {
+    // Also keyed on the upstream cursor: a page of games already shown adds nothing to the list, so the user is still at
+    // its end and the next page has to follow without the "near the end" signal changing.
+    LaunchedEffect(shouldLoadMore, state.loadedOffset) {
         if (shouldLoadMore) onLoadMore()
     }
 

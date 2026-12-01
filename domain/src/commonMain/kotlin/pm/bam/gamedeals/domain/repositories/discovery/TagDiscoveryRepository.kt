@@ -114,9 +114,19 @@ internal class TagDiscoveryRepositoryImpl(
                 endReached = true
                 break
             }
-            igdbOffset += games.size
-            if (games.size < pageSize) endReached = true
-            collected += trackedResults(games)
+            val results = trackedResults(games)
+            val room = pageSize - collected.size
+            if (results.size <= room) {
+                collected += results
+                igdbOffset += games.size
+                if (games.size < pageSize) endReached = true
+            } else {
+                // A refill that finds more than the page has room for stops at the last game kept, so the page stays
+                // [pageSize] long and the next one starts with the games left out: nothing repeats, nothing is skipped.
+                val kept = results.take(room)
+                collected += kept
+                igdbOffset += games.indexOfFirst { it.id == kept.last().igdbId } + 1
+            }
         }
 
         return DiscoveryPage(results = collected, nextOffset = igdbOffset, endReached = endReached)
