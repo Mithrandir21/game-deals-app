@@ -252,6 +252,31 @@ class GamePageViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun reopening_the_regions_after_a_failure_tries_again() = runTest {
+        everySuspend { igdbRepository.fetchGameDetailsBySteamId(1240440) } returns igdb(steamAppId = 1240440)
+        everySuspend { gamesRepository.getGameDetails("g1") } returns gameDetails(
+            info = GameDetails.GameInfo(title = "Halo", steamAppID = 1240440, artwork = GameArtwork(banner300 = "t")),
+            deals = persistentListOf(gameDeal()),
+        )
+        var fail = true
+        everySuspend { gamesRepository.getRegionalPrices("g1") } calls {
+            if (fail) error("offline") else listOf(RegionalPrice(Country("US", "United States", "USD"), 9.99, "$9.99", "https://store/x"))
+        }
+        val vm = viewModel(mapOf("gameId" to "g1"))
+        val emissions = vm.uiState.observeEmissions(backgroundScope, testDispatcher)
+        runCurrent()
+
+        vm.onRegionsSelected()
+        runCurrent()
+        assertEquals(GamePageViewModel.RegionalPricesState.Error, (emissions.last() as GamePageViewModel.GamePageData.Data).regionalPricesState)
+
+        fail = false
+        vm.onRegionsSelected()
+        runCurrent()
+        assertTrue((emissions.last() as GamePageViewModel.GamePageData.Data).regionalPricesState is GamePageViewModel.RegionalPricesState.Loaded)
+    }
+
+    @Test
     fun regions_tab_lazily_loads_regional_prices_on_selection() = runTest {
         everySuspend { igdbRepository.fetchGameDetailsBySteamId(1240440) } returns igdb(steamAppId = 1240440)
         everySuspend { gamesRepository.getGameDetails("g1") } returns gameDetails(

@@ -432,7 +432,8 @@ internal class GamePageViewModel(
      */
     fun onRegionsSelected() {
         val current = uiState.value as? GamePageData.Data ?: return
-        if (current.regionalPricesState != RegionalPricesState.Idle) return
+        // Loads once, and again after a failure, so reopening the section is the retry.
+        if (current.regionalPricesState != RegionalPricesState.Idle && current.regionalPricesState != RegionalPricesState.Error) return
         val id = gameIdFlow.value
         if (id == null) {
             uiState.value = current.copy(regionalPricesState = RegionalPricesState.Loaded(persistentListOf()))
@@ -442,6 +443,8 @@ internal class GamePageViewModel(
         viewModelScope.launch {
             val next: RegionalPricesState = try {
                 RegionalPricesState.Loaded(gamesRepository.getRegionalPrices(id).toImmutableList())
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Throwable) {
                 RegionalPricesState.Error
             }
