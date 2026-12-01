@@ -51,6 +51,9 @@ internal class OnboardingViewModel(
     val uiState: StateFlow<OnboardingState>
         field = MutableStateFlow(OnboardingState())
 
+    // Set when the user picks a region, so a first-run detection that finishes later doesn't replace their choice.
+    private var regionChosen = false
+
     /** The full region list for the picker — static reference data, not part of the reactive state. */
     val countries: ImmutableList<Country> = regionRepository.supportedCountries.toImmutableList()
 
@@ -60,7 +63,7 @@ internal class OnboardingViewModel(
         viewModelScope.launch {
             if (!settingsRepository.getOnboardingCompleted()) {
                 val detected = regionDetector.detectCountryCode()?.let(::regionForCountry)
-                if (detected != null) regionRepository.setSelectedCountry(detected)
+                if (detected != null && !regionChosen) regionRepository.setSelectedCountry(detected)
             }
         }
 
@@ -91,6 +94,7 @@ internal class OnboardingViewModel(
     }
 
     fun onCountrySelected(country: Country) {
+        regionChosen = true
         viewModelScope.launch { regionRepository.setSelectedCountry(country) }
     }
 
