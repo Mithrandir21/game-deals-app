@@ -4,8 +4,11 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import pm.bam.gamedeals.common.time.Clock
@@ -95,6 +98,29 @@ class ItadLoginSourceImplTest {
         assertEquals("RT", store.lastRefreshToken)
         assertEquals(CURRENT_SCOPE_VERSION, store.lastScopeVersion)
         assertEquals(1, store.saveCount) // the session stays, with a blank username
+    }
+
+    @Test
+    fun a_second_login_while_one_is_in_flight_does_nothing() = runTest {
+        val store = RecordingAuthTokenStore()
+        val browserOpen = CompletableDeferred<Unit>()
+        var launches = 0
+        val launcher = object : AuthBrowserLauncher {
+            override suspend fun authorize(authorizeUrl: String, redirectScheme: String): AuthRedirectResult {
+                launches++
+                browserOpen.await()
+                return AuthRedirectResult.Cancelled
+            }
+        }
+        val source = source(launcher, store)
+
+        val first = async { source.login() }
+        runCurrent()
+        assertNull(source.login())
+        browserOpen.complete(Unit)
+        first.await()
+
+        assertEquals(1, launches)
     }
 
     @Test

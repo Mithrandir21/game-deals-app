@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.remote.itad
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.auth.CURRENT_SCOPE_VERSION
@@ -18,11 +19,12 @@ import pm.bam.gamedeals.remote.itad.auth.oauth.randomState
 
 /**
  * Orchestrates the ITAD OAuth login (epic #219, Phase 2.4): PKCE → browser authorize → code exchange →
- * persist tokens → `/user/info` → re-persist with the username.
+ * persist tokens → `/user/info` → add the username.
  *
  * The tokens are saved **before** the `/user/info` call (with a blank username) so the bearer client can
- * authenticate that call; they're re-saved with the real username immediately after — so `AuthState`
- * may briefly read `LoggedIn("")`. A `state` mismatch or a failed code exchange throws; a user cancel
+ * authenticate that call; the real username is added immediately after — so `AuthState` may briefly read
+ * `LoggedIn("")`. One attempt at a time: a second login while one is in flight returns null, as a cancel would,
+ * since both would wait on the platform's single browser-redirect slot. A `state` mismatch or a failed code exchange throws; a user cancel
  * returns null. A failed `/user/info` does **not** throw: the token exchange already succeeded, so the
  * login stands and settles on a blank username.
  */
@@ -36,7 +38,18 @@ internal class ItadLoginSourceImpl(
     private val logger: Logger,
 ) : ItadLoginSource {
 
+    private val attempt = Mutex()
+
     override suspend fun login(): ItadUser? {
+        if (!attempt.tryLock()) return null
+        return try {
+            loginOnce()
+        } finally {
+            attempt.unlock()
+        }
+    }
+
+    private suspend fun loginOnce(): ItadUser? {
         val pkce = generatePkce()
         val state = randomState()
         val authorizeUrl = oauthClient.buildAuthorizeUrl(pkce.codeChallenge, state)
