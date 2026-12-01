@@ -25,7 +25,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object FakeItadServer {
 
-    private val replies = ConcurrentHashMap<String, String>()
+    private val replies = ConcurrentHashMap<String, (HttpRequestData) -> String?>()
 
     /** Every request the app made, in order. */
     val requests: MutableList<HttpRequestData> = CopyOnWriteArrayList()
@@ -34,6 +34,11 @@ object FakeItadServer {
     var offline = false
 
     fun reply(method: HttpMethod, path: String, json: String) {
+        replies[key(method, path)] = { json }
+    }
+
+    /** A reply worked out from each request (by its query, say); null answers 404. */
+    fun reply(method: HttpMethod, path: String, json: (HttpRequestData) -> String?) {
         replies[key(method, path)] = json
     }
 
@@ -46,7 +51,7 @@ object FakeItadServer {
     fun MockRequestHandleScope.handle(request: HttpRequestData): HttpResponseData {
         requests += request
         if (offline) throw java.io.IOException("offline")
-        val body = replies[key(request.method, request.url.encodedPath)] ?: return respondError(HttpStatusCode.NotFound)
+        val body = replies[key(request.method, request.url.encodedPath)]?.invoke(request) ?: return respondError(HttpStatusCode.NotFound)
         return respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
     }
 
@@ -68,6 +73,19 @@ object FakeItadServer {
         reply(HttpMethod.Get, "/collection/games/v1", "[]")
         reply(HttpMethod.Get, "/ignored/games/v1", "[]")
         reply(HttpMethod.Get, "/notifications/v1", "[]")
+    }
+
+    /** ITAD's shop list: Steam only, the shop every price here is at. */
+    fun shops() {
+        reply(HttpMethod.Get, "/service/shops/v1", """[{"id":61,"title":"Steam","deals":1000,"games":1000,"update":"${now()}"}]""")
+    }
+
+    /** ITAD's page for each game in [titles] (id to title), answered by the request's `id`. */
+    fun gameInfo(titles: Map<String, String>) {
+        reply(HttpMethod.Get, "/games/info/v2") { request ->
+            val id = request.url.parameters["id"]
+            titles[id]?.let { title -> """{"id":"$id","slug":"${title.lowercase()}","title":"$title","type":"game","mature":false,"assets":{}}""" }
+        }
     }
 
     /** ITAD's current best price for [gameId]: [price] at [shop], down from [regular], in US dollars. */
