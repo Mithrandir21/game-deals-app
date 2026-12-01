@@ -1,5 +1,10 @@
 package pm.bam.gamedeals
 
+import pm.bam.gamedeals.logging.Logger
+import org.koin.core.context.GlobalContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import android.app.Application
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -53,6 +58,9 @@ class TestGameDealsApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         startTestKoin()
+        // The production startup work, so journeys see sign-in arm the notification poll, sync the lists and redraw the
+        // widgets as the real app does. Once per process: it keeps running if a library module's tests restart Koin.
+        AppLifecycles(this, CoroutineScope(SupervisorJob() + Dispatchers.IO), GlobalContext.get().get<Logger>()).start()
     }
 
     /** Starts the app's Koin. Also called again by [ModuleKoinListener] after a library module's tests stopped it. */
