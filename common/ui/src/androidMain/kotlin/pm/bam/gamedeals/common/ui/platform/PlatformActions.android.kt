@@ -58,7 +58,9 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
         val dir = File(context.cacheDir, SHARE_IMAGE_DIR).apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - SHARE_IMAGE_KEEP_MS
         dir.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-        val file = File(dir, "game-deals-${System.currentTimeMillis()}.png").apply { writeBytes(png) }
+        // A unique name: two shares in the same millisecond would otherwise write one file, and the first app would get
+        // the second image.
+        val file = File.createTempFile("game-deals-", ".png", dir).apply { writeBytes(png) }
         return FileProvider.getUriForFile(context, context.packageName + SHARE_IMAGE_AUTHORITY_SUFFIX, file)
     }
 
