@@ -300,12 +300,15 @@ internal class HomeViewModel(
         if (ids.isEmpty()) emptyMap() else gamesRepository.getGamePrices(ids).associateBy { it.gameId }
     }.getOrElse { emptyMap() }
 
-    /** Overlay each ranked game's current best price + discount; rows without a price keep their snapshot. */
+    /**
+     * Overlay each ranked game's current best price + discount; rows the lookup didn't return keep their snapshot. A
+     * returned row with no best price means no store sells it now, so the snapshot's older price isn't kept.
+     */
     private fun enrichRanked(games: List<RankedGame>, prices: Map<String, BundleGamePrice>): ImmutableList<RankedGame> =
         games.map { game ->
             val price = prices[game.gameId] ?: return@map game
             game.copy(
-                priceDenominated = price.bestPriceDenominated ?: game.priceDenominated,
+                priceDenominated = price.bestPriceDenominated,
                 cutPercent = price.bestCutPercent,
                 regularPriceDenominated = price.bestRegularDenominated,
                 storeName = price.bestShopName,

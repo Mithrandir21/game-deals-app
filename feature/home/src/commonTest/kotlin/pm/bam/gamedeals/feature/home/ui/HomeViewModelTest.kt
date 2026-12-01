@@ -183,6 +183,29 @@ class HomeViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun a_ranked_game_no_store_sells_now_loses_its_older_price() = runTest {
+        everySuspend { statsRepository.getMostWaitlisted(any()) } returns listOf(RankedGame("w1", "Waited", priceDenominated = "$19.99"))
+        everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(
+            BundleGamePrice(
+                gameId = "w1",
+                bestShopName = null,
+                bestPriceValue = null,
+                bestPriceDenominated = null,
+                bestCutPercent = null,
+                historicalLowValue = 9.99,
+                historicalLowDenominated = "$9.99",
+            )
+        )
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val ranked = vm.uiState.value.mostWaitlisted.first()
+        assertNull(ranked.priceDenominated)
+        assertNull(ranked.storeName)
+    }
+
+    @Test
     fun ranked_rows_carry_the_best_deal_low_price_flags() = runTest {
         // A ranked row at its all-time low shows the same H as Home's Featured and Trending rows.
         everySuspend { statsRepository.getMostWaitlisted(any()) } returns listOf(RankedGame("w1", "Waited"))
