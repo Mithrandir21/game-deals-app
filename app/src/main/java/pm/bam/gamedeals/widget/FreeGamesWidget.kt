@@ -6,6 +6,8 @@ import android.text.format.DateUtils
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -48,6 +50,9 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -89,13 +94,21 @@ class FreeGamesWidget : GlanceAppWidget(), KoinComponent {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = load(context)
+        val seen = shownGiveaways().first()
+        val initial = load(context)
         provideContent {
+            // The session outlives this draw, and an update while it runs only recomposes it, so the content reloads
+            // itself when the giveaways change. What the first load already saw is skipped; its own refresh is not.
+            val state by produceState(initial) {
+                shownGiveaways().dropWhile { it == seen }.collectLatest { value = load(context) }
+            }
             GlanceTheme {
                 FreeGamesContent(state)
             }
         }
     }
+
+    private fun shownGiveaways() = giveawaysRepository.observeGiveaways(PC_GAMES_NEWEST_FIRST).distinctUntilChanged()
 
     @VisibleForTesting
     internal suspend fun load(context: Context): FreeGamesState {
