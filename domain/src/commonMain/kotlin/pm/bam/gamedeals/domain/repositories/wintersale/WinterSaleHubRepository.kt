@@ -170,15 +170,15 @@ internal class WinterSaleHubRepositoryImpl(
      */
     private suspend fun shopCounts(country: String): Map<Int, WinterSaleShopCount>? = countsMutex.withLock {
         if (!countsRead) {
-            countsRead = true
             counts = try {
                 storage.getNullable(COUNTS_KEY, StoredShopCounts.serializer())
             } catch (error: CancellationException) {
-                throw error
+                throw error // not read: the next call tries again
             } catch (t: Throwable) {
                 error(logger, t)
                 null
             }
+            countsRead = true
         }
         val now = clock.nowMillis()
         val known = counts?.takeIf { it.country == country }
