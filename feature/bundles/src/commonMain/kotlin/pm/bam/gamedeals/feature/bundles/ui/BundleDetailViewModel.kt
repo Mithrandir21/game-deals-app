@@ -10,6 +10,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,8 +130,12 @@ internal class BundleDetailViewModel(
         events.tryEmit(BundleDetailUiEvent.ShareDeal(share))
     }
 
+    // The load in flight. A new one (a retry) cancels it, so an older answer can't land after a newer one.
+    private var loadJob: Job? = null
+
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             uiState.value = BundleDetailScreenData.Loading
             val id = bundleId
             if (id == null) {

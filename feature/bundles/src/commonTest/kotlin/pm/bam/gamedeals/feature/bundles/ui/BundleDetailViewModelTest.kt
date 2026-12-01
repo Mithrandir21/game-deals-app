@@ -4,6 +4,7 @@ package pm.bam.gamedeals.feature.bundles.ui
 
 import androidx.lifecycle.SavedStateHandle
 import dev.mokkery.MockMode
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.answering.throws
 import dev.mokkery.every
@@ -11,6 +12,7 @@ import dev.mokkery.everySuspend
 import dev.mokkery.mock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -63,6 +65,25 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
         val state = viewModel.uiState.value
         assertIs<BundleDetailViewModel.BundleDetailScreenData.Data>(state)
         assertEquals(7, state.bundle.id)
+    }
+
+    @Test
+    fun an_older_load_that_fails_late_does_not_replace_a_newer_one() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        var calls = 0
+        everySuspend { bundlesRepository.getBundle(7) } calls {
+            calls++
+            if (calls == 1) { slow.await(); error("timed out") } else bundle(7)
+        }
+
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
+        advanceUntilIdle()
+        viewModel.load() // Retry while the first load still hangs
+        advanceUntilIdle()
+        slow.complete(Unit)
+        advanceUntilIdle()
+
+        assertIs<BundleDetailViewModel.BundleDetailScreenData.Data>(viewModel.uiState.value)
     }
 
     @Test
