@@ -23,8 +23,8 @@ import pm.bam.gamedeals.logging.error
  * call this once at launch (before launch completes, as iOS requires) — including background launches, where the
  * Compose entry point that normally starts Koin doesn't run, so the delegate starts Koin first.
  *
- * The handler drives the shared [runNotificationPoll] and re-arms the next request (BGAppRefresh is one-shot),
- * gating the re-arm on the still-current opt-in so an opted-out user isn't perpetually re-scheduled.
+ * The handler drives the shared [runNotificationPoll] and re-arms the next request (BGAppRefresh is one-shot). Opted out,
+ * it does neither.
  */
 fun registerNotificationBackgroundPoll() = NotificationBackgroundPoll.register()
 
@@ -45,8 +45,9 @@ private object NotificationBackgroundPoll {
         val logger = koin.get<Logger>()
 
         val job = scope.launch {
-            // Re-arm only while still opted in — cancel() already cleared the request on opt-out/logout.
-            if (koin.get<NotificationSettings>().isEnabled()) koin.get<NotificationScheduler>().schedule()
+            // Followed-series alerts need no sign-in, so only the opt-in can stop the poll.
+            if (!koin.get<NotificationSettings>().isEnabled()) return@launch
+            koin.get<NotificationScheduler>().schedule()
             runCatching {
                 runNotificationPoll(koin.get<NotificationSync>(), koin.get<FollowedFranchiseChecker>(), koin.get<NotificationPresenter>(), koin.get<WinterSaleReminder>(), koin.get<BundleWatchChecker>(), koin.get<FeatureFlags>())
             }.onFailure { error(logger, it) { "Background notification poll failed." } }
