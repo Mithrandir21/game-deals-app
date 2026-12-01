@@ -13,14 +13,17 @@ internal class RecentResult<T>(
     private val clock: Clock,
     private val maxAgeMillis: Long,
 ) {
-    private class Fetched<T>(val value: T, val atMillis: Long)
+    private class Fetched<T>(val value: T, val atMillis: Long, val key: Any?)
 
     private val mutex = Mutex()
     private var fetched: Fetched<T>? = null
 
-    suspend fun get(fetch: suspend () -> T): T = mutex.withLock {
-        fetched?.takeIf { clock.nowMillis() - it.atMillis < maxAgeMillis }?.value
-            ?: fetch().also { fetched = Fetched(it, clock.nowMillis()) }
+    suspend fun get(fetch: suspend () -> T): T = get(key = null, fetch)
+
+    /** A result is reused only for the same [key], e.g. the same sign-in: one account's list never serves another. */
+    suspend fun get(key: Any?, fetch: suspend () -> T): T = mutex.withLock {
+        fetched?.takeIf { it.key == key && clock.nowMillis() - it.atMillis < maxAgeMillis }?.value
+            ?: fetch().also { fetched = Fetched(it, clock.nowMillis(), key) }
     }
 
     suspend fun invalidate() = mutex.withLock { fetched = null }

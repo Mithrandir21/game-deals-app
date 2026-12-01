@@ -153,6 +153,44 @@ class ItadTokenProviderTest {
         assertEquals(listOf(LogLevel.ERROR), recorder.levels)
     }
 
+    @Test
+    fun a_request_from_an_account_that_signed_out_is_not_retried_with_the_next_accounts_tokens() = runTest {
+        val store = FakeAuthTokenStore(access = "A-access", refresh = "A-refresh", username = "alice")
+        // ITAD would grant a refresh, so only the session check stops the retry.
+        val granting = ItadOAuthClient(
+            mockHttpClient(json) { _ ->
+                respond(
+                    """{"access_token":"NEW","token_type":"Bearer","expires_in":7200,"refresh_token":"NEW-RT"}""",
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            },
+            credentials,
+        )
+        val provider = ItadTokenProvider(store, granting, clock, logger)
+        provider.currentBearerTokens() // the request goes out under alice's session
+
+        store.switchAccount(newSession = "s2", access = "B-access", refresh = "B-refresh")
+        val result = provider.refresh(failedAccessToken = "A-access")
+
+        assertNull(result)
+        assertFalse(store.cleared)
+        assertEquals("B-access", store.getAccessToken())
+    }
+
+    @Test
+    fun a_request_whose_session_was_already_refreshed_retries_with_the_new_token_without_refreshing_again() = runTest {
+        val store = FakeAuthTokenStore(access = "old", refresh = "old-refresh", username = "bob")
+        val provider = ItadTokenProvider(store, oauthAnswering(HttpStatusCode.BadRequest), clock, logger)
+        provider.currentBearerTokens()
+        store.saveTokens("fresh", "fresh-refresh", 0L, "bob", 0)
+
+        val result = provider.refresh(failedAccessToken = "old")
+
+        assertEquals("fresh", result?.accessToken)
+        assertFalse(store.cleared)
+    }
+
     private fun oauthAnswering(status: HttpStatusCode, body: String = "nope") =
         ItadOAuthClient(mockHttpClient(json) { _ -> respond(body, status) }, credentials)
 

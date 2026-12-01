@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.domain.auth
 
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -178,4 +180,40 @@ class AuthTokenStoreImplTest {
         assertIs<AuthState.LoggedIn>(fresh.observeAuthState().first())
     }
 
+    @Test
+    fun every_sign_in_starts_a_new_session_and_a_refresh_keeps_it() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "alice", scopeVersion = CURRENT_SCOPE_VERSION)
+        val alice = assertNotNull(store.currentSessionId())
+
+        assertTrue(store.saveRefreshedTokens(alice, "AT2", "RT2", expiresAtEpochMs = 5L))
+        assertEquals(alice, store.currentSessionId())
+        assertEquals("alice", store.getUsername())
+
+        store.clear()
+        assertNull(store.currentSessionId())
+        store.saveTokens("BT", "BRT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        assertNotEquals(alice, store.currentSessionId())
+    }
+
+    @Test
+    fun work_for_a_session_that_ended_is_not_committed() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "alice", scopeVersion = CURRENT_SCOPE_VERSION)
+        val alice = assertNotNull(store.currentSessionId())
+        assertEquals("written", store.ifSessionCurrent(alice) { "written" })
+
+        store.clear()
+        store.saveTokens("BT", "BRT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+
+        assertNull(store.ifSessionCurrent(alice) { "written" })
+        assertFalse(store.saveRefreshedTokens(alice, "AT2", "RT2", expiresAtEpochMs = 5L))
+        store.clearIfSession(alice)
+        assertEquals("BT", store.getAccessToken())
+    }
+
+    @Test
+    fun a_token_saved_before_sessions_existed_reads_as_one_session() = runTest {
+        backing[AUTH_TOKEN_KEY] = """{"accessToken":"AT","refreshToken":"RT","expiresAtEpochMs":0,"username":"bob","scopeVersion":1}"""
+
+        assertEquals("", AuthTokenStoreImpl(storage).currentSessionId())
+    }
 }

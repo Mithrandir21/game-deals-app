@@ -29,7 +29,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.context.startKoin
@@ -67,7 +66,7 @@ import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.ThemeMode
 import pm.bam.gamedeals.domain.repositories.notifications.NotificationsRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
-import pm.bam.gamedeals.domain.scheduling.applyLibraryLifecycle
+import pm.bam.gamedeals.domain.scheduling.followLibrarySessions
 import pm.bam.gamedeals.domain.scheduling.applyNotificationLifecycle
 import pm.bam.gamedeals.feature.account.di.accountModule
 import pm.bam.gamedeals.feature.account.navigation.accountScreen
@@ -338,26 +337,15 @@ private fun startNotificationLifecycle() {
 /**
  * Mirrors Android's `GameDealsApplication.runLibraryLifecycle`: reconcile the user's ITAD library (waitlist /
  * collection / ignored) into Room on login — regardless of which entry point signed the user in or which tab is
- * alive — and wipe it on logout. The auth StateFlow emits the current state immediately, so this also syncs on
- * launch; `distinctUntilChangedBy { it is LoggedIn }` collapses the two `LoggedIn` emissions a fresh login
- * produces into a single reconcile.
+ * alive — and wipe it on logout. It follows the sign-in's id ([followLibrarySessions]), so it also syncs on launch,
+ * a username backfill doesn't reconcile again, and one account replacing another is never missed.
  */
 private fun startLibraryLifecycle() {
     if (libraryLifecycleStarted) return
     libraryLifecycleStarted = true
     val koin = KoinPlatform.getKoin()
     libraryLifecycleScope.launch {
-        koin.get<AuthTokenStore>().observeAuthState()
-            .distinctUntilChangedBy { it is AuthState.LoggedIn }
-            .collect { state ->
-                try {
-                    applyLibraryLifecycle(state, koin.get(), koin.get(), koin.get(), koin.get(), koin.get())
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (t: Throwable) {
-                    runCatching { error(koin.get<Logger>(), t) { "Library lifecycle update failed." } }
-                }
-            }
+        followLibrarySessions(koin.get(), koin.get(), koin.get(), koin.get(), koin.get(), koin.get())
     }
 }
 

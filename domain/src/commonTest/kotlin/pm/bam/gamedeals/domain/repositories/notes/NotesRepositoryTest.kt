@@ -4,14 +4,16 @@ import dev.mokkery.MockMode
 import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.answering.throws
-import dev.mokkery.every
 import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
@@ -32,16 +34,30 @@ import kotlin.test.assertTrue
 class NotesRepositoryTest {
 
     private val accountSource: ItadAccountSource = mock(MockMode.autoUnit)
-    private val authTokenStore: AuthTokenStore = mock(MockMode.autoUnit)
+    // Signed in as "s1" by default; null is signed out.
+    private val session = MutableStateFlow<String?>("s1")
+    private val authTokenStore: AuthTokenStore = object : AuthTokenStore {
+        override fun observeAuthState(): Flow<AuthState> = session.map { if (it != null) AuthState.LoggedIn("user") else AuthState.LoggedOut }
+        override fun observeSessionId(): Flow<String?> = session
+        override suspend fun currentSessionId(): String? = session.value
+        override suspend fun getAccessToken(): String? = session.value?.let { "token" }
+        override suspend fun getRefreshToken(): String? = null
+        override suspend fun getUsername(): String? = null
+        override suspend fun getExpiresAtEpochMs(): Long = 0L
+        override suspend fun getScopeVersion(): Int = 0
+        override suspend fun saveTokens(accessToken: String, refreshToken: String, expiresAtEpochMs: Long, username: String, scopeVersion: Int) = Unit
+        override suspend fun updateUsername(username: String) = Unit
+        override suspend fun clear() {
+            session.value = null
+        }
+    }
     private val dealsSource: DealsSource = mock(MockMode.autoUnit)
     private val analytics = RecordingAnalytics()
 
     private fun repo() = NotesRepositoryImpl(accountSource, authTokenStore, dealsSource, analytics, TestingLoggingListener())
 
     private fun loggedIn(loggedIn: Boolean) {
-        every { authTokenStore.observeAuthState() } returns
-            flowOf(if (loggedIn) AuthState.LoggedIn("user") else AuthState.LoggedOut)
-        everySuspend { authTokenStore.getAccessToken() } returns if (loggedIn) "token" else null
+        session.value = if (loggedIn) "s1" else null
     }
 
     @Test
@@ -65,6 +81,31 @@ class NotesRepositoryTest {
 
         repo.setNote("g1", "mine")
         assertEquals(NoteState.Known("mine"), repo.observeNoteState("g1").first { it != NoteState.Loading })
+    }
+
+    @Test
+    fun another_account_never_sees_the_previous_ones_notes_even_with_no_notes_screen_open() = runTest {
+        everySuspend { accountSource.getNotes() } returns listOf(ItadNote("g1", "alice's note"))
+        val repo = repo()
+        assertEquals("alice's note", repo.observeNote("g1").first())
+
+        // Nothing observes notes while alice signs out and bob signs in.
+        session.value = null
+        everySuspend { accountSource.getNotes() } returns emptyList()
+        session.value = "s2"
+
+        assertNull(repo.observeNote("g1").first())
+    }
+
+    @Test
+    fun a_note_saved_as_the_session_ends_is_not_kept_for_the_next_account() = runTest {
+        everySuspend { accountSource.getNotes() } returns emptyList()
+        everySuspend { accountSource.setNote(any(), any()) } calls { session.value = "s2" } // bob signs in meanwhile
+        val repo = repo()
+
+        repo.setNote("g1", "alice's note")
+
+        assertNull(repo.observeNote("g1").first())
     }
 
     @Test

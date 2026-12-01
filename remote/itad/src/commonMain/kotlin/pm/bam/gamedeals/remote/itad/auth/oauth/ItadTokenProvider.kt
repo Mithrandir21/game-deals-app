@@ -5,7 +5,10 @@ import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pm.bam.gamedeals.common.time.Clock
+import pm.bam.gamedeals.domain.auth.AuthSession
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.logging.error
@@ -25,27 +28,46 @@ class ItadTokenProvider(
     private val logger: Logger,
 ) {
 
+    // Which sign-in each recently sent access token belongs to, so a 401 can be traced back to its account.
+    private val sessionByAccessToken = mutableMapOf<String, String>()
+    private val sessionsLock = Mutex()
+
     /** Current tokens for the bearer plugin's `loadTokens`, or null when logged out. */
     suspend fun currentBearerTokens(): BearerTokens? {
-        val access = authTokenStore.getAccessToken() ?: return null
-        return BearerTokens(access, authTokenStore.getRefreshToken().orEmpty())
+        val session = authTokenStore.getSession() ?: return null
+        remember(session)
+        return BearerTokens(session.accessToken, session.refreshToken)
     }
 
-    /** Refresh handler for the bearer plugin's `refreshTokens` (called on 401). */
-    suspend fun refresh(): BearerTokens? {
-        val refresh = authTokenStore.getRefreshToken() ?: return clearAndNull()
+    /**
+     * Refresh handler for the bearer plugin's `refreshTokens` (called on 401). [failedAccessToken] is the token the
+     * rejected request carried. A request that started under an account that has since signed out is not retried with
+     * the new account's tokens: replaying it would, for example, save one account's note to another.
+     */
+    suspend fun refresh(failedAccessToken: String? = null): BearerTokens? {
+        val session = authTokenStore.getSession() ?: run {
+            authTokenStore.clear()
+            return null
+        }
+        val requestSession = failedAccessToken?.let { sessionsLock.withLock { sessionByAccessToken[it] } }
+        if (requestSession != null && requestSession != session.id) return null
+        // Another request already refreshed this session: retry with its tokens rather than spend the refresh token twice.
+        if (failedAccessToken != null && failedAccessToken != session.accessToken) {
+            return BearerTokens(session.accessToken, session.refreshToken)
+        }
+        val refresh = session.refreshToken.takeIf { it.isNotEmpty() } ?: return clearAndNull(session.id)
         return try {
             val token = oauthClient.refreshToken(refresh)
             val newRefresh = token.refreshToken ?: refresh
-            authTokenStore.saveTokens(
+            // A refresh keeps the session's username and scope version, and is dropped if the user signed out meanwhile.
+            val saved = authTokenStore.saveRefreshedTokens(
+                sessionId = session.id,
                 accessToken = token.accessToken,
                 refreshToken = newRefresh,
                 expiresAtEpochMs = clock.nowMillis() + token.expiresIn * 1000L,
-                username = authTokenStore.getUsername().orEmpty(),
-                // A refresh grants no new scopes — preserve the stored scope version so it doesn't
-                // accidentally clear (or set) the needsReconnect flag.
-                scopeVersion = authTokenStore.getScopeVersion(),
             )
+            if (!saved) return null
+            remember(AuthSession(session.id, token.accessToken, newRefresh))
             BearerTokens(token.accessToken, newRefresh)
         } catch (ce: CancellationException) {
             throw ce
@@ -57,7 +79,7 @@ class ItadTokenProvider(
                 } else {
                     error(logger, throwable = e) { "ITAD rejected the refresh token; clearing session" }
                 }
-                clearAndNull()
+                clearAndNull(session.id)
             } else {
                 keepSession(e)
             }
@@ -84,13 +106,24 @@ class ItadTokenProvider(
         return null
     }
 
-    private suspend fun clearAndNull(): BearerTokens? {
-        authTokenStore.clear()
+    // Only the session that was refreshed is signed out; a newer sign-in is left alone.
+    private suspend fun clearAndNull(sessionId: String): BearerTokens? {
+        authTokenStore.clearIfSession(sessionId)
         return null
+    }
+
+    private suspend fun remember(session: AuthSession) {
+        sessionsLock.withLock {
+            if (sessionByAccessToken.size >= MAX_REMEMBERED_TOKENS) sessionByAccessToken.remove(sessionByAccessToken.keys.first())
+            sessionByAccessToken[session.accessToken] = session.id
+        }
     }
 
     private companion object {
         // OAuth answers a revoked or expired refresh token with 400 (invalid_grant) or 401 (invalid_client).
         val DEFINITIVE_REJECTIONS = setOf(HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized)
+
+        // A few sign-ins' worth of tokens; older ones belong to requests long finished.
+        const val MAX_REMEMBERED_TOKENS = 16
     }
 }

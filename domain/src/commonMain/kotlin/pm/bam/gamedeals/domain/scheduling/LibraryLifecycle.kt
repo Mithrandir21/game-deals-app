@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.domain.scheduling
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
@@ -39,6 +41,37 @@ suspend fun applyLibraryLifecycle(
         step(logger, "Waitlist clear-local failed") { waitlist.clearLocal() }
         step(logger, "Collection clear-local failed") { collection.clearLocal() }
         step(logger, "Ignored clear-local failed") { ignored.clearLocal() }
+    }
+}
+
+/**
+ * Runs [applyLibraryLifecycle] for every change of sign-in, app-wide (both platforms' app entry points call it). It follows
+ * the sign-in's id, not just whether someone is signed in: one account replacing another, with the sign-out between them
+ * never observed, still wipes the first account's library before reconciling the second one. A newer change cancels
+ * the work for the previous one; the repositories drop any result that outlived its sign-in.
+ */
+suspend fun followLibrarySessions(
+    authTokenStore: AuthTokenStore,
+    waitlist: WaitlistRepository,
+    collection: CollectionRepository,
+    ignored: IgnoredRepository,
+    account: AccountRepository,
+    logger: Logger,
+) {
+    var previous: String? = null
+    authTokenStore.observeSessionId().collectLatest { session ->
+        val replaced = previous != null && session != null && session != previous
+        previous = session
+        // A failure is logged and never ends the collector: the next sign-in change must still be followed.
+        try {
+            if (replaced) applyLibraryLifecycle(AuthState.LoggedOut, waitlist, collection, ignored, account, logger)
+            val state = if (session == null) AuthState.LoggedOut else AuthState.LoggedIn(username = "")
+            applyLibraryLifecycle(state, waitlist, collection, ignored, account, logger)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            runCatching { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = t) { "Library lifecycle update failed" } }
+        }
     }
 }
 

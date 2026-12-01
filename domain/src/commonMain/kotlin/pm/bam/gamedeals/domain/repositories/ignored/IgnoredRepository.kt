@@ -60,33 +60,34 @@ internal class IgnoredRepositoryImpl(
         observeIgnoredIds().map { gameId in it }
 
     override suspend fun getIgnored(): List<IgnoredEntry> {
-        if (!loggedIn()) {
+        val session = authTokenStore.currentSessionId()
+        if (session == null) {
             ignoredDao.clear()
             return emptyList()
         }
         val entries = accountSource.getIgnored()
-        ignoredDao.replaceAll(entries.map { it.gameId })
+        // A list that arrives after its account signed out is dropped, not saved for the next one.
+        authTokenStore.ifSessionCurrent(session) { ignoredDao.replaceAll(entries.map { it.gameId }) }
         return entries
     }
 
     override suspend fun clearLocal() = ignoredDao.clear()
 
     override suspend fun toggleIgnored(gameId: String): RepoUpdateResult {
-        if (!loggedIn()) return RepoUpdateResult.NOT_LOGGED_IN
+        val session = authTokenStore.currentSessionId() ?: return RepoUpdateResult.NOT_LOGGED_IN
         return runCatchingLogged(logger) {
-            // Remote-first: confirm the ITAD write before mutating Room, so the cache can't drift from remote.
+            // Remote-first: confirm the ITAD write before mutating Room, so the cache can't drift from remote. The local
+            // write is skipped if the account signed out meanwhile.
             if (ignoredDao.contains(gameId)) {
                 accountSource.removeFromIgnored(gameId)
-                ignoredDao.delete(gameId)
+                authTokenStore.ifSessionCurrent(session) { ignoredDao.delete(gameId) }
                 analytics.capture(AnalyticsEvents.IGNORED_REMOVED, mapOf("game_id" to gameId))
             } else {
                 accountSource.addToIgnored(gameId)
-                ignoredDao.add(IgnoredGameIdEntry(gameId))
+                authTokenStore.ifSessionCurrent(session) { ignoredDao.add(IgnoredGameIdEntry(gameId)) }
                 analytics.capture(AnalyticsEvents.IGNORED_ADDED, mapOf("game_id" to gameId))
             }
             RepoUpdateResult.UPDATED
         }.getOrDefault(RepoUpdateResult.FAILED)
     }
-
-    private suspend fun loggedIn(): Boolean = authTokenStore.getAccessToken() != null
 }

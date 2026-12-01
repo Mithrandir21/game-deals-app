@@ -8,7 +8,13 @@ import dev.mokkery.mock
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
@@ -81,5 +87,36 @@ class LibraryLifecycleTest {
         verifySuspend(exactly(1)) { collection.getCollection() }
         verifySuspend(exactly(1)) { ignored.getIgnored() }
         verifySuspend(exactly(1)) { account.refreshUsernameIfMissing() }
+    }
+
+    @Test
+    fun one_account_replacing_another_wipes_the_first_ones_library_before_syncing_the_second() = runTest {
+        everySuspend { waitlist.getWaitlist() } returns emptyList()
+        everySuspend { collection.getCollection() } returns emptyList()
+        everySuspend { ignored.getIgnored() } returns emptyList()
+        val sessions = MutableStateFlow<String?>("alice")
+        val auth = object : AuthTokenStore {
+            override fun observeSessionId(): Flow<String?> = sessions
+            override fun observeAuthState(): Flow<AuthState> = emptyFlow()
+            override suspend fun getAccessToken(): String? = null
+            override suspend fun getRefreshToken(): String? = null
+            override suspend fun getUsername(): String? = null
+            override suspend fun getExpiresAtEpochMs(): Long = 0L
+            override suspend fun getScopeVersion(): Int = 0
+            override suspend fun saveTokens(accessToken: String, refreshToken: String, expiresAtEpochMs: Long, username: String, scopeVersion: Int) = Unit
+            override suspend fun updateUsername(username: String) = Unit
+            override suspend fun clear() = Unit
+        }
+        backgroundScope.launch { followLibrarySessions(auth, waitlist, collection, ignored, account, logger) }
+        runCurrent()
+        verifySuspend(exactly(0)) { waitlist.clearLocal() }
+
+        sessions.value = "bob" // the sign-out in between was never seen
+        runCurrent()
+
+        verifySuspend(exactly(1)) { waitlist.clearLocal() }
+        verifySuspend(exactly(1)) { collection.clearLocal() }
+        verifySuspend(exactly(1)) { ignored.clearLocal() }
+        verifySuspend(exactly(2)) { waitlist.getWaitlist() }
     }
 }

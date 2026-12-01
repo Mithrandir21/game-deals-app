@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -42,7 +41,7 @@ import pm.bam.gamedeals.domain.repositories.cache.CacheMaintenance
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
-import pm.bam.gamedeals.domain.scheduling.applyLibraryLifecycle
+import pm.bam.gamedeals.domain.scheduling.followLibrarySessions
 import pm.bam.gamedeals.domain.scheduling.applyNotificationLifecycle
 import pm.bam.gamedeals.domain.repositories.giveaway.GiveawaysRepository
 import pm.bam.gamedeals.widget.FreeGamesWidget
@@ -278,27 +277,13 @@ class GameDealsApplication : Application(), SingletonImageLoader.Factory {
      * Keeps the user's ITAD library (waitlist / collection / ignored) in sync with auth, app-wide. Owning this
      * here — rather than in `AccountViewModel` — means the Room-backed id sets are reconciled on login no matter
      * which entry point signed the user in (the Account tab, the global sign-in sheet, or onboarding) or which
-     * tab is on screen, and are wiped on logout. Observing [AuthTokenStore.observeAuthState] also covers app
-     * start (the StateFlow emits the current state). `distinctUntilChangedBy { it is LoggedIn }` collapses the
-     * two `LoggedIn` emissions a fresh login produces (blank-then-real username) into a single reconcile.
-     * Fire-and-forget on [applicationScope]; per-emission failures are logged but never tear down the collector.
+     * tab is on screen, and are wiped on logout. It follows the sign-in's id ([followLibrarySessions]), so app
+     * start is covered, a username backfill doesn't reconcile again, and one account replacing another is never
+     * missed. Fire-and-forget on [applicationScope]; failures are logged but never tear down the collector.
      */
     private fun runLibraryLifecycle() {
         applicationScope.launch {
-            get<AuthTokenStore>().observeAuthState()
-                .distinctUntilChangedBy { it is AuthState.LoggedIn }
-                .collect { state ->
-                    try {
-                        applyLibraryLifecycle(state, get(), get(), get(), get(), get())
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        try {
-                            error(logger, throwable = t) { "Library lifecycle update failed" }
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }
+            followLibrarySessions(get(), get(), get(), get(), get(), get())
         }
     }
 

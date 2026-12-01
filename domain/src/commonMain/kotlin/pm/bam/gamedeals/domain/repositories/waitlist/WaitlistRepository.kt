@@ -105,23 +105,34 @@ internal class WaitlistRepositoryImpl(
         observeWaitlistIds().map { gameId in it }
 
     override fun observeWaitlistDisplay(): Flow<WaitlistDisplaySnapshot?> =
-        displayFlow.onStart { if (displayFlow.value == null) displayFlow.value = displayStore.get() }
+        displayFlow.onStart {
+            if (displayFlow.value != null) return@onStart
+            // Only the signed-in session's snapshot: a read that a sign-out overtakes must not bring the old one back.
+            val session = authTokenStore.currentSessionId() ?: return@onStart
+            val stored = displayStore.get() ?: return@onStart
+            authTokenStore.ifSessionCurrent(session) { displayFlow.compareAndSet(null, stored) }
+        }
 
     override suspend fun getWaitlist(): List<WaitlistEntry> {
-        if (!loggedIn()) {
+        val session = authTokenStore.currentSessionId()
+        if (session == null) {
             recentWaitlist.invalidate()
             waitlistDao.clear()
             return emptyList()
         }
-        return recentWaitlist.get {
-            accountSource.getWaitlist().also { entries -> waitlistDao.replaceAll(entries.map { it.gameId }) }
+        return recentWaitlist.get(key = session) {
+            accountSource.getWaitlist().also { entries ->
+                // A list that arrives after its account signed out is dropped, not saved for the next one.
+                authTokenStore.ifSessionCurrent(session) { waitlistDao.replaceAll(entries.map { it.gameId }) }
+            }
         }
     }
 
     override suspend fun refreshWaitlistDisplay() {
+        val session = authTokenStore.currentSessionId()
         // Reuses the reconcile (clears the dao + returns empty when logged out, else replaces the id set).
         val entries = getWaitlist()
-        if (entries.isEmpty()) {
+        if (session == null || entries.isEmpty()) {
             // Logged out or an empty waitlist — wipe the display cache so cold start isn't stale.
             displayStore.clear()
             displayFlow.value = WaitlistDisplaySnapshot(regionCode = currentRegion(), refreshedAtEpochMs = clock.nowMillis())
@@ -131,8 +142,11 @@ internal class WaitlistRepositoryImpl(
         val prices = fetchPrices(entries.map { it.gameId })
         val items = entries.map { it.toDisplayItem(prices.byGameId[it.gameId]) }
         val snapshot = WaitlistDisplaySnapshot(items = items, regionCode = region, refreshedAtEpochMs = clock.nowMillis(), priceFetchIncomplete = prices.incomplete)
-        displayStore.replace(snapshot)
-        displayFlow.value = snapshot
+        // Priced after a sign-out (or for an account that has since been replaced): not this user's waitlist any more.
+        authTokenStore.ifSessionCurrent(session) {
+            displayStore.replace(snapshot)
+            displayFlow.value = snapshot
+        }
     }
 
     override suspend fun clearLocal() {
@@ -185,24 +199,23 @@ internal class WaitlistRepositoryImpl(
         )
 
     override suspend fun toggleWaitlist(gameId: String): RepoUpdateResult {
-        if (!loggedIn()) return RepoUpdateResult.NOT_LOGGED_IN
+        val session = authTokenStore.currentSessionId() ?: return RepoUpdateResult.NOT_LOGGED_IN
         return runCatchingLogged(logger) {
-            // Remote-first: confirm the ITAD write before mutating Room, so the cache can't drift from remote.
+            // Remote-first: confirm the ITAD write before mutating Room, so the cache can't drift from remote. The local
+            // write is skipped if the account signed out meanwhile.
             recentWaitlist.invalidate()
             if (waitlistDao.contains(gameId)) {
                 accountSource.removeFromWaitlist(gameId)
-                waitlistDao.delete(gameId)
+                authTokenStore.ifSessionCurrent(session) { waitlistDao.delete(gameId) }
                 // Recorded only after the remote+local write succeeds, so failed toggles aren't counted. The base
                 // props (environment/app_version) are merged by the Analytics impl.
                 analytics.capture(AnalyticsEvents.WAITLIST_REMOVED, mapOf("game_id" to gameId))
             } else {
                 accountSource.addToWaitlist(gameId)
-                waitlistDao.add(WaitlistGameIdEntry(gameId))
+                authTokenStore.ifSessionCurrent(session) { waitlistDao.add(WaitlistGameIdEntry(gameId)) }
                 analytics.capture(AnalyticsEvents.WAITLIST_ADDED, mapOf("game_id" to gameId))
             }
             RepoUpdateResult.UPDATED
         }.getOrDefault(RepoUpdateResult.FAILED)
     }
-
-    private suspend fun loggedIn(): Boolean = authTokenStore.getAccessToken() != null
 }

@@ -60,6 +60,21 @@ class WaitlistRepositoryTest {
     }
 
     @Test
+    fun a_waitlist_that_arrives_after_its_account_signed_out_is_not_saved_for_the_next_one() = runTest {
+        val auth = FakeAuthTokenStore(access = "token")
+        val dao = FakeWaitlistDao()
+        val repo = repo(
+            FakeAccountSource(waitlist = listOf(WaitlistEntry("alice-game", "A")), onWaitlistFetch = { auth.switchAccount() }),
+            auth,
+            dao,
+        )
+
+        repo.getWaitlist()
+
+        assertEquals(persistentSetOf(), repo.observeWaitlistIds().first())
+    }
+
+    @Test
     fun logged_out_toggle_is_a_no_op() = runTest {
         val source = FakeAccountSource()
         val repo = repo(source, FakeAuthTokenStore(access = null), FakeWaitlistDao(), RecordingAnalytics())
@@ -252,6 +267,7 @@ internal class FakeAccountSource(
     private val collection: List<CollectionEntry> = emptyList(),
     private val ignored: List<IgnoredEntry> = emptyList(),
     private val failWrites: Boolean = false,
+    private val onWaitlistFetch: () -> Unit = {},
 ) : ItadAccountSource {
     val added = mutableListOf<String>()
     val removed = mutableListOf<String>()
@@ -264,7 +280,10 @@ internal class FakeAccountSource(
     }
 
     override suspend fun getUserInfo(): ItadUser = ItadUser("user")
-    override suspend fun getWaitlist(): List<WaitlistEntry> = waitlist.also { waitlistFetches++ }
+    override suspend fun getWaitlist(): List<WaitlistEntry> = waitlist.also {
+        waitlistFetches++
+        onWaitlistFetch()
+    }
     override suspend fun addToWaitlist(gameId: String) = write(added, gameId)
     override suspend fun removeFromWaitlist(gameId: String) = write(removed, gameId)
     override suspend fun getCollection(): List<CollectionEntry> = collection.also { collectionFetches++ }
@@ -283,7 +302,16 @@ internal class FakeAccountSource(
     override suspend fun removeNote(gameId: String) = Unit
 }
 
-internal class FakeAuthTokenStore(private val access: String?) : AuthTokenStore {
+internal class FakeAuthTokenStore(private var access: String?) : AuthTokenStore {
+    private var sessionId = "s1"
+
+    /** The user signs out and another account signs in. */
+    fun switchAccount() {
+        sessionId = "s2"
+        access = "other-token"
+    }
+
+    override suspend fun currentSessionId(): String? = access?.let { sessionId }
     override fun observeAuthState(): Flow<AuthState> =
         flowOf(if (access != null) AuthState.LoggedIn("user") else AuthState.LoggedOut)
     override suspend fun getAccessToken(): String? = access
