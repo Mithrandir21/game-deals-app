@@ -96,7 +96,7 @@ class WinterSaleJourneyTest {
         compose.onNodeWithText("For you").performClick()
 
         // Signed out in tests, so the personal guide asks to sign in for the waitlist.
-        compose.waitFor(hasText("Sign in to see your waitlist"))
+        compose.waitFor(hasText("Connect IsThereAnyDeal to see your waitlist"))
     }
 
     private fun launch(route: String? = null) {

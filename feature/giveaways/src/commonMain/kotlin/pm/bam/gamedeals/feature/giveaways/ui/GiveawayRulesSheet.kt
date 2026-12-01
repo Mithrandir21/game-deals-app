@@ -22,6 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
+import pm.bam.gamedeals.domain.models.hidesGooglePlayContent
 import pm.bam.gamedeals.feature.giveaways.generated.resources.Res
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_accuracy_body
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_accuracy_heading
@@ -33,15 +34,18 @@ import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_int
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_provider_body
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_provider_heading
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_sponsor_body
+import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_sponsor_body_apple
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_sponsor_heading
+import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_sponsor_heading_apple
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_title
 
-/** Heading and body of each section of the rules, in reading order. */
+/** Heading and body of each section of the rules, in reading order. The App Store build names only Apple. */
 private val RuleSections: List<Pair<StringResource, StringResource>> = listOf(
     Res.string.giveaway_rules_provider_heading to Res.string.giveaway_rules_provider_body,
     Res.string.giveaway_rules_entry_heading to Res.string.giveaway_rules_entry_body,
     Res.string.giveaway_rules_accuracy_heading to Res.string.giveaway_rules_accuracy_body,
-    Res.string.giveaway_rules_sponsor_heading to Res.string.giveaway_rules_sponsor_body,
+    if (hidesGooglePlayContent) Res.string.giveaway_rules_sponsor_heading_apple to Res.string.giveaway_rules_sponsor_body_apple
+    else Res.string.giveaway_rules_sponsor_heading to Res.string.giveaway_rules_sponsor_body,
     Res.string.giveaway_rules_contact_heading to Res.string.giveaway_rules_contact_body,
 )
 
