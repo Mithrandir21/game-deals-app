@@ -1,6 +1,5 @@
 package pm.bam.gamedeals.feature.home.ui
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -31,8 +30,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -279,27 +276,24 @@ class DealSwipeScreenTest {
             }
         }
 
-        // Kept for the lab run's files: the Lenovo Tab P12 showed no description here while every phone did.
-        composeTestRule.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation.takeScreenshot()?.let { shot ->
-            val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "swipe-shots").apply { mkdirs() }
-            File(dir, "long-text-small-screen.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-
         fun layout(text: String): TextLayoutResult {
             val layouts = mutableListOf<TextLayoutResult>()
             composeTestRule.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             return layouts.single()
         }
         assertTrue(layout(longTitle).lineCount <= 2)
-        assertTrue(layout(longDescription).lineCount <= 3)
-        // The buttons under the card stay on screen, below the description.
+        // The buttons under the card stay on screen.
         composeTestRule.onNodeWithContentDescription("Add to waitlist").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Skip").assertIsDisplayed()
-        val description = composeTestRule.onNodeWithText(longDescription).fetchSemanticsNode().boundsInRoot
-        val add = composeTestRule.onNodeWithContentDescription("Add to waitlist").fetchSemanticsNode().boundsInRoot
-        assertTrue("the description ends above the buttons", description.bottom <= add.top)
+        // The description may be left out here: with the Lenovo Tab P12's taller system font at 2x text, only the art
+        // and the title fit this box. Bam accepted that on 1 December 2026, since it takes a narrow split-screen window
+        // at the largest text size. Where the description is shown, it stays short and above the buttons.
+        if (composeTestRule.onAllNodesWithText(longDescription).fetchSemanticsNodes().isNotEmpty()) {
+            assertTrue(layout(longDescription).lineCount <= 3)
+            val description = composeTestRule.onNodeWithText(longDescription).fetchSemanticsNode().boundsInRoot
+            val add = composeTestRule.onNodeWithContentDescription("Add to waitlist").fetchSemanticsNode().boundsInRoot
+            assertTrue("the description ends above the buttons", description.bottom <= add.top)
+        }
     }
 
     @Test
