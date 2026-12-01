@@ -63,6 +63,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import org.jetbrains.compose.resources.stringResource
 import pm.bam.gamedeals.common.ui.components.AgeRatingsRow
+import pm.bam.gamedeals.common.ui.platform.openUriIfPossible
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.domain.models.IgdbGame
 import pm.bam.gamedeals.domain.models.IgdbImageSize
@@ -436,7 +437,7 @@ private fun LinksSection(websites: List<WebsiteUiModel>) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
                 websites.forEach { site ->
                     AssistChip(
-                        onClick = { uriHandler.openUri(site.url) },
+                        onClick = { uriHandler.openUriIfPossible(site.url) },
                         label = { Text(site.category.name) },
                         leadingIcon = site.faviconUrl?.let { faviconUrl ->
                             {

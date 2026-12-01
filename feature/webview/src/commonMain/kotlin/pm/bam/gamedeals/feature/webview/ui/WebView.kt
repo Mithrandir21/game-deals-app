@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import pm.bam.gamedeals.common.ui.platform.openUriIfPossible
 import pm.bam.gamedeals.common.ui.theme.fullscreenSemiTransparentBackground
 import pm.bam.gamedeals.feature.webview.generated.resources.Res
 import pm.bam.gamedeals.feature.webview.generated.resources.browser
@@ -62,7 +63,7 @@ internal fun WebView(
                         if (loading) {
                             CircularProgressIndicator()
                         }
-                        IconButton(onClick = { uriHandler.openUri(url) }) {
+                        IconButton(onClick = { uriHandler.openUriIfPossible(url) }) {
                             Icon(
                                 painter = painterResource(Res.drawable.browser),
                                 contentDescription = stringResource(Res.string.webview_screen_navigation_open_in_browser)
