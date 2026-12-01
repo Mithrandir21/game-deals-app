@@ -127,6 +127,11 @@ export async function loadGame(fetchImpl, apiKey, gameId, country, timeoutMs = I
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify([gameId]),
       signal,
+      // A prices call that can't connect is treated like one that answered with an error. One cut off by the time limit still
+      // takes the page down, as a stalled info call does.
+    }).catch((error) => {
+      if (signal.aborted) throw error;
+      return null;
     }),
   ]);
   if (infoResponse.status === 400 || infoResponse.status === 404) return null;
@@ -137,7 +142,7 @@ export async function loadGame(fetchImpl, apiKey, gameId, country, timeoutMs = I
   let deals = [];
   let historyLow = null;
   // An answer that isn't a list says nothing about the stores either, so it counts as prices that didn't load.
-  const prices = pricesResponse.ok ? await pricesResponse.json() : null;
+  const prices = pricesResponse?.ok ? await pricesResponse.json() : null;
   const pricesLoaded = Array.isArray(prices);
   if (pricesLoaded) {
     const entry = prices.find((p) => p && p.id === gameId);

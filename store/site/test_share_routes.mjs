@@ -140,6 +140,16 @@ test("if only the prices call fails, the game page still renders without prices"
   assert.doesNotMatch(html, /class="stores"/);
 });
 
+test("a prices call that can't connect still renders the game, without prices and uncached", async () => {
+  const itad = fakeItad();
+  const fetch = (url, init) => (url.includes("/games/prices/v3") ? Promise.reject(new TypeError("network")) : itad.fetch(url, init));
+  const cache = fakeCache();
+  const response = await handleShareRequest(request(`/g/${ID}`), env, undefined, { fetch, cache });
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Prices are unavailable just now/);
+  assert.equal(cache.store.size, 0);
+});
+
 test("a prices answer that isn't a list counts as prices that didn't load, not as no store selling it", async () => {
   const itad = fakeItad({ pricesBody: { error: "not a list" } });
   const response = await handleShareRequest(request(`/g/${ID}`), env, undefined, { fetch: itad.fetch, cache: null });
