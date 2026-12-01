@@ -61,10 +61,25 @@ class ItadLoginSourceImplTest {
         assertEquals("alice", user?.username)
         assertEquals("AT", store.lastAccessToken)
         assertEquals("RT", store.lastRefreshToken)
-        assertEquals("alice", store.lastUsername) // re-saved with the real username
+        assertEquals("alice", store.lastUsername) // added once the profile loads
         assertEquals(1_000_000L + 3600 * 1000L, store.lastExpiresAt)
         assertEquals(CURRENT_SCOPE_VERSION, store.lastScopeVersion) // fresh login stamps the current scope set
-        assertEquals(2, store.saveCount) // provisional (blank username) + final
+        assertEquals(1, store.saveCount) // the tokens once; the username is added on its own
+    }
+
+    @Test
+    fun a_refresh_during_the_profile_lookup_keeps_the_newer_tokens() = runTest {
+        val store = RecordingAuthTokenStore()
+        // A 401 on /user/info makes the bearer client refresh and save a new pair.
+        val onUserInfo: suspend () -> Unit = { store.saveTokens("AT2", "RT2", 5L, "", CURRENT_SCOPE_VERSION) }
+        ItadLoginSourceImpl(
+            oauthClient(), EchoStateLauncher(code = "the-code"), FakeAccountSource(ItadUser("alice"), onUserInfo = onUserInfo),
+            store, credentials, clock, TestingLoggingListener(),
+        ).login()
+
+        assertEquals("AT2", store.lastAccessToken)
+        assertEquals("RT2", store.lastRefreshToken)
+        assertEquals("alice", store.lastUsername)
     }
 
     @Test
@@ -79,7 +94,7 @@ class ItadLoginSourceImplTest {
         assertEquals("AT", store.lastAccessToken)
         assertEquals("RT", store.lastRefreshToken)
         assertEquals(CURRENT_SCOPE_VERSION, store.lastScopeVersion)
-        assertEquals(2, store.saveCount) // still re-saved, settling on the blank username
+        assertEquals(1, store.saveCount) // the session stays, with a blank username
     }
 
     @Test
@@ -114,8 +129,12 @@ class ItadLoginSourceImplTest {
     private class FakeAccountSource(
         private val user: ItadUser,
         private val userInfoFailure: Throwable? = null,
+        private val onUserInfo: suspend () -> Unit = {},
     ) : ItadAccountSource {
-        override suspend fun getUserInfo(): ItadUser = userInfoFailure?.let { throw it } ?: user
+        override suspend fun getUserInfo(): ItadUser {
+            onUserInfo()
+            return userInfoFailure?.let { throw it } ?: user
+        }
         override suspend fun getWaitlist(): List<WaitlistEntry> = emptyList()
         override suspend fun addToWaitlist(gameId: String) = Unit
         override suspend fun removeFromWaitlist(gameId: String) = Unit

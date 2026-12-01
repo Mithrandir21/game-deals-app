@@ -52,10 +52,11 @@ internal class ItadLoginSourceImpl(
                 val expiresAt = clock.nowMillis() + token.expiresIn * 1000L
                 val refresh = token.refreshToken.orEmpty()
 
-                // Provisional save so the bearer client can authenticate the /user/info call…
+                // Save so the bearer client can authenticate the /user/info call. A fresh login grants the full
+                // current scope set, so it's stamped with CURRENT_SCOPE_VERSION (clearing any needsReconnect)…
                 authTokenStore.saveTokens(token.accessToken, refresh, expiresAt, username = "", scopeVersion = CURRENT_SCOPE_VERSION)
-                // …then persist with the real username. A fresh login grants the full current scope set,
-                // so it's stamped with CURRENT_SCOPE_VERSION (clearing any needsReconnect).
+                // …then add the username. Only the username: a 401 during the lookup refreshes and saves newer
+                // tokens, which saving this pair again would overwrite.
                 //
                 // The profile fetch is best-effort: the token exchange already succeeded, so the user IS
                 // signed in. Letting a failed /user/info throw here reported a failed login while the
@@ -68,7 +69,7 @@ internal class ItadLoginSourceImpl(
                     warn(logger, t) { "ITAD login succeeded but /user/info failed; continuing with a blank username" }
                     ItadUser(username = "")
                 }
-                authTokenStore.saveTokens(token.accessToken, refresh, expiresAt, username = user.username, scopeVersion = CURRENT_SCOPE_VERSION)
+                authTokenStore.updateUsername(user.username)
                 user
             }
         }
