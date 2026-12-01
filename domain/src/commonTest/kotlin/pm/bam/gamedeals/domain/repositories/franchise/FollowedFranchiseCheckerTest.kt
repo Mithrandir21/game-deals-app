@@ -67,7 +67,7 @@ class FollowedFranchiseCheckerTest {
     fun collect_persists_the_full_on_sale_snapshot() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
@@ -90,7 +90,7 @@ class FollowedFranchiseCheckerTest {
     fun seedSeen_merges_a_new_follows_on_sale_signatures_into_the_seen_set() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
         everySuspend { seenStore.get() } returns setOf("other@1.0")
 
@@ -105,7 +105,7 @@ class FollowedFranchiseCheckerTest {
     fun an_on_sale_game_emits_an_alert_carrying_the_itad_game_id_and_is_remembered() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
@@ -121,7 +121,7 @@ class FollowedFranchiseCheckerTest {
     fun an_already_seen_deal_at_the_same_price_is_suppressed() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { seenStore.get() } returns setOf("itad-10@7.49")
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
 
@@ -134,7 +134,7 @@ class FollowedFranchiseCheckerTest {
     fun a_deeper_discount_re_alerts() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { seenStore.get() } returns setOf("itad-10@7.49")
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 5.0, cut = 80))
 
@@ -148,7 +148,7 @@ class FollowedFranchiseCheckerTest {
     fun a_game_with_no_current_deal_is_skipped() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = null, cut = null))
 
@@ -164,7 +164,7 @@ class FollowedFranchiseCheckerTest {
 
         assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
 
-        verifySuspend(exactly(0)) { gamesRepository.findGameIdBySteamAppId(any(), any()) }
+        verifySuspend(exactly(0)) { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) }
         verifySuspend(exactly(0)) { gamesRepository.getGamePrices(any()) }
     }
 
@@ -172,7 +172,7 @@ class FollowedFranchiseCheckerTest {
     fun a_game_itad_does_not_track_is_dropped_before_pricing() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns null
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns null
         everySuspend { seenStore.get() } returns emptySet()
 
         assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
@@ -193,7 +193,7 @@ class FollowedFranchiseCheckerTest {
     fun the_first_poll_after_a_country_switch_takes_note_without_alerting() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         // Seen in the US at $7.49; the same deal now prices at ¥750 in Japan.
         everySuspend { seenStore.get() } returns setOf("itad-10@7.49")
         everySuspend { seenStore.country() } returns "US"
@@ -209,7 +209,7 @@ class FollowedFranchiseCheckerTest {
         // Sets saved before the country was recorded compare as before, rather than swallowing a real alert.
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { seenStore.get() } returns emptySet()
         everySuspend { seenStore.country() } returns null
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
@@ -221,7 +221,7 @@ class FollowedFranchiseCheckerTest {
     fun seedSeen_keeps_the_stored_country_so_a_pending_switch_is_not_lost() = runTest {
         everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
         everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
-        everySuspend { gamesRepository.findGameIdBySteamAppId(any(), any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(any(), any()) } returns "itad-10"
         everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 750.0, cut = 75))
         everySuspend { seenStore.get() } returns setOf("other@1.0")
         everySuspend { seenStore.country() } returns "US"
@@ -230,5 +230,69 @@ class FollowedFranchiseCheckerTest {
         checker.seedSeen(1L)
 
         verifySuspend(exactly(1)) { seenStore.replace(setOf("other@1.0", "itad-10@750.0"), "US") }
+    }
+
+    private fun sale(franchiseId: Long, itadId: String, price: Double) = FranchiseSaleGame(
+        franchiseId = franchiseId, franchiseName = "F$franchiseId", igdbGameId = franchiseId * 10, itadGameId = itadId,
+        title = itadId, cutPercent = 50, priceValue = price, priceDenominated = "\$$price", country = "US",
+    )
+
+    private fun halo_ok_and_zelda_failing() {
+        everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"), franchise(2L, "Zelda"))
+        everySuspend { igdbRepository.fetchFranchiseGames(1L, any()) } returns listOf(igdbGame(10L, "Halo 5", steamAppId = 500))
+        everySuspend { igdbRepository.fetchFranchiseGames(2L, any()) } throws RuntimeException("igdb down")
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(500, any()) } returns "itad-10"
+        everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
+    }
+
+    @Test
+    fun a_failed_franchise_keeps_its_seen_deals_and_last_snapshot() = runTest {
+        halo_ok_and_zelda_failing()
+        // Zelda's deal was seen last poll; its lookup failing now says nothing about whether the sale ended.
+        everySuspend { seenStore.get() } returns setOf("itad-10@7.49", "itad-20@5.0")
+        everySuspend { snapshotStore.get() } returns listOf(sale(1L, "itad-10", 7.49), sale(2L, "itad-20", 5.0))
+
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
+
+        verifySuspend(exactly(1)) { seenStore.replace(setOf("itad-10@7.49", "itad-20@5.0"), "US") }
+        verifySuspend(exactly(1)) {
+            snapshotStore.replace(
+                listOf(
+                    FranchiseSaleGame(
+                        franchiseId = 1L, franchiseName = "Halo", igdbGameId = 10L, itadGameId = "itad-10",
+                        title = "Halo 5", cutPercent = 75, priceValue = 7.49, priceDenominated = "\$7.49", country = "US",
+                    ),
+                    sale(2L, "itad-20", 5.0),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun a_failed_game_lookup_leaves_the_seen_set_unpruned() = runTest {
+        everySuspend { followedRepository.getFollowed() } returns listOf(franchise(1L, "Halo"))
+        everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } returns
+            listOf(igdbGame(10L, "Halo 5", steamAppId = 500), igdbGame(11L, "Halo 4", steamAppId = 400))
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(500, any()) } returns "itad-10"
+        everySuspend { gamesRepository.lookUpGameIdBySteamAppId(400, any()) } throws RuntimeException("itad down")
+        everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(price("itad-10", best = 7.49, cut = 75))
+        everySuspend { seenStore.get() } returns setOf("itad-11@4.0")
+        everySuspend { snapshotStore.get() } returns emptyList()
+
+        // Halo 5's deal is new and still alerts; Halo 4's lookup failed, so its remembered deal stays remembered.
+        assertEquals(1, checker.collectCrossedAlerts().deliverAll().size)
+        verifySuspend(exactly(1)) { seenStore.replace(setOf("itad-11@4.0", "itad-10@7.49"), "US") }
+    }
+
+    @Test
+    fun a_country_switch_poll_with_a_failed_franchise_leaves_the_note_for_later() = runTest {
+        halo_ok_and_zelda_failing()
+        everySuspend { seenStore.get() } returns setOf("itad-20@5.0")
+        everySuspend { seenStore.country() } returns "JP"
+        everySuspend { snapshotStore.get() } returns emptyList()
+
+        assertTrue(checker.collectCrossedAlerts().deliverAll().isEmpty())
+        // Recording only Halo under the new country would make Zelda's unchanged deals alert once it loads.
+        verifySuspend(exactly(0)) { seenStore.replace(any(), any()) }
     }
 }
