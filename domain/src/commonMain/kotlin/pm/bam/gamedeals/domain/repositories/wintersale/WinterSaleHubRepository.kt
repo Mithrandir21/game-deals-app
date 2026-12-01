@@ -213,9 +213,9 @@ internal class WinterSaleHubRepositoryImpl(
         val tiles = stores.mapNotNull { (shopId, deals) ->
             val shown = deals.await()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val count = countsById?.get(shopId)
-            // A store that ITAD says has no deals stays hidden even if a stray row came back.
-            if (count != null && count.deals <= 0) return@mapNotNull null
-            WinterSaleHubStore(shopId, count?.name ?: shown.first().shopName, count?.deals, shown)
+            // Deals that loaded show the store even when its saved count, up to a day old, says none: at sale start that
+            // count predates the sale. The count is left off rather than shown as zero.
+            WinterSaleHubStore(shopId, count?.name ?: shown.first().shopName, count?.deals?.takeIf { it > 0 }, shown)
         }
         val lowsShown = lows.await()
         val cutsShown = cuts.await()

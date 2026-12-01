@@ -44,9 +44,10 @@ class WinterSaleHubRepositoryTest {
 
         val hub = repository.load("GB", includeAdult = false)
 
-        assertFalse(hub.otherStores.any { it.shopId == 16 }, "a store with no deals stays hidden")
+        // Its deals loaded, so the store shows even though its saved count (possibly from before the sale) says none.
+        assertNull(hub.otherStores.single { it.shopId == 16 }.dealCount, "no count rather than zero")
         assertFalse(hub.otherStores.any { it.shopId == 35 }, "a failed tile is hidden")
-        assertEquals(6, hub.storeCount, "tiles on screen")
+        assertEquals(7, hub.storeCount, "tiles on screen")
         val expected = source.counts.filter { it.shopId in WINTER_SALE_HUB_STORES && it.deals > 0 }
         assertEquals(WinterSaleDealTotals(expected.sumOf { it.deals }, 7), hub.totals, "the failed store still counts")
         assertEquals(repository.dealTotals("GB"), hub.totals, "Home's card shows the same numbers")
