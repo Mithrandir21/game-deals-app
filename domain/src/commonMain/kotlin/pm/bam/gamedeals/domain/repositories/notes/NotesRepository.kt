@@ -48,14 +48,19 @@ internal class NotesRepositoryImpl(
     private val logger: Logger,
 ) : NotesRepository {
 
-    // gameId -> note text for the signed-in user. null = not yet loaded this session.
+    // gameId -> note text for the signed-in user. null = nothing known yet this session.
     private val notes = MutableStateFlow<Map<String, String>?>(null)
+
+    // Whether [notes] holds the whole account. A write before the first successful load leaves just that note there,
+    // and a failed load leaves it as it was, so the next observer tries the load again.
+    private val complete = MutableStateFlow(false)
 
     override fun observeNote(gameId: String): Flow<String?> =
         authTokenStore.observeAuthState().flatMapLatest { auth ->
             when (auth) {
                 is AuthState.LoggedOut -> {
                     notes.value = null // drop the previous session's notes (cross-account safety)
+                    complete.value = false
                     flowOf(null)
                 }
                 is AuthState.LoggedIn -> notes.onStart { ensureLoaded() }.map { it?.get(gameId) }
@@ -90,8 +95,10 @@ internal class NotesRepositoryImpl(
      */
     override suspend fun getNotedGames(): List<NotedGame> = coroutineScope {
         if (!loggedIn()) return@coroutineScope emptyList()
-        val fetched = runCatching { accountSource.getNotes() }.getOrElse { emptyList() }
+        // A failed fetch propagates rather than reading as an account with no notes, and leaves the known notes alone.
+        val fetched = accountSource.getNotes()
         notes.value = fetched.associate { it.gameId to it.note }
+        complete.value = true
         fetched.map { note ->
             async {
                 val game = runCatching { dealsSource.fetchGame(note.gameId) }.getOrNull()
@@ -106,9 +113,11 @@ internal class NotesRepositoryImpl(
     }
 
     private suspend fun ensureLoaded() {
-        if (notes.value != null) return
-        notes.value = runCatching { accountSource.getNotes() }.getOrElse { emptyList() }
-            .associate { it.gameId to it.note }
+        if (complete.value) return
+        val fetched = runCatchingLogged(logger) { accountSource.getNotes() }.getOrNull() ?: return
+        // Notes saved this session are already on the server, and newer than a list that may have left before they did.
+        notes.update { saved -> fetched.associate { it.gameId to it.note } + saved.orEmpty() }
+        complete.value = true
     }
 
     private suspend fun loggedIn(): Boolean = authTokenStore.getAccessToken() != null

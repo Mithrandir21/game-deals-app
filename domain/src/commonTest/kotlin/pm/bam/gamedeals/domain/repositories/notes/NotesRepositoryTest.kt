@@ -26,6 +26,7 @@ import pm.bam.gamedeals.testing.fixtures.game
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class NotesRepositoryTest {
 
@@ -136,6 +137,43 @@ class NotesRepositoryTest {
         val result = repo().getNotedGames()
 
         assertEquals(listOf(NotedGame("g1", "note", "g1", null)), result)
+    }
+
+    @Test
+    fun a_failed_load_is_tried_again_instead_of_reading_as_no_notes() = runTest {
+        loggedIn(true)
+        var fail = true
+        everySuspend { accountSource.getNotes() } calls { if (fail) throw Exception("offline") else listOf(ItadNote("g1", "note")) }
+
+        val repo = repo()
+        assertNull(repo.observeNote("g1").first())
+        fail = false
+        assertEquals("note", repo.observeNote("g1").first())
+    }
+
+    @Test
+    fun a_note_saved_before_the_first_load_does_not_hide_the_others() = runTest {
+        loggedIn(true)
+        everySuspend { accountSource.getNotes() } returns listOf(ItadNote("g1", "old"), ItadNote("g2", "other"))
+
+        val repo = repo()
+        repo.setNote("g1", "new")
+
+        assertEquals("new", repo.observeNote("g1").first())
+        assertEquals("other", repo.observeNote("g2").first())
+    }
+
+    @Test
+    fun a_failed_notes_list_keeps_the_notes_already_known() = runTest {
+        loggedIn(true)
+        var fail = false
+        everySuspend { accountSource.getNotes() } calls { if (fail) throw Exception("offline") else listOf(ItadNote("g1", "note")) }
+
+        val repo = repo()
+        assertEquals("note", repo.observeNote("g1").first())
+        fail = true
+        assertTrue(runCatching { repo.getNotedGames() }.isFailure)
+        assertEquals("note", repo.observeNote("g1").first())
     }
 
     @Test
