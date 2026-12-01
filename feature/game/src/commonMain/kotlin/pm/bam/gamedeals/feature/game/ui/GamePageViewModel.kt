@@ -158,7 +158,8 @@ internal class GamePageViewModel(
             // Metadata entry: IGDB anchors; resolve the ITAD id from the Steam-appid so deals can load.
             igdbResolution = resolveIgdbForCurrentArgs(gameDetails = null)
             val igdbGame = (igdbResolution.state as? SectionState.Loaded)?.value
-            val steamForLookup = igdbGame?.steamAppId ?: steamAppIdArg
+            // The Steam id the caller passed is exact; IGDB's can come from a looser match.
+            val steamForLookup = steamAppIdArg ?: igdbGame?.steamAppId
             val lookupTitle = titleArg ?: igdbGame?.name
             gameId = if (steamForLookup != null && lookupTitle != null) {
                 fetchOrNull { gamesRepository.findGameIdBySteamAppId(steamForLookup, lookupTitle) }

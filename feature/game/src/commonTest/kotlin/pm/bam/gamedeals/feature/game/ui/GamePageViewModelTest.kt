@@ -204,6 +204,20 @@ class GamePageViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun a_steam_id_passed_by_the_caller_wins_over_igdbs_for_the_deal_lookup() = runTest {
+        // IGDB has no game for that Steam id, so it falls back to a title search, which finds a different edition.
+        everySuspend { igdbRepository.fetchGameDetailsBySteamId(1240440) } returns null
+        everySuspend { igdbRepository.fetchGameDetailsByTitle("Halo Infinite") } returns igdb(id = 100L, steamAppId = 999)
+        everySuspend { gamesRepository.findGameIdBySteamAppId(1240440, "Halo Infinite") } returns "g1"
+        everySuspend { gamesRepository.getGameDetails("g1") } returns gameDetails(deals = persistentListOf(gameDeal()))
+
+        loadState(mapOf("steamAppId" to 1240440, "title" to "Halo Infinite"))
+
+        verifySuspend(exactly(1)) { gamesRepository.findGameIdBySteamAppId(1240440, "Halo Infinite") }
+        verifySuspend(exactly(0)) { gamesRepository.findGameIdBySteamAppId(999, any()) }
+    }
+
+    @Test
     fun igdb_entry_resolves_itad_id_and_loads_deals() = runTest {
         everySuspend { igdbRepository.fetchGameDetailsByIgdbId(100L) } returns igdb(id = 100L, steamAppId = 1240440)
         everySuspend { gamesRepository.findGameIdBySteamAppId(1240440, "Halo Infinite") } returns "g1"
