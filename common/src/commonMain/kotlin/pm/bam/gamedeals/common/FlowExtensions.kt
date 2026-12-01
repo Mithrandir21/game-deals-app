@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -80,8 +81,9 @@ fun <T> Flow<T>.delayOnStart(delayMillis: Long): Flow<T> = onStart { delay(delay
 fun <T, R> Flow<T>.mapDelayAtLeast(delayMillis: Long, transformFunction: suspend (value: T) -> R): Flow<R> =
     transform { value ->
         coroutineScope {
+            // The pad's clock starts before the work, even work that doesn't suspend (see withMinimumDuration).
+            val pad = launch(start = CoroutineStart.UNDISPATCHED) { delay(delayMillis) }
             val deferred = async { transformFunction(value) }
-            val pad = launch { delay(delayMillis) }
             val result = deferred.await()
             pad.join()
             emit(result)
@@ -101,7 +103,9 @@ fun <T, R> Flow<T>.mapDelayAtLeast(delayMillis: Long, transformFunction: suspend
  * `System.currentTimeMillis()` (which ignores the test's virtual clock).
  */
 suspend inline fun <T> withMinimumDuration(delayMillis: Long, crossinline block: suspend () -> T): T = coroutineScope {
-    val pad = launch { delay(delayMillis) }
+    // Undispatched, so the delay starts now. Dispatched, it would only start once [block] first suspends, and work that
+    // doesn't suspend on a single-threaded dispatcher would get the whole delay on top.
+    val pad = launch(start = CoroutineStart.UNDISPATCHED) { delay(delayMillis) }
     val result = block()
     pad.join()
     result
@@ -121,8 +125,9 @@ suspend inline fun <T> withMinimumDuration(delayMillis: Long, crossinline block:
 inline fun <T, R> Flow<T>.flatMapLatestDelayAtLeast(delayMillis: Long, crossinline transformFunction: suspend (value: T) -> R): Flow<R> =
     transformLatest { value ->
         coroutineScope {
+            // The pad's clock starts before the work, even work that doesn't suspend (see withMinimumDuration).
+            val pad = launch(start = CoroutineStart.UNDISPATCHED) { delay(delayMillis) }
             val deferred = async { transformFunction(value) }
-            val pad = launch { delay(delayMillis) }
             val result = deferred.await()
             pad.join()
             emit(result)
