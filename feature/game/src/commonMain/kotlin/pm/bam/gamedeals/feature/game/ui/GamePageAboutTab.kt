@@ -66,7 +66,9 @@ import pm.bam.gamedeals.common.ui.components.AgeRatingsRow
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.domain.models.IgdbGame
 import pm.bam.gamedeals.domain.models.IgdbImageSize
+import pm.bam.gamedeals.domain.models.hidesGooglePlayContent
 import pm.bam.gamedeals.domain.models.igdbImageUrl
+import pm.bam.gamedeals.domain.models.withoutGooglePlayPlatforms
 import pm.bam.gamedeals.feature.game.generated.resources.Res
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_screenshot_image_cd
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_section_description
@@ -311,7 +313,9 @@ private fun MediaGallery(game: IgdbGame, goToWeb: (url: String, gameTitle: Strin
 @Composable
 private fun DetailsTable(game: IgdbGame) {
     val separator = ", "
-    val platforms = game.platforms.takeIf { it.isNotEmpty() }?.joinToString(separator)
+    // The App Store build leaves out Android (guideline 2.3.10).
+    val platforms = (if (hidesGooglePlayContent) game.platforms.withoutGooglePlayPlatforms() else game.platforms)
+        .takeIf { it.isNotEmpty() }?.joinToString(separator)
     val modes = game.gameModes.takeIf { it.isNotEmpty() }?.joinToString(separator)
     val genres = (game.genres + game.themes).takeIf { it.isNotEmpty() }?.joinToString(separator)
     val developers = game.involvedCompanies.filter { it.role == IgdbGame.IgdbCompanyRole.Role.Developer }.map { it.companyName }.distinct().takeIf { it.isNotEmpty() }?.joinToString(separator)

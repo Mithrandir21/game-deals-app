@@ -164,7 +164,7 @@ data class GiveawayTypeSelection(
 @Serializable
 data class GiveawaySearchParameters(
     val platforms: ImmutableList<GiveawayPlatformSelection> =
-        GiveawayPlatform.entries.map { GiveawayPlatformSelection(it, false) }.toImmutableList(),
+        shownGiveawayPlatforms().map { GiveawayPlatformSelection(it, false) }.toImmutableList(),
     val types: ImmutableList<GiveawayTypeSelection> =
         GiveawayType.entries.map { GiveawayTypeSelection(it, false) }.toImmutableList(),
     val sortBy: GiveawaySortBy = GiveawaySortBy.DATE,
