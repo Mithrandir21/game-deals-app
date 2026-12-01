@@ -1,5 +1,8 @@
 package pm.bam.gamedeals
 
+import pm.bam.gamedeals.integration.support.FakeItadSale
+import pm.bam.gamedeals.integration.support.QuietReminder
+import pm.bam.gamedeals.integration.support.TestWinterSale
 import pm.bam.gamedeals.logging.Logger
 import org.koin.core.context.GlobalContext
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +23,9 @@ import pm.bam.gamedeals.di.testImageLoaderOverridesModule
 import pm.bam.gamedeals.di.testNetworkOverridesModule
 import pm.bam.gamedeals.domain.di.domainAndroidModule
 import pm.bam.gamedeals.domain.di.domainModule
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventRepository
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHubSource
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleReminder
 import pm.bam.gamedeals.feature.account.di.accountModule
 import pm.bam.gamedeals.feature.appupdate.di.appUpdateModule
 import pm.bam.gamedeals.feature.bundles.di.bundlesModule
@@ -105,6 +111,12 @@ class TestGameDealsApplication : Application() {
                 // Every switch at its default, without reading the Worker's switch file.
                 module { single<FeatureFlags> { NoOpFeatureFlags } },
                 testNetworkOverridesModule,
+                // The Winter Sale's sources, hidden unless a test turns the sale on (TestWinterSale).
+                module {
+                    single<WinterSaleEventRepository> { TestWinterSale }
+                    single<WinterSaleReminder> { QuietReminder }
+                    single<WinterSaleHubSource> { FakeItadSale }
+                },
                 testDatabaseOverridesModule,
                 testStorageOverridesModule,
                 testImageLoaderOverridesModule,
