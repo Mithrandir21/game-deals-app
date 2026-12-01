@@ -72,6 +72,7 @@ import pm.bam.gamedeals.domain.models.rareDiscount
 import pm.bam.gamedeals.common.ui.generated.resources.game_peek_rare_title
 import pm.bam.gamedeals.common.ui.generated.resources.game_peek_rare_last_deep
 import pm.bam.gamedeals.common.ui.generated.resources.game_peek_rare_deepest
+import pm.bam.gamedeals.common.ui.generated.resources.game_peek_rare_since_release
 import pm.bam.gamedeals.common.ui.components.AllTimeLowBadge
 import pm.bam.gamedeals.common.ui.components.DealLowFlag
 import pm.bam.gamedeals.common.ui.components.NewHistoricalLowBadge
@@ -336,12 +337,12 @@ private fun LowPriceLine(flag: DealLowFlag) {
     }
 }
 
-/** "[Rare] Rare discount: last this deep in Mar 2025" (or "the deepest in 2 years"). */
+/** "[Rare] Rare discount: last this deep in Mar 2025" (or "the deepest in 2 years", or "since release"). */
 @Composable
 private fun RareLine(rare: RareDiscount) {
     val titleText = stringResource(Res.string.game_peek_rare_title)
     val bodyText = rare.lastThisDeepEpochMs?.let { stringResource(Res.string.game_peek_rare_last_deep, formatMonthYear(it)) }
-        ?: stringResource(Res.string.game_peek_rare_deepest)
+        ?: stringResource(if (rare.sinceRelease) Res.string.game_peek_rare_since_release else Res.string.game_peek_rare_deepest)
     val spoken = "$titleText: $bodyText"
     Row(
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },

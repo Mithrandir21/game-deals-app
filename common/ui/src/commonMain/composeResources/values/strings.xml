@@ -47,6 +47,7 @@
     <string name="game_peek_rare_title">Rare discount</string>
     <string name="game_peek_rare_last_deep">last this deep in %1$s</string>
     <string name="game_peek_rare_deepest">the deepest in 2 years</string>
+    <string name="game_peek_rare_since_release">the deepest since release</string>
     <!-- Crowd signals from the Worker: the review line on rows, and the full set on the game sheet. -->
     <string name="deal_review_steam">%1$d% positive</string>
     <string name="deal_review_other">%1$s %2$d</string>

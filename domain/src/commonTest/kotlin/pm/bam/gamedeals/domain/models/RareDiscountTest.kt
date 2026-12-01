@@ -23,6 +23,19 @@ class RareDiscountTest {
     }
 
     @Test
+    fun a_game_released_within_the_history_is_the_deepest_since_release() {
+        // updated is January 2027: a 2026 or 2027 game launched inside the two years.
+        assertEquals(RareDiscount(lastThisDeepEpochMs = null, sinceRelease = true), signals(0 to 75).copy(releaseYear = 2026).rareDiscount(75))
+        assertEquals(RareDiscount(lastThisDeepEpochMs = null, sinceRelease = true), signals(0 to 75).copy(releaseYear = 2027).rareDiscount(75))
+    }
+
+    @Test
+    fun an_older_or_undated_game_keeps_the_two_year_wording() {
+        assertEquals(RareDiscount(lastThisDeepEpochMs = null), signals(0 to 75).copy(releaseYear = 2025).rareDiscount(75))
+        assertEquals(RareDiscount(lastThisDeepEpochMs = null), signals(0 to 75).rareDiscount(75))
+    }
+
+    @Test
     fun as_deep_more_than_a_year_ago_is_rare_and_says_when() {
         val game = signals(0 to 75, 70 to 75, 90 to 80)
         assertEquals(RareDiscount(lastThisDeepEpochMs = updated - 70 * week), game.rareDiscount(75))

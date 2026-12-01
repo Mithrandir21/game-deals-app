@@ -1,12 +1,19 @@
 package pm.bam.gamedeals.domain.models
 
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
+
 /**
  * Why a deal is a rare discount: nothing in the year before this sale was as deep.
  *
  * [lastThisDeepEpochMs] is the end of the most recent week, before that year, with a discount at least as deep, or
  * null when the whole history the Worker keeps (two years) has nothing as deep ("deepest in 2 years").
+ *
+ * [sinceRelease] is true when nothing was as deep and the game came out within those two years: its history before
+ * launch is empty, not sale-free, so the claim is "the deepest since release".
  */
-data class RareDiscount(val lastThisDeepEpochMs: Long?)
+data class RareDiscount(val lastThisDeepEpochMs: Long?, val sinceRelease: Boolean = false)
 
 /** The smallest discount that can count as rare; a "rare" 10% off helps nobody. */
 const val RARE_DISCOUNT_MIN_CUT = 20
@@ -41,5 +48,16 @@ fun GameSignals.rareDiscount(currentCut: Int): RareDiscount? {
     if (yearBefore.any { it >= currentCut }) return null
     val lastDeep = (saleStart - YEAR_WEEKS - 1 downTo 0).firstOrNull { weeks[it] >= currentCut }
     // Week i ends (size - 1 - i) weeks before the last week's end, which is when the Worker fetched the history.
-    return RareDiscount(lastThisDeepEpochMs = lastDeep?.let { updatedEpochMs - (weeks.size - 1 - it) * WEEK_MS })
+    if (lastDeep != null) return RareDiscount(lastThisDeepEpochMs = updatedEpochMs - (weeks.size - 1 - lastDeep) * WEEK_MS)
+    return RareDiscount(lastThisDeepEpochMs = null, sinceRelease = releasedWithinHistory())
+}
+
+/**
+ * Whether the game may have come out inside the two years of history. Only the year is known, so a game from last
+ * year or this year counts; one from two years ago mostly predates the history and keeps "in 2 years".
+ */
+private fun GameSignals.releasedWithinHistory(): Boolean {
+    val released = releaseYear ?: return false
+    val historyEndYear = Instant.fromEpochMilliseconds(updatedEpochMs).toLocalDateTime(TimeZone.UTC).year
+    return released >= historyEndYear - 1
 }
