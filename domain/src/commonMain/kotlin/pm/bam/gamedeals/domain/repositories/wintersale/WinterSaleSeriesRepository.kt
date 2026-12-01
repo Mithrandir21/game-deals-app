@@ -154,7 +154,7 @@ internal class WinterSaleSeriesRepositoryImpl(
                         continue
                     }
                     lookupCalls++
-                    try { gamesRepository.findGameIdBySteamAppId(steamId, game.title) }
+                    try { gamesRepository.lookUpGameIdBySteamAppId(steamId, game.title) }
                     catch (error: CancellationException) { throw error } catch (t: Throwable) {
                         error(logger, t)
                         unavailable = true

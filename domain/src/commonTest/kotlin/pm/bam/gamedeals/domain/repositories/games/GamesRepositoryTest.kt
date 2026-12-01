@@ -325,6 +325,22 @@ class GamesRepositoryTest {
     }
 
     @Test
+    fun look_up_game_id_by_steam_app_id_failure_with_nothing_cached_throws_instead_of_reading_as_no_match() = runTest {
+        everySuspend { gameIdMappingDao.get(1240440) } returns null
+        everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } throws Exception("network down")
+
+        assertFailsWith<Exception> { impl.lookUpGameIdBySteamAppId(steamAppId = 1240440, title = "Halo Infinite") }
+    }
+
+    @Test
+    fun look_up_game_id_by_steam_app_id_failure_falls_back_to_a_stale_mapping() = runTest {
+        everySuspend { gameIdMappingDao.get(1240440) } returns GameIdMappingEntry(1240440, "stale", now - 1)
+        everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } throws Exception("network down")
+
+        assertEquals("stale", impl.lookUpGameIdBySteamAppId(steamAppId = 1240440, title = "Halo Infinite"))
+    }
+
+    @Test
     fun find_game_id_by_steam_app_id_cold_cache_lookup_failure_returns_null() = runTest {
         everySuspend { gameIdMappingDao.get(1240440) } returns null
         everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } throws Exception("network down")

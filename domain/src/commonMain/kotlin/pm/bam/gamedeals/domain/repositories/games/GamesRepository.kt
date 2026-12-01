@@ -81,6 +81,12 @@ interface GamesRepository {
 
     suspend fun findGameIdBySteamAppId(steamAppId: Int, title: String): String?
 
+    /**
+     * Like [findGameIdBySteamAppId], but a failed lookup with no earlier answer to fall back on throws instead of
+     * reading as "no match". For callers that keep the answer: a failure must not be kept as "this game isn't sold".
+     */
+    suspend fun lookUpGameIdBySteamAppId(steamAppId: Int, title: String): String?
+
     /** Catalogue + live-signal metadata (ITAD `/games/info/v2`) for the unified Game Page — Stats tab/header (#291). */
     suspend fun getGameMeta(gameId: String): GameMeta
 
@@ -239,7 +245,13 @@ internal class GamesRepositoryImpl(
      * succeed. A lookup *failure* (network) falls back to a stale mapping if one exists (identity is
      * stable), else null — the caller treats this enrichment as best-effort.
      */
-    override suspend fun findGameIdBySteamAppId(steamAppId: Int, title: String): String? {
+    override suspend fun findGameIdBySteamAppId(steamAppId: Int, title: String): String? =
+        resolveGameId(steamAppId, title, throwWhenUnknown = false)
+
+    override suspend fun lookUpGameIdBySteamAppId(steamAppId: Int, title: String): String? =
+        resolveGameId(steamAppId, title, throwWhenUnknown = true)
+
+    private suspend fun resolveGameId(steamAppId: Int, title: String, throwWhenUnknown: Boolean): String? {
         val cached = gameIdMappingDao.get(steamAppId)
         if (cached != null && cached.expires > clock.nowMillis()) return cached.gameId
 
@@ -250,9 +262,9 @@ internal class GamesRepositoryImpl(
         } catch (e: CancellationException) {
             // Not a failed lookup: the caller has moved on, and must not be handed a stale answer as if it were current.
             throw e
-        } catch (_: Exception) {
-            // Lookup failed: serve the stale mapping if present (identity is stable), else null.
-            return cached?.gameId
+        } catch (e: Exception) {
+            // Lookup failed: serve the stale mapping if present (identity is stable), else null or the failure.
+            return cached?.gameId ?: if (throwWhenUnknown) throw e else null
         }
         // Cache only a resolved mapping; a genuine miss stays uncached.
         if (resolved != null) {
