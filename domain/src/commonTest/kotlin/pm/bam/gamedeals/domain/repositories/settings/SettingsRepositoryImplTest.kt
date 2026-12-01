@@ -1,6 +1,9 @@
 package pm.bam.gamedeals.domain.repositories.settings
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
@@ -169,4 +172,27 @@ class SettingsRepositoryImplTest {
         assertFalse(storage.containsKey(UPDATE_PROMPT_DISMISSED_AT_KEY))
         assertNull(SettingsRepositoryImpl(storage, analytics).observeUpdatePromptDismissedAt().first())
     }
+
+    @Test
+    fun a_setting_changed_while_its_first_read_is_in_flight_keeps_the_new_value() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        // Reads the stored value, then waits: the read has started before the user's change lands.
+        val slowStorage = object : Storage by storage {
+            override suspend fun <T : Any> getNullable(storageKey: String, deserializationStrategy: DeserializationStrategy<T>, defaultValue: T?): T? {
+                val stale = storage.getNullable(storageKey, deserializationStrategy, defaultValue)
+                gate.await()
+                return stale
+            }
+        }
+        val repo = SettingsRepositoryImpl(slowStorage, analytics)
+
+        val firstRead = async { repo.getMatureOptIn() }
+        runCurrent()
+        repo.setMatureOptIn(true)
+        gate.complete(Unit)
+
+        assertTrue(firstRead.await())
+        assertTrue(repo.getMatureOptIn())
+    }
+
 }
