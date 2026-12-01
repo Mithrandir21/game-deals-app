@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Turns a composable that is on screen (a deal card, a year card) into a PNG for [pm.bam.gamedeals.common.ui.platform.PlatformActions.shareImage].
@@ -29,7 +31,8 @@ class ShareCardCapture internal constructor(internal val layer: GraphicsLayer) {
     /** The card as PNG bytes, or `null` if it hasn't been drawn yet or couldn't be encoded. */
     suspend fun capturePng(): ByteArray? = try {
         val bitmap = layer.toImageBitmap()
-        if (bitmap.width == 0 || bitmap.height == 0) null else bitmap.encodePng().takeIf { it.isNotEmpty() }
+        // Encoding a card-sized PNG takes long enough to stall a frame, and the caller is usually on the UI thread.
+        if (bitmap.width == 0 || bitmap.height == 0) null else withContext(Dispatchers.Default) { bitmap.encodePng() }.takeIf { it.isNotEmpty() }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
