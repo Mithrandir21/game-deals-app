@@ -14,8 +14,10 @@ const val APP_PACKAGE = "pm.bam.gamedeals"
  * [androidx.benchmark.macro.FrameTimingMetric] — it mirrors the user's "scroll up/down is janky" report.
  */
 fun MacrobenchmarkScope.scrollHomeFeed() {
-    // The Home LazyColumn is the screen's only scrollable container.
-    val feed = device.wait(Until.findObject(By.scrollable(true)), 10_000) ?: return
+    // The Home LazyColumn is the screen's only scrollable container. Only the app's: with the app gone, the launcher's
+    // would match. A missing feed fails the run rather than measuring nothing.
+    val feed = device.wait(Until.findObject(By.scrollable(true).pkg(APP_PACKAGE)), 10_000)
+        ?: error("The Home feed didn't appear, so there is nothing to scroll.")
     // Keep flings away from the screen edges so we don't trigger system back/nav gestures.
     feed.setGestureMargin(device.displayWidth / 5)
     repeat(3) {
