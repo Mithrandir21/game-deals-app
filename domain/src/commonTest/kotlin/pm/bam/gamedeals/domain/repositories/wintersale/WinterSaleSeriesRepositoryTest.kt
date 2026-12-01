@@ -35,6 +35,20 @@ class WinterSaleSeriesRepositoryTest {
     }
 
     @Test
+    fun series_that_keep_failing_do_not_hold_back_the_ones_after_them() = runTest {
+        val fixture = fixture((1L..5L).map { followed(it) })
+        fixture.source.failIds = setOf(5L, 4L, 3L)
+
+        fixture.repo.load("GB", false)
+        assertEquals(listOf(5L, 4L, 3L), fixture.source.calls)
+
+        fixture.source.calls.clear()
+        fixture.repo.load("GB", false)
+        // The two never tried go first; the third slot goes back to the newest of the failing ones.
+        assertEquals(listOf(5L, 2L, 1L), fixture.source.calls)
+    }
+
+    @Test
     fun series_maps_are_fetched_together_not_one_after_another() = runTest {
         val fixture = fixture((1L..5L).map { followed(it) })
         fixture.source.delayMillis = 1_000L
@@ -162,6 +176,7 @@ class WinterSaleSeriesRepositoryTest {
     private class FakeSource : WinterSaleSeriesSource {
         var games = emptyMap<Long, List<WinterSaleSeriesGame>>()
         var failId: Long? = null
+        var failIds = emptySet<Long>()
         var delayMillis = 0L
         val calls = mutableListOf<Long>()
         private var inFlight = 0
@@ -172,7 +187,7 @@ class WinterSaleSeriesRepositoryTest {
             maxInFlight = maxOf(maxInFlight, inFlight)
             try {
                 delay(delayMillis)
-                if (franchiseId == failId) error("IGDB unavailable")
+                if (franchiseId == failId || franchiseId in failIds) error("IGDB unavailable")
                 return games[franchiseId].orEmpty()
             } finally {
                 inFlight--

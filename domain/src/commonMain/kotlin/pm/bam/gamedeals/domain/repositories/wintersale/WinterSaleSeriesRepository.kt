@@ -35,6 +35,8 @@ data class WinterSaleSeriesMapEntry(
     val builtAtEpochMs: Long,
     val complete: Boolean,
     val games: List<WinterSaleSeriesMappedGame>,
+    /** When a build of this series was last tried, whether or not it worked; builds go to the least recently tried. */
+    val attemptedAtEpochMs: Long = 0L,
 )
 
 interface WinterSaleSeriesMapStore {
@@ -102,20 +104,27 @@ internal class WinterSaleSeriesRepositoryImpl(
         var lookupCalls = 0
         var unavailable = false
         var checking = false
-        val toBuild = mutableListOf<FollowedFranchise>()
+        fun cachedFor(franchise: FollowedFranchise) = stored[franchise.franchiseId]?.takeIf { it.followedAtEpochMs == franchise.addedAtMs }
+        val needsBuild = mutableListOf<FollowedFranchise>()
         for (franchise in selected) {
-            val cached = stored[franchise.franchiseId]?.takeIf { it.followedAtEpochMs == franchise.addedAtMs }
+            val cached = cachedFor(franchise)
             val fresh = cached?.takeIf { it.complete && it.builtAtEpochMs <= now && now - it.builtAtEpochMs < MAP_TTL_MS }
             if (fresh != null) {
                 maps[franchise.franchiseId] = fresh
                 continue
             }
-            if (toBuild.size >= MAX_FRANCHISE_CALLS) {
-                checking = true
-                if (cached != null) maps[franchise.franchiseId] = cached
-                continue
-            }
-            toBuild += franchise
+            needsBuild += franchise
+        }
+        // The least recently tried go first, so series that keep failing can't hold back the ones after them for good.
+        // Ties (never tried) keep follow order, and so does the build itself, which spends the lookup budget in turn.
+        val chosen = needsBuild
+            .sortedBy { franchise -> cachedFor(franchise)?.attemptedAtEpochMs?.takeIf { it <= now } ?: Long.MIN_VALUE }
+            .take(MAX_FRANCHISE_CALLS)
+            .toSet()
+        val toBuild = needsBuild.filter { it in chosen }
+        for (franchise in needsBuild - chosen) {
+            checking = true
+            cachedFor(franchise)?.let { maps[franchise.franchiseId] = it }
         }
         // The franchise calls are independent, so they run together (IGDB allows 4 a second; at most 3 here).
         // The Steam-id lookups below stay sequential so the lookup budget is spent in follow order.
@@ -131,11 +140,13 @@ internal class WinterSaleSeriesRepositoryImpl(
             }.awaitAll()
         }
         for ((franchise, games) in toBuild.zip(fetched)) {
-            val cached = stored[franchise.franchiseId]?.takeIf { it.followedAtEpochMs == franchise.addedAtMs }
+            val cached = cachedFor(franchise)
             if (games == null) {
                 unavailable = true
                 checking = true
-                if (cached != null) maps[franchise.franchiseId] = cached
+                // Kept (or held as an empty, unfinished map) with the time of this try, so the next build tries others first.
+                maps[franchise.franchiseId] = (cached ?: WinterSaleSeriesMapEntry(franchise.franchiseId, franchise.addedAtMs, 0L, false, emptyList()))
+                    .copy(attemptedAtEpochMs = now)
                 continue
             }
             val resolved = mutableListOf<WinterSaleSeriesMappedGame>()
@@ -167,7 +178,7 @@ internal class WinterSaleSeriesRepositoryImpl(
             val mapped = resolved.groupBy { it.itadId }.values.map { matches ->
                 matches.first().copy(erotic = matches.map { it.erotic }.combinedAdultState())
             }
-            val entry = WinterSaleSeriesMapEntry(franchise.franchiseId, franchise.addedAtMs, now, complete, mapped)
+            val entry = WinterSaleSeriesMapEntry(franchise.franchiseId, franchise.addedAtMs, now, complete, mapped, attemptedAtEpochMs = now)
             maps[franchise.franchiseId] = entry
             if (!complete) checking = true
         }
