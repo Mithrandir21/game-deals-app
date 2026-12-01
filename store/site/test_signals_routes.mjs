@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
-  CLAIM_TIMEOUT_MS, MAX_IDS, MAX_REFRESH_PER_REQUEST, REFRESH_AFTER_MS, WEEKS, d1Store, handleSignalsRequest, isSignalsRoute,
-  parseIds, toSignals, weeklyMaxCuts,
+  CLAIM_TIMEOUT_MS, HISTORY_BYTES_PER_REQUEST, MAX_HISTORY_BYTES, MAX_IDS, MAX_REFRESH_PER_REQUEST, REFRESH_AFTER_MS, WEEKS,
+  d1Store, handleSignalsRequest, isSignalsRoute, parseIds, toSignals, weeklyMaxCuts,
 } from "./signals-routes.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -48,7 +48,7 @@ const info = (id) => ({
 const change = (daysAgo, shop, cut) =>
   ({ timestamp: new Date(NOW - daysAgo * DAY).toISOString(), shop: { id: shop, name: `Shop ${shop}` }, deal: cut === null ? null : { price: { amount: 1 }, cut } });
 
-function fakeItad({ infoStatus = () => 200, historyStatus = 200, history = [] } = {}) {
+function fakeItad({ infoStatus = () => 200, historyStatus = 200, history = [], historyBody = null } = {}) {
   const calls = [];
   const fetch = async (url, init = {}) => {
     calls.push({ url, init });
@@ -63,7 +63,10 @@ function fakeItad({ infoStatus = () => 200, historyStatus = 200, history = [] } 
       if (since !== null && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(since)) {
         return new Response(JSON.stringify({ status_code: 400, reason_phrase: "Invalid 'since' format" }), { status: 400 });
       }
-      return new Response(JSON.stringify(history), { status: historyStatus });
+      if (historyBody !== null) return new Response(historyBody(id), { status: historyStatus });
+      // Like ITAD: only the changes after `since`.
+      const after = since === null ? -Infinity : Date.parse(since);
+      return new Response(JSON.stringify(history.filter((e) => Date.parse(e.timestamp) > after)), { status: historyStatus });
     }
     throw new Error(`unexpected ${url}`);
   };
@@ -100,6 +103,48 @@ test("a sale that started before the window counts from the window's start; one 
   const history = [change(WEEKS * 7 + 20, 1, 40), change(WEEKS * 7 - 7, 1, 0)];
   const cuts = weeklyMaxCuts(history, NOW);
   assert.deepEqual(cuts.slice(0, 2), [40, 0]);
+});
+
+test("a deal a live store was running when the weeks began counts; a store that never changed inside them doesn't", () => {
+  // Found by CodeRabbit (P16): reading only the changes since the window began missed store 1's deal at its start.
+  // Store 2 last said 54% off six years ago and nothing since: ITAD doesn't close out deals at stores it stopped tracking.
+  const history = [change(WEEKS * 7 + 60, 1, 30), change(WEEKS * 7 - 20, 1, 0), change(2200, 2, 54)];
+  const cuts = weeklyMaxCuts(history, NOW);
+  assert.deepEqual(cuts.slice(0, 4), [30, 30, 30, 0]);
+  assert.ok(cuts.every((c) => c <= 30), "the stale 54% is not counted");
+});
+
+test("after the first full read, a refresh asks only for changes since its weeks began, and gets the same weeks", async () => {
+  const db = d1();
+  // A store on sale from before the weeks until 50 days after they began, then a sale three weeks before the refresh.
+  const history = [change(WEEKS * 7 + 40, 1, 60), change(WEEKS * 7 - 50, 1, 0), change(30, 1, 25), change(20, 1, 0)];
+  await ask(db, [ID], { itad: fakeItad({ history }) });
+  const first = JSON.parse(db.row(ID).data);
+  assert.deepEqual(first.historyBoundary, { at: NOW - WEEKS * WEEK, shops: { 1: 60 } });
+
+  const later = NOW + REFRESH_AFTER_MS + 1000;
+  const refreshed = await ask(db, [ID], { itad: fakeItad({ history }), now: later });
+  const since = new URL(refreshed.itad.calls.find((c) => c.url.includes("history")).url).searchParams.get("since");
+  assert.equal(since, new Date(NOW - WEEKS * WEEK).toISOString().replace(/\.\d+Z$/, "Z"));
+  assert.deepEqual(JSON.parse(db.row(ID).data).weeklyMaxCut, weeklyMaxCuts(history, later), "same as reading it all again");
+  assert.equal(refreshed.body.games[ID].historyBoundary, undefined, "the stores' state is for the Worker, not the phones");
+});
+
+test("a history too big to read leaves the weeks out instead of guessing them", async () => {
+  const db = d1();
+  await ask(db, [ID], { itad: fakeItad({ historyBody: () => `[${" ".repeat(MAX_HISTORY_BYTES)}]` }) });
+  const stored = JSON.parse(db.row(ID).data);
+  assert.deepEqual(stored.weeklyMaxCut, []);
+  assert.equal(stored.historyBoundary, null, "the next refresh tries the whole read again");
+});
+
+test("one request parses at most its share of history; a game over it is read by a later request", async () => {
+  const db = d1();
+  const big = `[${" ".repeat(Math.ceil(HISTORY_BYTES_PER_REQUEST * 0.6))}]`;
+  await ask(db, [ID, ID2], { itad: fakeItad({ historyBody: () => big }) });
+  const rows = [db.row(ID), db.row(ID2)];
+  assert.equal(rows.filter((r) => r.data !== null).length, 1, "the first history is read");
+  assert.equal(rows.filter((r) => r.data === null && r.claimed_at === NOW).length, 1, "the other keeps its claim, to be tried later");
 });
 
 test("a store that stops selling ends its discount; odd entries are ignored", () => {
@@ -165,11 +210,11 @@ test("a first ask answers at once with the games pending, and fetches them in th
   assert.equal(first.response.status, 200);
   assert.equal(first.response.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(first.body, { games: {}, pending: [ID, ID2] });
-  // Two ITAD calls per game: info and the US history for the last 105 weeks, with the key in a header.
+  // Two ITAD calls per game: info and, the first time, the whole US history, with the key in a header.
   assert.equal(first.itad.calls.length, 4);
   const historyCall = first.itad.calls.find((c) => c.url.includes("history"));
   assert.match(historyCall.url, /country=US/);
-  assert.match(historyCall.url, /since=2024-11-1\dT\d\d%3A\d\d%3A\d\dZ(&|$)/, "whole seconds only: ITAD refuses milliseconds");
+  assert.match(historyCall.url, /since=2000-01-01T00%3A00%3A00Z(&|$)/, "whole seconds only: ITAD refuses milliseconds");
   for (const call of first.itad.calls) {
     assert.equal(call.init.headers["ITAD-API-Key"], "test-key");
     assert.doesNotMatch(call.url, /test-key/);
@@ -190,7 +235,7 @@ test("the database holds public game data keyed by game id, and nothing else", a
   const row = db.row(ID);
   assert.equal(row.updated_at, NOW);
   assert.equal(row.claimed_at, null);
-  assert.deepEqual(Object.keys(JSON.parse(row.data)).sort(), ["collected", "developer", "players", "rank", "releaseYear", "review", "steamAppId", "tags", "updated", "waitlisted", "weeklyMaxCut"]);
+  assert.deepEqual(Object.keys(JSON.parse(row.data)).sort(), ["collected", "developer", "historyBoundary", "players", "rank", "releaseYear", "review", "steamAppId", "tags", "updated", "waitlisted", "weeklyMaxCut"]);
 });
 
 test("rows older than a day are served while they refresh", async () => {
