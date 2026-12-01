@@ -50,9 +50,6 @@ internal fun ScreenshotViewerDialog(
     onDismiss: () -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = initialPage) { screenshotImageIds.size }
-    val zoomState = rememberZoomState()
-
-    LaunchedEffect(pagerState.currentPage) { zoomState.reset() }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -64,6 +61,10 @@ internal fun ScreenshotViewerDialog(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val imageId = screenshotImageIds[page]
+                // One per page: the pager also lays out the neighbouring pages, whose images would otherwise set the
+                // current page's size and share its zoom.
+                val zoomState = rememberZoomState()
+                LaunchedEffect(pagerState.currentPage) { if (pagerState.currentPage != page) zoomState.reset() }
                 AsyncImage(
                     model = igdbImageUrl(imageId, IgdbImageSize.ScreenshotHuge),
                     contentDescription = stringResource(Res.string.game_details_screenshot_image_cd, gameName, page + 1),
