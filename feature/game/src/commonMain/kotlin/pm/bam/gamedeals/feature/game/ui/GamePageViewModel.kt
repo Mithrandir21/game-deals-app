@@ -9,6 +9,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -17,11 +18,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pm.bam.gamedeals.common.exceptions.isHttpNotFound
 import pm.bam.gamedeals.common.favicon.FaviconResolver
@@ -31,12 +35,12 @@ import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.GameMeta
-import pm.bam.gamedeals.domain.models.dealQuality
 import pm.bam.gamedeals.domain.models.IgdbGame
 import pm.bam.gamedeals.domain.models.PriceHistory
 import pm.bam.gamedeals.domain.models.RegionalPrice
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
 import pm.bam.gamedeals.domain.models.Store
+import pm.bam.gamedeals.domain.models.dealQuality
 import pm.bam.gamedeals.domain.models.hero
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseRepository
@@ -44,6 +48,7 @@ import pm.bam.gamedeals.domain.repositories.franchise.FranchiseFollowSeeder
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.igdb.IgdbRepository
 import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
+import pm.bam.gamedeals.domain.repositories.notes.NoteState
 import pm.bam.gamedeals.domain.repositories.notes.NotesRepository
 import pm.bam.gamedeals.domain.repositories.recentlyviewed.RecentlyViewedRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
@@ -101,8 +106,16 @@ internal class GamePageViewModel(
         .flatMapLatest { id -> if (id == null) flowOf(false) else ignoredRepository.observeIsIgnored(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val note: StateFlow<String?> = gameIdFlow
-        .flatMapLatest { id -> if (id == null) flowOf(null) else notesRepository.observeNote(id) }
+    // Bumped to load the notes again after they couldn't be loaded.
+    private val noteReloads = MutableStateFlow(0)
+
+    /** The note, told apart from one still loading or one that couldn't load; the editor opens only on a known note. */
+    val noteState: StateFlow<NoteState> = combine(gameIdFlow, noteReloads) { id, _ -> id }
+        .flatMapLatest { id -> if (id == null) flowOf(NoteState.Known(null)) else notesRepository.observeNoteState(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NoteState.Loading)
+
+    val note: StateFlow<String?> = noteState
+        .map { (it as? NoteState.Known)?.text }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Ids of the franchises/series the user follows (#7) — drives the game page's follow toggle. */
@@ -372,6 +385,11 @@ internal class GamePageViewModel(
         launchLibraryWrite { notesRepository.deleteNote(id) }
     }
 
+    /** Try loading the notes again after they couldn't be loaded. */
+    fun retryNote() {
+        noteReloads.update { it + 1 }
+    }
+
     /** Follow/unfollow a franchise/series (#7). */
     fun toggleFollowFranchise(franchiseId: Long, name: String) {
         viewModelScope.launch {
@@ -453,14 +471,34 @@ internal class GamePageViewModel(
         }
     }
 
-    /** Swap only the IGDB metadata side to the picked match; the ITAD deal side (gameId) is unchanged. */
+    // The pick in progress; a newer pick, or picking the current game, cancels it so it can't land later.
+    private var pickJob: Job? = null
+
+    /**
+     * Switch the page to the picked IGDB match. When the deal side came from the uncertain match itself (a page opened by
+     * title alone), the page reloads anchored on the picked game, so the deals, price history, note and library
+     * actions follow it. When the deal side is exact (opened from a deal or a Steam app id), only the IGDB metadata is
+     * swapped.
+     */
     fun onCandidatePicked(igdbGameId: Long) {
         val current = uiState.value as? GamePageData.Data ?: return
+        pickJob?.cancel()
         if (current.igdbGameOrNull?.id == igdbGameId) {
             uiState.value = current.copy(showPicker = false)
             return
         }
-        viewModelScope.launch {
+        val dealSideFromMatch = savedStateHandle.get<String>("gameId") == null && savedStateHandle.get<Int>("steamAppId") == null
+        if (dealSideFromMatch) {
+            savedStateHandle["igdbGameId"] = igdbGameId
+            // The deal lookup searches by title too, so it must be the picked game's, not the one that matched wrongly.
+            (current.candidatesState as? CandidatesState.Loaded)?.items?.firstOrNull { it.id == igdbGameId }?.name
+                ?.let { savedStateHandle["title"] = it }
+            // The library actions stay off until the reload resolves the picked game's own deal identity.
+            gameIdFlow.value = null
+            reload()
+            return
+        }
+        pickJob = viewModelScope.launch {
             val swapped = fetchOrNull {
                 igdbRepository.fetchGameDetailsByIgdbId(igdbGameId)
                     ?.let { g -> g.copy(timeToBeat = fetchOrNull { igdbRepository.fetchTimeToBeat(g.id) }) }

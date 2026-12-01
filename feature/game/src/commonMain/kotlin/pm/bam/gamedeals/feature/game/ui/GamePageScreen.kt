@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -107,6 +108,7 @@ import pm.bam.gamedeals.domain.models.IgdbImageSize
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.models.igdbImageUrl
 import pm.bam.gamedeals.domain.models.portrait
+import pm.bam.gamedeals.domain.repositories.notes.NoteState
 import pm.bam.gamedeals.feature.game.generated.resources.Res
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_back_button
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_message
@@ -125,6 +127,7 @@ import pm.bam.gamedeals.feature.game.generated.resources.game_page_buy_box_store
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_about
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_community
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_deal
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_actions_need_itad
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_msg
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_retry
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_game_image
@@ -132,6 +135,7 @@ import pm.bam.gamedeals.feature.game.generated.resources.game_screen_loading_ind
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_navigation_back_button
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_edit_action
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_load_failed
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_store_deal_row_description
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_collection_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_collection_remove_action
@@ -181,7 +185,7 @@ internal fun GamePageScreen(
     val isFavourite = viewModel.isWaitlisted.collectAsStateWithLifecycle()
     val isCollected = viewModel.isCollected.collectAsStateWithLifecycle()
     val isIgnored = viewModel.isIgnored.collectAsStateWithLifecycle()
-    val note = viewModel.note.collectAsStateWithLifecycle()
+    val noteState = viewModel.noteState.collectAsStateWithLifecycle()
     val followedFranchiseIds = viewModel.followedFranchiseIds.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val actionFailed = stringResource(CommonRes.string.library_action_failed)
@@ -202,7 +206,7 @@ internal fun GamePageScreen(
         isFavourite = isFavourite.value,
         isCollected = isCollected.value,
         isIgnored = isIgnored.value,
-        note = note.value,
+        noteState = noteState.value,
         followedFranchiseIds = followedFranchiseIds.value,
         onBack = onBack,
         goToWeb = goToWeb,
@@ -215,6 +219,7 @@ internal fun GamePageScreen(
         onToggleIgnore = viewModel::toggleIgnore,
         onSaveNote = viewModel::setNote,
         onDeleteNote = viewModel::deleteNote,
+        onRetryNote = viewModel::retryNote,
         onRetry = viewModel::reload,
         onWarningTap = viewModel::onWarningTap,
         onPickerDismiss = viewModel::onPickerDismiss,
@@ -241,7 +246,7 @@ private fun GamePageContent(
     isFavourite: Boolean,
     isCollected: Boolean,
     isIgnored: Boolean,
-    note: String?,
+    noteState: NoteState,
     followedFranchiseIds: Set<Long>,
     onBack: () -> Unit,
     goToWeb: (url: String, gameTitle: String) -> Unit,
@@ -254,6 +259,7 @@ private fun GamePageContent(
     onToggleIgnore: () -> Unit,
     onSaveNote: (String) -> Unit,
     onDeleteNote: () -> Unit,
+    onRetryNote: () -> Unit = {},
     onRetry: () -> Unit,
     onWarningTap: () -> Unit,
     onPickerDismiss: () -> Unit,
@@ -269,6 +275,11 @@ private fun GamePageContent(
 
     // "My note" is a personal action, not page content — it lives in the top bar and opens this dialog.
     var editingNote by remember { mutableStateOf(false) }
+    val note = (noteState as? NoteState.Known)?.text
+    val scope = rememberCoroutineScope()
+    val noIdentityMessage = stringResource(Res.string.game_screen_actions_need_itad)
+    val noteLoadFailed = stringResource(Res.string.game_screen_note_load_failed)
+    val noteRetry = stringResource(Res.string.game_screen_data_loading_error_retry)
 
     val title = when (data) {
         is GamePageData.Data -> data.title
@@ -308,6 +319,12 @@ private fun GamePageContent(
                         if (data == GamePageData.NotFound) return@TopAppBar
                         val isUncertainMatch = (data as? GamePageData.Data)?.isUncertainMatch == true
                         val canAct = data is GamePageData.Data
+                        // With no IsThereAnyDeal match there's nothing to waitlist, collect, ignore or note, so the
+                        // actions look unavailable and a tap says why instead of doing nothing.
+                        val hasIdentity = (data as? GamePageData.Data)?.gameId != null
+                        val explainNoIdentity: () -> Unit = { scope.launch { snackbarHostState.showSnackbar(noIdentityMessage) } }
+                        val unavailable = LocalContentColor.current.copy(alpha = UNAVAILABLE_ALPHA)
+                        fun idleTint(base: Color) = if (hasIdentity) base else unavailable
                         if (isUncertainMatch) {
                             IconButton(onClick = onWarningTap) {
                                 Icon(
@@ -319,28 +336,42 @@ private fun GamePageContent(
                         }
                         // Waitlist (bookmark) + Collection (library-check) + Note are the primary actions;
                         // Ignore folds into the overflow menu.
-                        IconButton(enabled = canAct, onClick = onToggleFavourite) {
+                        IconButton(enabled = canAct, onClick = if (hasIdentity) onToggleFavourite else explainNoIdentity) {
                             Icon(
                                 imageVector = if (isFavourite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                tint = if (isFavourite) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                tint = if (isFavourite) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current),
                                 contentDescription = stringResource(
                                     if (isFavourite) Res.string.game_screen_favourite_remove_action else Res.string.game_screen_favourite_add_action
                                 ),
                             )
                         }
-                        IconButton(enabled = canAct, onClick = onToggleCollection) {
+                        IconButton(enabled = canAct, onClick = if (hasIdentity) onToggleCollection else explainNoIdentity) {
                             Icon(
                                 imageVector = if (isCollected) Icons.Filled.LibraryAddCheck else Icons.Outlined.LibraryAddCheck,
-                                tint = if (isCollected) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                tint = if (isCollected) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current),
                                 contentDescription = stringResource(
                                     if (isCollected) Res.string.game_screen_collection_remove_action else Res.string.game_screen_collection_add_action
                                 ),
                             )
                         }
-                        IconButton(enabled = canAct, onClick = { editingNote = true }) {
+                        // The editor opens only on a known note: one still loading would open empty, and saving
+                        // that would overwrite the note the user couldn't see.
+                        IconButton(
+                            enabled = canAct && noteState != NoteState.Loading,
+                            onClick = {
+                                when {
+                                    !hasIdentity -> explainNoIdentity()
+                                    noteState == NoteState.Unavailable -> scope.launch {
+                                        val result = snackbarHostState.showSnackbar(noteLoadFailed, actionLabel = noteRetry)
+                                        if (result == SnackbarResult.ActionPerformed) onRetryNote()
+                                    }
+                                    else -> editingNote = true
+                                }
+                            },
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.Edit,
-                                tint = if (note != null) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                tint = if (note != null) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current),
                                 contentDescription = stringResource(
                                     if (note != null) Res.string.game_screen_note_edit_action else Res.string.game_screen_note_add_action
                                 ),
@@ -373,7 +404,7 @@ private fun GamePageContent(
                                     enabled = canAct,
                                     onClick = {
                                         menuExpanded = false
-                                        onToggleIgnore()
+                                        if (hasIdentity) onToggleIgnore() else explainNoIdentity()
                                     },
                                 )
                             }
@@ -796,7 +827,7 @@ private fun GamePagePreview(data: GamePageData) {
             isFavourite = false,
             isCollected = false,
             isIgnored = false,
-            note = null,
+            noteState = NoteState.Known(null),
             followedFranchiseIds = emptySet(),
             onBack = {},
             goToWeb = { _, _ -> },
@@ -843,3 +874,6 @@ private fun GamePage_NotFound_Preview() {
 private fun GamePage_Data_Preview() {
     GamePagePreview(GamePageData.Data(title = "Hades"))
 }
+
+/** How faint an action the game can't take looks (Material's disabled-content alpha). */
+private const val UNAVAILABLE_ALPHA = 0.38f

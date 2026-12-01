@@ -13,6 +13,7 @@ import dev.mokkery.mock
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
@@ -36,6 +37,7 @@ import pm.bam.gamedeals.domain.repositories.igdb.IgdbRepository
 import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseRepository
 import pm.bam.gamedeals.domain.repositories.franchise.FranchiseFollowSeeder
+import pm.bam.gamedeals.domain.repositories.notes.NoteState
 import pm.bam.gamedeals.domain.repositories.recentlyviewed.RecentlyViewedRepository
 import pm.bam.gamedeals.domain.repositories.notes.NotesRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
@@ -84,6 +86,7 @@ class GamePageViewModelTest : MainDispatcherTest() {
     }
     private val notesRepository: NotesRepository = mock(MockMode.autoUnit) {
         every { observeNote(any()) } returns flowOf(null)
+        every { observeNoteState(any()) } returns flowOf(NoteState.Known(null))
     }
     private val followedFranchiseRepository: FollowedFranchiseRepository = mock(MockMode.autoUnit) {
         every { observeFollowedIds() } returns flowOf(emptySet())
@@ -485,6 +488,75 @@ class GamePageViewModelTest : MainDispatcherTest() {
         val state = loadState(mapOf("gameId" to "g1")) as GamePageViewModel.GamePageData.Data
 
         assertEquals(true, state.isUncertainMatch)
+    }
+
+    @Test
+    fun picking_a_match_on_a_page_opened_by_title_moves_the_deal_side_to_the_picked_game() = runTest {
+        everySuspend { igdbRepository.fetchGameDetailsByTitle("Halo") } returns igdb(id = 100L, steamAppId = 1, name = "Halo Wars")
+        everySuspend { gamesRepository.findGameIdBySteamAppId(1, "Halo") } returns "wrong"
+        everySuspend { igdbRepository.fetchSearchCandidatesByTitle(any()) } returns
+            persistentListOf(IgdbGame.IgdbSimilarGame(id = 200L, name = "Halo: Combat Evolved", coverImageId = null))
+        everySuspend { igdbRepository.fetchGameDetailsByIgdbId(200L) } returns igdb(id = 200L, steamAppId = 2, name = "Halo: Combat Evolved")
+        everySuspend { gamesRepository.findGameIdBySteamAppId(2, "Halo: Combat Evolved") } returns "right"
+        everySuspend { gamesRepository.getGameDetails(any()) } returns gameDetails(deals = persistentListOf(gameDeal()))
+        val vm = viewModel(mapOf("title" to "Halo"))
+        val states = vm.uiState.observeEmissions(backgroundScope, testDispatcher)
+        runCurrent()
+        assertEquals("wrong", (states.last() as GamePageViewModel.GamePageData.Data).gameId)
+
+        vm.onWarningTap()
+        runCurrent()
+        vm.onCandidatePicked(200L)
+        runCurrent()
+
+        val picked = states.last() as GamePageViewModel.GamePageData.Data
+        assertEquals("right", picked.gameId)
+        assertEquals(200L, picked.igdbGameOrNull?.id)
+        assertFalse(picked.isUncertainMatch)
+    }
+
+    @Test
+    fun picking_on_a_deal_page_swaps_only_the_metadata_and_a_newer_pick_wins() = runTest {
+        val info = GameDetails.GameInfo(title = "Portal", steamAppID = null, artwork = GameArtwork(banner300 = "t"))
+        everySuspend { gamesRepository.getGameDetails("g1") } returns gameDetails(info = info)
+        everySuspend { igdbRepository.fetchGameDetailsByTitle("Portal") } returns igdb(id = 100L, name = "Mac Portal")
+        val slow = CompletableDeferred<IgdbGame?>()
+        everySuspend { igdbRepository.fetchGameDetailsByIgdbId(300L) } calls { slow.await() }
+        everySuspend { igdbRepository.fetchGameDetailsByIgdbId(400L) } returns igdb(id = 400L, name = "Portal")
+        val vm = viewModel(mapOf("gameId" to "g1"))
+        val states = vm.uiState.observeEmissions(backgroundScope, testDispatcher)
+        runCurrent()
+
+        vm.onCandidatePicked(300L)
+        runCurrent()
+        vm.onCandidatePicked(400L)
+        runCurrent()
+        slow.complete(igdb(id = 300L, name = "Portal Stories"))
+        runCurrent()
+
+        val after = states.last() as GamePageViewModel.GamePageData.Data
+        assertEquals(400L, after.igdbGameOrNull?.id)
+        assertEquals("g1", after.gameId)
+    }
+
+    @Test
+    fun the_note_state_follows_the_repository_and_can_be_loaded_again() = runTest {
+        val details = gameDetails(info = GameDetails.GameInfo(title = "Halo", steamAppID = null, artwork = GameArtwork(banner300 = "t")))
+        everySuspend { gamesRepository.getGameDetails("g1") } returns details
+        var loads = 0
+        every { notesRepository.observeNoteState("g1") } calls {
+            loads++
+            flowOf(if (loads == 1) NoteState.Unavailable else NoteState.Known("mine"))
+        }
+        val vm = viewModel(mapOf("gameId" to "g1"))
+        val notes = vm.noteState.observeEmissions(backgroundScope, testDispatcher)
+        runCurrent()
+        assertEquals(NoteState.Unavailable, notes.last())
+
+        vm.retryNote()
+        runCurrent()
+
+        assertEquals(NoteState.Known("mine"), notes.last())
     }
 
     @Test

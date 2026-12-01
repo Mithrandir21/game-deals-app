@@ -3,6 +3,7 @@ package pm.bam.gamedeals.domain.repositories.notes
 import dev.mokkery.MockMode
 import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
 import dev.mokkery.every
 import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
@@ -41,6 +42,29 @@ class NotesRepositoryTest {
         every { authTokenStore.observeAuthState() } returns
             flowOf(if (loggedIn) AuthState.LoggedIn("user") else AuthState.LoggedOut)
         everySuspend { authTokenStore.getAccessToken() } returns if (loggedIn) "token" else null
+    }
+
+    @Test
+    fun the_note_state_is_loading_until_the_notes_arrive_then_tells_a_missing_note_from_a_failed_load() = runTest {
+        loggedIn(true)
+        everySuspend { accountSource.getNotes() } returns listOf(ItadNote("g1", "Wait for a sale"))
+        val repo = repo()
+
+        assertEquals(NoteState.Loading, repo.observeNoteState("g1").first())
+        assertEquals(NoteState.Known("Wait for a sale"), repo.observeNoteState("g1").first { it != NoteState.Loading })
+        assertEquals(NoteState.Known(null), repo.observeNoteState("g2").first { it != NoteState.Loading })
+    }
+
+    @Test
+    fun a_failed_load_leaves_the_note_unknown_except_one_saved_this_session() = runTest {
+        loggedIn(true)
+        everySuspend { accountSource.getNotes() } throws IllegalStateException("offline")
+        val repo = repo()
+
+        assertEquals(NoteState.Unavailable, repo.observeNoteState("g1").first { it != NoteState.Loading })
+
+        repo.setNote("g1", "mine")
+        assertEquals(NoteState.Known("mine"), repo.observeNoteState("g1").first { it != NoteState.Loading })
     }
 
     @Test

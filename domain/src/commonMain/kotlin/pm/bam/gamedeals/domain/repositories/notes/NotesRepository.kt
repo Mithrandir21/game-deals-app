@@ -6,6 +6,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -34,9 +35,24 @@ import pm.bam.gamedeals.logging.runCatchingLogged
  */
 interface NotesRepository {
     fun observeNote(gameId: String): Flow<String?>
+
+    /** Like [observeNote], but tells a game with no note apart from notes that haven't loaded or couldn't load. */
+    fun observeNoteState(gameId: String): Flow<NoteState>
     suspend fun setNote(gameId: String, note: String): RepoUpdateResult
     suspend fun deleteNote(gameId: String): RepoUpdateResult
     suspend fun getNotedGames(): List<NotedGame>
+}
+
+/** A game's note as far as the app knows it. */
+sealed interface NoteState {
+    /** The account's notes are still loading. */
+    data object Loading : NoteState
+
+    /** The account's notes couldn't be loaded, so whether this game has a note is unknown. */
+    data object Unavailable : NoteState
+
+    /** The game's note, or null when it has none (or nobody is signed in). */
+    data class Known(val text: String?) : NoteState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -64,6 +80,25 @@ internal class NotesRepositoryImpl(
                     flowOf(null)
                 }
                 is AuthState.LoggedIn -> notes.onStart { ensureLoaded() }.map { it?.get(gameId) }
+            }
+        }
+
+    override fun observeNoteState(gameId: String): Flow<NoteState> =
+        authTokenStore.observeAuthState().flatMapLatest { auth ->
+            when (auth) {
+                is AuthState.LoggedOut -> {
+                    notes.value = null
+                    complete.value = false
+                    flowOf(NoteState.Known(null))
+                }
+                // A note saved this session is known even when the full load failed.
+                is AuthState.LoggedIn -> combine(notes, complete) { map, done ->
+                    val text = map?.get(gameId)
+                    if (done || text != null) NoteState.Known(text) else NoteState.Unavailable
+                }.onStart {
+                    emit(NoteState.Loading)
+                    ensureLoaded()
+                }
             }
         }
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -34,12 +35,14 @@ import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.Store
+import pm.bam.gamedeals.domain.repositories.notes.NoteState
 import pm.bam.gamedeals.feature.game.generated.resources.Res
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_message
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_search_button
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_error
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_stats_empty
 import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_community
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_actions_need_itad
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_collection_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_msg
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_retry
@@ -48,6 +51,8 @@ import pm.bam.gamedeals.feature.game.generated.resources.game_screen_ignore_add_
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_loading_indicator
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_more_actions
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_navigation_back_button
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_add_action
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_load_failed
 import pm.bam.gamedeals.feature.game.ui.GamePageViewModel.GamePageData
 import pm.bam.gamedeals.logging.analytics.Analytics
 import pm.bam.gamedeals.testing.RecordedCalls0
@@ -75,12 +80,14 @@ class GamePageScreenTest {
         every { viewModel.isCollected } returns MutableStateFlow(false)
         every { viewModel.isIgnored } returns MutableStateFlow(false)
         every { viewModel.note } returns MutableStateFlow(null)
+        every { viewModel.noteState } returns MutableStateFlow<NoteState>(NoteState.Known(null))
         every { viewModel.followedFranchiseIds } returns MutableStateFlow(emptySet())
         every { viewModel.events } returns MutableSharedFlow<GamePageViewModel.GameUiEvent>().asSharedFlow()
     }
 
-    private fun dataState(title: String = TITLE) = GamePageData.Data(
+    private fun dataState(title: String = TITLE, gameId: String? = "g1") = GamePageData.Data(
         title = title,
+        gameId = gameId,
         deals = SectionState.Loaded(
             GameDetails(
                 info = GameDetails.GameInfo(title = title, steamAppID = null, artwork = GameArtwork(banner300 = "t")),
@@ -173,6 +180,36 @@ class GamePageScreenTest {
     }
 
     @Test
+    fun withoutAnItadMatchTheActionsSayWhyInsteadOfActing() {
+        setContent(dataState(gameId = null))
+
+        composeTestRule.onNodeWithContentDescription(labels.waitlistAdd).performClick()
+
+        composeTestRule.onNodeWithText(labels.needsItad).assertIsDisplayed()
+        verify(exactly = 0) { viewModel.toggleWaitlist() }
+    }
+
+    @Test
+    fun theNoteEditorWaitsForTheNoteToLoad() {
+        every { viewModel.noteState } returns MutableStateFlow<NoteState>(NoteState.Loading)
+        setContent(dataState())
+
+        composeTestRule.onNodeWithContentDescription(labels.noteAdd).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aNoteThatCouldNotLoadOffersARetryInsteadOfAnEmptyEditor() {
+        every { viewModel.noteState } returns MutableStateFlow<NoteState>(NoteState.Unavailable)
+        setContent(dataState())
+
+        composeTestRule.onNodeWithContentDescription(labels.noteAdd).performClick()
+        composeTestRule.onNodeWithText(labels.noteLoadFailed).assertIsDisplayed()
+        composeTestRule.onNodeWithText(labels.retry).performClick()
+
+        verify(exactly = 1) { viewModel.retryNote() }
+    }
+
+    @Test
     fun collectionActionDispatchesToggle() {
         setContent(dataState())
 
@@ -250,6 +287,9 @@ class GamePageScreenTest {
         val statsEmpty: String,
         val sectionError: String,
         val retry: String,
+        val needsItad: String,
+        val noteAdd: String,
+        val noteLoadFailed: String,
     ) {
         companion object {
             @Composable
@@ -267,6 +307,9 @@ class GamePageScreenTest {
                 statsEmpty = stringResource(Res.string.game_page_stats_empty),
                 sectionError = stringResource(Res.string.game_page_section_error),
                 retry = stringResource(Res.string.game_screen_data_loading_error_retry),
+                needsItad = stringResource(Res.string.game_screen_actions_need_itad),
+                noteAdd = stringResource(Res.string.game_screen_note_add_action),
+                noteLoadFailed = stringResource(Res.string.game_screen_note_load_failed),
             )
         }
     }
