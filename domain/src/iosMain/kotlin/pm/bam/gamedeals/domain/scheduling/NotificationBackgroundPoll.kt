@@ -1,7 +1,9 @@
 package pm.bam.gamedeals.domain.scheduling
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatform
@@ -23,8 +25,8 @@ import pm.bam.gamedeals.logging.error
  * call this once at launch (before launch completes, as iOS requires) — including background launches, where the
  * Compose entry point that normally starts Koin doesn't run, so the delegate starts Koin first.
  *
- * The handler drives the shared [runNotificationPoll] and re-arms the next request (BGAppRefresh is one-shot). Opted out,
- * it does neither.
+ * The handler drives the shared [runNotificationPoll] through [BackgroundPollRun]: opted out, it neither polls nor re-arms
+ * the one-shot BGAppRefresh request.
  */
 fun registerNotificationBackgroundPoll() = NotificationBackgroundPoll.register()
 
@@ -43,16 +45,46 @@ private object NotificationBackgroundPoll {
     private fun handle(task: BGTask) {
         val koin = KoinPlatform.getKoin()
         val logger = koin.get<Logger>()
-
-        val job = scope.launch {
-            // Followed-series alerts need no sign-in, so only the opt-in can stop the poll.
-            if (!koin.get<NotificationSettings>().isEnabled()) return@launch
-            koin.get<NotificationScheduler>().schedule()
-            runCatching {
+        val run = BackgroundPollRun(
+            optedIn = { koin.get<NotificationSettings>().isEnabled() },
+            reschedule = { koin.get<NotificationScheduler>().schedule() },
+            poll = {
                 runNotificationPoll(koin.get<NotificationSync>(), koin.get<FollowedFranchiseChecker>(), koin.get<NotificationPresenter>(), koin.get<WinterSaleReminder>(), koin.get<BundleWatchChecker>(), koin.get<FeatureFlags>())
-            }.onFailure { error(logger, it) { "Background notification poll failed." } }
-        }
+            },
+            onFailure = { error(logger, it) { "Background notification poll failed." } },
+        )
+        val job = run.launchIn(scope) { success -> task.setTaskCompletedWithSuccess(success) }
         task.expirationHandler = { job.cancel() }
-        job.invokeOnCompletion { cause -> task.setTaskCompletedWithSuccess(cause == null) }
+    }
+}
+
+/**
+ * One run of the BGTask. Opted out, it neither polls nor re-arms; opted in, it re-arms first, so an expired run still leaves
+ * the next one scheduled. [launchIn] reports the outcome exactly once: a failed or cancelled poll is unsuccessful.
+ */
+internal class BackgroundPollRun(
+    private val optedIn: suspend () -> Boolean,
+    private val reschedule: () -> Unit,
+    private val poll: suspend () -> Unit,
+    private val onFailure: (Throwable) -> Unit,
+) {
+    suspend fun run(): Boolean = try {
+        if (optedIn()) {
+            reschedule()
+            poll()
+        }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        onFailure(e)
+        false
+    }
+
+    fun launchIn(scope: CoroutineScope, complete: (success: Boolean) -> Unit): Job {
+        var succeeded = false
+        val job = scope.launch { succeeded = run() }
+        job.invokeOnCompletion { cause -> complete(cause == null && succeeded) }
+        return job
     }
 }
