@@ -39,6 +39,7 @@ import pm.bam.gamedeals.domain.di.domainAndroidModule
 import pm.bam.gamedeals.domain.di.domainModule
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.repositories.cache.CacheMaintenance
+import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.domain.scheduling.applyLibraryLifecycle
@@ -303,10 +304,10 @@ class GameDealsApplication : Application(), SingletonImageLoader.Factory {
 
     /**
      * Redraws the widgets when their data changes, so they don't wait for their 3-hour system refresh: the Waitlist
-     * deals widget after the user signs in or out, waitlists a game, or its priced snapshot changes; the Free Games
-     * widget whenever giveaways are fetched (e.g. the Giveaways tab refreshed them); the sale countdown when its
-     * switch flips. The first emission is dropped (it is
-     * the state the widget already shows) and bursts are debounced. A no-op when no widget is placed. A widget's own
+     * deals widget after the user signs in or out, waitlists a game, changes region, or its priced snapshot changes;
+     * the Free Games widget whenever giveaways are fetched (e.g. the Giveaways tab refreshed them); the sale countdown
+     * when its switch flips. The first emission is dropped (it is the state the widget already shows) and bursts are
+     * debounced. A no-op when no widget is placed. A widget's own
      * refresh updates its data too, but the redraw then finds that data fresh, so this can't loop.
      */
     private fun runWidgetUpdates() {
@@ -315,7 +316,8 @@ class GameDealsApplication : Application(), SingletonImageLoader.Factory {
                 get<AuthTokenStore>().observeAuthState().map { it is AuthState.LoggedIn },
                 get<WaitlistRepository>().observeWaitlistIds(),
                 get<WaitlistRepository>().observeWaitlistDisplay(),
-            ) { loggedIn, ids, snapshot -> Triple(loggedIn, ids, snapshot) },
+                get<RegionRepository>().observeSelectedCountry().map { it.code },
+            ) { loggedIn, ids, snapshot, region -> listOf(loggedIn, ids, snapshot, region) },
             name = "Waitlist deals",
         ) { WaitlistDealsWidget() }
         // Every fetch restamps all rows' expiry, so the oldest stamp changes exactly when giveaways are fetched.

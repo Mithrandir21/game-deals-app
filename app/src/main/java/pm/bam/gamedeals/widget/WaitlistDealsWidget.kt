@@ -103,7 +103,8 @@ class WaitlistDealsWidget : GlanceAppWidget(), KoinComponent {
         authTokenStore.observeAuthState().map { it is AuthState.LoggedIn },
         waitlistRepository.observeWaitlistIds(),
         waitlistRepository.observeWaitlistDisplay(),
-    ) { loggedIn, ids, snapshot -> Triple(loggedIn, ids, snapshot) }.distinctUntilChanged()
+        regionRepository.observeSelectedCountry().map { it.code },
+    ) { loggedIn, ids, snapshot, region -> listOf(loggedIn, ids, snapshot, region) }.distinctUntilChanged()
 
     @VisibleForTesting
     internal suspend fun load(context: Context): WaitlistDealsState {
