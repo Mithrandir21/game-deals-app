@@ -173,6 +173,25 @@ class NotificationDayViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun a_failed_mark_read_is_tried_again_when_the_game_is_next_viewed() = runTest {
+        every { notificationsRepository.observeNotifications() } returns flowOf(listOf(notification("n1")))
+        everySuspend { notificationsRepository.getNotificationDetail("n1") } returns
+            NotificationDetail("n1", listOf(NotificationDealGame(gameId = "g1", title = "Halo", deals = listOf(deal("GOG", 9.99)))))
+        var fail = true
+        everySuspend { notificationsRepository.markRead("n1") } calls { if (fail) throw IllegalStateException("offline") }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onGameViewed("g1")
+        advanceUntilIdle()
+        fail = false
+        vm.onGameViewed("g1")
+        advanceUntilIdle()
+
+        verifySuspend(exactly(2)) { notificationsRepository.markRead("n1") }
+    }
+
+    @Test
     fun opening_the_day_does_not_mark_anything_read() = runTest {
         every { notificationsRepository.observeNotifications() } returns flowOf(listOf(notification("n1")))
         everySuspend { notificationsRepository.getNotificationDetail("n1") } returns

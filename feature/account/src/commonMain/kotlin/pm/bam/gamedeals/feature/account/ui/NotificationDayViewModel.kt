@@ -104,6 +104,7 @@ internal class NotificationDayViewModel(
             if (markedRead.add(sourceId)) {
                 viewModelScope.launch {
                     runCatchingLogged(logger) { notificationsRepository.markRead(sourceId) }
+                        .onFailure { markedRead.remove(sourceId) } // not read yet: try again when the card is next seen
                 }
             }
         }
