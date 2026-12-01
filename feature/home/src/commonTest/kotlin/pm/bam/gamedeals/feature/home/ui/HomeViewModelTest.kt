@@ -25,6 +25,9 @@ import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.BundleGamePrice
 import pm.bam.gamedeals.domain.models.DEFAULT_COUNTRY
+import pm.bam.gamedeals.domain.models.DealsQuery
+import pm.bam.gamedeals.domain.models.DealsSortDirection
+import pm.bam.gamedeals.domain.models.DealsSortField
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.RankedGame
 import pm.bam.gamedeals.domain.models.Release
@@ -45,13 +48,13 @@ import pm.bam.gamedeals.domain.repositories.stats.StatsRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.feature.home.ui.HomeViewModel.HomeScreenStatus
+import pm.bam.gamedeals.logging.featureflags.FeatureFlag
+import pm.bam.gamedeals.testing.FakeFeatureFlags
 import pm.bam.gamedeals.testing.MainDispatcherTest
 import pm.bam.gamedeals.testing.TestingLoggingListener
 import pm.bam.gamedeals.testing.fixtures.deal
 import pm.bam.gamedeals.testing.fixtures.store
 import pm.bam.gamedeals.testing.utils.observeEmissions
-import pm.bam.gamedeals.logging.featureflags.FeatureFlag
-import pm.bam.gamedeals.testing.FakeFeatureFlags
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -351,6 +354,21 @@ class HomeViewModelTest : MainDispatcherTest() {
 
         assertEquals(listOf("Safe", "Adult"), vm.uiState.value.releases.map { it.title })
         assertEquals(listOf("Soon", "Adult soon"), vm.uiState.value.mostAnticipated.map { it.title })
+    }
+
+    @Test
+    fun hot_deals_include_mature_games_only_when_opted_in() = runTest {
+        every { settingsRepository.observeMatureOptIn() } returns flowOf(true)
+        everySuspend { settingsRepository.getMatureOptIn() } returns true
+
+        createViewModel()
+        advanceUntilIdle()
+
+        verifySuspend(exactly(1)) {
+            dealsRepository.getDeals(
+                DealsQuery(DealsSortField.Hottest, DealsSortDirection.Descending, mature = true, limit = LIMIT_HERO + LIMIT_TRENDING),
+            )
+        }
     }
 
     @Test

@@ -198,7 +198,7 @@ internal class HomeViewModel(
             uiState.update { it.copy(status = HomeScreenStatus.LOADING) }
             val matureOptIn = settingsRepository.getMatureOptIn()
             val data = coroutineScope {
-                val hotDeals = async { section { dealsRepository.getDeals(DealsQuery(sortField = DealsSortField.Hottest, sortDirection = DealsSortDirection.Descending, limit = LIMIT_HERO + LIMIT_TRENDING)) } }
+                val hotDeals = async { section { dealsRepository.getDeals(DealsQuery(sortField = DealsSortField.Hottest, sortDirection = DealsSortDirection.Descending, mature = matureOptIn, limit = LIMIT_HERO + LIMIT_TRENDING)) } }
                 val mostWaitlisted = async { section { statsRepository.getMostWaitlisted(LIMIT_STATS) } }
                 val mostCollected = async { section { statsRepository.getMostCollected(LIMIT_STATS) } }
                 val releases = async { section { loadReleases(matureOptIn) } }
