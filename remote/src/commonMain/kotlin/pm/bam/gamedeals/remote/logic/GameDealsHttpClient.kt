@@ -26,8 +26,8 @@ import kotlinx.serialization.json.Json
  * logging, and the per-source base URL.
  *
  * [maxConcurrency] (when non-null) installs a [Semaphore]-backed concurrency cap;
- * [retryOnTooManyRequests] installs a 429 and dropped-connection exponential-backoff retry, and
- * [retryOnTransientFailures] widens that retry to timeouts and 5xx. All opt-in so the bare factory is
+ * [retryOnTooManyRequests] installs a 429 and dropped-connection exponential-backoff retry (so only for requests that
+ * are safe to repeat), and [retryOnTransientFailures] widens that retry to timeouts and 5xx. All opt-in so the bare factory is
  * unaffected, while community feeds like GamerPower can match the resilience the ITAD/IGDB clients
  * configure inline.
  *
@@ -58,8 +58,9 @@ fun gameDealsHttpClient(
             install(GameDealsConcurrencyLimiter) { permits = maxConcurrency }
         }
 
-        // Opt-in 429 retry: a throttled request was not processed, so retrying any method is safe.
-        // Honors the server's Retry-After header, otherwise backs off exponentially.
+        // Opt-in 429 retry: a throttled request was not processed, so retrying any method is safe. It also retries a
+        // dropped connection, which can repeat a request the server already handled: fine for the GETs that use it today
+        // (GamerPower), not for a mutation. Honors the server's Retry-After header, otherwise backs off exponentially.
         //
         // [retryOnTransientFailures] additionally weathers timeouts, dropped connections and 5xx. Only
         // enable it for idempotent endpoints — a token grant, not a mutation. Without it a single flaky
