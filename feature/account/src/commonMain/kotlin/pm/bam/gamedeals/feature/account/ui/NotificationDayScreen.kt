@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,6 +31,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,6 +110,15 @@ private fun NotificationDayScreenContent(
     onOpenGame: (gameId: String) -> Unit,
     onChangeRegion: () -> Unit = {},
 ) {
+    val listState = rememberLazyListState()
+    // Viewing a game's card is the per-game read action: a card counts once it is actually on screen. An effect in the
+    // card itself also ran for cards the list composed ahead of time, below the fold.
+    val currentOnGameViewed by rememberUpdatedState(onGameViewed)
+    LaunchedEffect(listState, data.games) {
+        val gameIds = data.games.mapTo(HashSet()) { it.gameId }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+            .collect { keys -> keys.filter { it in gameIds }.forEach(currentOnGameViewed) }
+    }
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
@@ -142,6 +154,7 @@ private fun NotificationDayScreenContent(
                 }
 
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
                     contentPadding = PaddingValues(GameDealsCustomTheme.spacing.medium),
                     verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
@@ -158,8 +171,6 @@ private fun NotificationDayScreenContent(
                         item(key = "region-note") { RegionNoteCard(note = note, onChangeRegion = onChangeRegion) }
                     }
                     items(data.games, key = { it.gameId }) { game ->
-                        // Viewing a game's card is the per-game read action — fires once the card composes.
-                        LaunchedEffect(game.gameId) { onGameViewed(game.gameId) }
                         GameDealCard(game = game, onOpenGame = { onOpenGame(game.gameId) })
                     }
                 }
