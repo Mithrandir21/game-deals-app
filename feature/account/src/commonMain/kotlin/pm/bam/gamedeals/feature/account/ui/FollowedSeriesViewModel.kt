@@ -106,6 +106,9 @@ internal class FollowedSeriesViewModel(
     /** The latest on-sale snapshot (cached on open, recomputed on pull-to-refresh). */
     private val snapshot = MutableStateFlow<Map<Long, Pair<Int, String>>>(emptyMap())
 
+    // Bumped by pull-to-refresh, so a series that failed to load is tried again even when the sales haven't changed.
+    private val reloads = MutableStateFlow(0)
+
     init {
         viewModelScope.launch {
             val saved = runCatching { snapshotStore.get() }.getOrDefault(emptyList())
@@ -121,7 +124,8 @@ internal class FollowedSeriesViewModel(
                 snapshot,
                 collectionRepository.observeCollectionIds(),
                 accountRepository.observeAuthState(),
-            ) { followed, sales, ownedIds, auth -> Inputs(followed, sales, ownedIds, auth is AuthState.LoggedIn) }
+                reloads,
+            ) { followed, sales, ownedIds, auth, _ -> Inputs(followed, sales, ownedIds, auth is AuthState.LoggedIn) }
                 .collect { (followed, sales, ownedIds, loggedIn) ->
                     val items = followed
                         .sortedByDescending { it.addedAtMs }
@@ -170,6 +174,7 @@ internal class FollowedSeriesViewModel(
                 runCatching { snapshotStore.replace(onSale) }
                 snapshot.value = onSale.associate { it.igdbGameId to (it.cutPercent to it.priceDenominated) }
             }
+            reloads.update { it + 1 }
             uiState.update { it.copy(refreshing = false) }
         }
     }

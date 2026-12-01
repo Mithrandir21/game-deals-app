@@ -207,6 +207,26 @@ class FollowedSeriesViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun pull_to_refresh_tries_a_series_that_failed_to_load_again() = runTest {
+        every { accountRepository.observeAuthState() } returns flowOf(AuthState.LoggedIn(username = "u"))
+        every { followedRepository.observeFollowed() } returns flowOf(listOf(franchise(1L, "Halo", addedAtMs = 0L)))
+        var calls = 0
+        everySuspend { igdbRepository.fetchFranchiseGames(any(), any()) } calls {
+            calls++
+            if (calls == 1) error("offline") else listOf(igdbGame(10L, "Halo 5"))
+        }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.items.single().games.isEmpty())
+
+        vm.refresh() // the sales come back unchanged
+        advanceUntilIdle()
+
+        assertEquals(1, vm.uiState.value.items.single().games.size)
+    }
+
+    @Test
     fun members_without_a_steam_id_are_excluded_from_the_backlog_count() = runTest {
         every { accountRepository.observeAuthState() } returns flowOf(AuthState.LoggedIn(username = "u"))
         every { followedRepository.observeFollowed() } returns flowOf(listOf(franchise(1L, "Halo", addedAtMs = 0L)))
