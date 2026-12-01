@@ -35,6 +35,15 @@ kotlin {
                 implementation(libs.coroutines.testing)
             }
         }
+
+        // The encrypted store needs the real Android Keystore, so its tests run on a device. The library convention
+        // plugin turns device tests on once `src/androidDeviceTest/` exists but leaves the dependencies to the module.
+        val androidDeviceTest by getting {
+            dependencies {
+                implementation(libs.androidx.junit)
+                implementation(libs.androidx.runner)
+            }
+        }
     }
 }
 

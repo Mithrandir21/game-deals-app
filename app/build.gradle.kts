@@ -260,7 +260,7 @@ dependencies {
 // device tests, so one run per phone covers everything. Off by default, so CI and local runs are unchanged.
 // ModuleKoinListener (androidTest) gives those tests the Koin-free start they expect.
 val allDeviceTestModules = listOf(
-    ":common:ui", ":feature:account", ":feature:bundles", ":feature:deals", ":feature:discover", ":feature:game",
+    ":common", ":common:ui", ":feature:account", ":feature:bundles", ":feature:deals", ":feature:discover", ":feature:game",
     ":feature:giveaways", ":feature:home", ":feature:onboarding", ":feature:store", ":feature:webview",
 )
 if (providers.gradleProperty("gamedeals.allDeviceTests").orNull == "true") {
