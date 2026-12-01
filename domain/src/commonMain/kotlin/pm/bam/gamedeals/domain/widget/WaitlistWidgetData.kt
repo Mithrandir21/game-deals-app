@@ -59,7 +59,9 @@ fun buildWaitlistWidgetData(
     return WaitlistWidgetData(
         signedIn = true,
         loaded = true,
-        waitlistCount = items.size,
+        // The waitlist itself, not the priced rows: a game added since the snapshot was priced has no row yet, and a
+        // first game would otherwise read as an empty waitlist.
+        waitlistCount = waitlistedIds.size,
         deals = onSale.take(MAX_WAITLIST_WIDGET_DEALS).map { item ->
             WaitlistWidgetDeal(
                 gameId = item.gameId,
