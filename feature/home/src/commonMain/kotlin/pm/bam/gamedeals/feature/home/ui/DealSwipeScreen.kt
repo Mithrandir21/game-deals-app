@@ -254,6 +254,9 @@ internal fun DealSwipeContent(
                     body = stringResource(if (state.itadBusy) Res.string.deal_swipe_itad_busy else Res.string.deal_swipe_failed),
                     action = stringResource(Res.string.deal_swipe_retry),
                     onAction = onRetry,
+                    // The last swipe can still be taken back when the next page fails to load.
+                    secondaryAction = stringResource(Res.string.deal_swipe_undo).takeIf { state.canUndo },
+                    onSecondaryAction = onUndo,
                 )
                 Status.SIGNED_OUT -> SwipeMessage(
                     title = null,
@@ -695,6 +698,8 @@ private fun SwipeMessage(
     onAction: () -> Unit,
     note: String? = null,
     outlinedAction: Boolean = false,
+    secondaryAction: String? = null,
+    onSecondaryAction: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.widthIn(max = CARD_MAX_WIDTH).padding(GameDealsCustomTheme.spacing.large),
@@ -709,5 +714,6 @@ private fun SwipeMessage(
         action?.let {
             if (outlinedAction) OutlinedButton(onClick = onAction) { Text(it) } else Button(onClick = onAction) { Text(it) }
         }
+        secondaryAction?.let { OutlinedButton(onClick = onSecondaryAction) { Text(it) } }
     }
 }

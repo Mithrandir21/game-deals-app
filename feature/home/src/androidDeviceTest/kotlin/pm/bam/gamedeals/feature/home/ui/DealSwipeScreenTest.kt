@@ -231,6 +231,16 @@ class DealSwipeScreenTest {
     }
 
     @Test
+    fun a_failed_next_page_still_offers_undo_for_the_last_swipe() {
+        val set = show(State(status = Status.FAILED))
+        composeTestRule.onNodeWithText("Undo last swipe").assertDoesNotExist()
+
+        set(State(status = Status.FAILED, canUndo = true))
+        composeTestRule.onNodeWithText("Undo last swipe").performClick()
+        assertEquals(1, undos)
+    }
+
+    @Test
     fun a_failed_load_offers_a_retry_and_signed_out_offers_sign_in() {
         val set = show(State(status = Status.FAILED))
         composeTestRule.onNodeWithText("Try again").performClick()
