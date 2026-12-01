@@ -42,12 +42,19 @@ fun isBelowMinimum(current: String, minimum: String): Boolean {
 
 private class ParsedVersion(val numbers: List<Long>, val preRelease: List<String>)
 
+private val NUMERIC = Regex("[0-9]+")
+
+/** Semver's identifier characters (§9, §10). Anything else after the core is a typo, not a version. */
+private val IDENTIFIER = Regex("[0-9A-Za-z-]+")
+
 private fun parseVersion(raw: String): ParsedVersion? {
     val trimmed = raw.trim().removePrefix("v").removePrefix("V")
     if (trimmed.isEmpty()) return null
 
-    // Build metadata carries no precedence (semver §10), so drop it before anything else.
+    // Build metadata carries no precedence (semver §10), so drop it before anything else. It still has to be well
+    // formed: "1.2.3+" or "1.2.3+@" is a typo, and a typo'd minimum must not gate anyone.
     val withoutBuild = trimmed.substringBefore('+')
+    if (trimmed.contains('+') && trimmed.substringAfter('+').split('.').any { !IDENTIFIER.matches(it) }) return null
     val core = withoutBuild.substringBefore('-')
     // Distinguish "no pre-release at all" from "a '-' followed by nothing": the latter is malformed, and
     // silently treating "1.2.3-" as "1.2.3" would let a typo'd minimum version gate users it shouldn't.
@@ -60,8 +67,9 @@ private fun parseVersion(raw: String): ParsedVersion? {
     }
 
     val preReleaseParts = if (hasPreRelease) withoutBuild.substringAfter('-').split('.') else emptyList()
-    // A trailing or doubled '-' produces an empty identifier, which is not a version we should guess at.
-    if (preReleaseParts.any { it.isEmpty() }) return null
+    // A trailing or doubled '-' produces an empty identifier, which is not a version we should guess at; nor are
+    // characters semver doesn't allow ("1.2.3-be ta").
+    if (preReleaseParts.any { !IDENTIFIER.matches(it) }) return null
 
     return ParsedVersion(numbers, preReleaseParts)
 }
@@ -81,8 +89,9 @@ private fun comparePreRelease(a: List<String>, b: List<String>): Int {
 }
 
 private fun comparePreReleaseIdentifier(a: String, b: String): Int {
-    val aNum = a.toLongOrNull()
-    val bNum = b.toLongOrNull()
+    // Numeric means digits only: toLongOrNull alone would also read "-5" as a number, where semver calls it text.
+    val aNum = a.takeIf { NUMERIC.matches(it) }?.toLongOrNull()
+    val bNum = b.takeIf { NUMERIC.matches(it) }?.toLongOrNull()
     return when {
         aNum != null && bNum != null -> aNum.compareTo(bNum)
         // Numeric identifiers always have lower precedence than alphanumeric ones.

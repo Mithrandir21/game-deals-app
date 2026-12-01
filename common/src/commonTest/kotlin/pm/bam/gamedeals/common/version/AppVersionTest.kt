@@ -75,6 +75,7 @@ class AppVersionTest {
         assertOrdered("1.0.0-alpha.9", "1.0.0-alpha.10")   // numeric, not lexical
         assertOrdered("1.0.0-1", "1.0.0-alpha")            // numeric sorts below alphanumeric
         assertOrdered("1.0.0-alpha", "1.0.0-alpha.1")      // prefix loses to the longer list
+        assertOrdered("1.0.0-alpha.1", "1.0.0-alpha.-5")   // "-5" is text, not a negative number
     }
 
     @Test
@@ -89,6 +90,11 @@ class AppVersionTest {
             "1.2.3-a..b",   // empty identifier inside the pre-release
             "-1.2.3",       // no numeric core at all
             "1.-2.3",
+            "1.2.3+",       // empty build metadata
+            "1.2.3+@",      // build metadata semver doesn't allow
+            "1.2.3+a..b",
+            "1.2.3-be ta",  // pre-release characters semver doesn't allow
+            "1.2.3-\u03b2",
         ).forEach { assertNull(compareVersions(it, "1.0.0"), "expected null for '$it'") }
     }
 
