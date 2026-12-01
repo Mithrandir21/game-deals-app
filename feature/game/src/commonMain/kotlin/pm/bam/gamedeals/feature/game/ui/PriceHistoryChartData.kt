@@ -104,7 +104,12 @@ private fun downsamplePrevailingPerBucket(points: List<PricePoint>, bucketDays: 
 
     val keep = LinkedHashSet(byBucket.values)
     keep += points.first() // preserve the window-start anchor so the line has no left gap
-    lowestPoint(points)?.let { keep += it } // the all-time-low still shows (its highlight dot)
+    lowestPoint(points)?.let { low ->
+        keep += low // the all-time-low still shows (its highlight dot)
+        // ...and the price it went back to: the line holds each price until the next kept point, so without
+        // this a one-day low would look like it lasted until the end of its bucket.
+        points.getOrNull(points.indexOf(low) + 1)?.let { keep += it }
+    }
     keep += points.last() // keep the true latest point so "now" / the current marker is accurate
     return keep.sortedBy { it.timestampEpochMs }
 }

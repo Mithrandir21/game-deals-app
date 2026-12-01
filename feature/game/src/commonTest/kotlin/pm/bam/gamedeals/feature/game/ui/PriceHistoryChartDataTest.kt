@@ -123,6 +123,16 @@ class PriceHistoryChartDataTest {
     }
 
     @Test
+    fun ALL_downsampling_keeps_the_price_the_all_time_low_went_back_to() {
+        // A one-day low on day 2, back to $50 on day 3, all inside one 30-day bucket. Without day 3 the
+        // step line would hold $10 until day 29.
+        val points = listOf(pt(0, 50.0), pt(2, 10.0), pt(3, 50.0), pt(29, 45.0))
+        val result = windowedPriceHistory(points, PriceHistoryRange.ALL, now)
+
+        assertTrue(result.any { it.timestampEpochMs.toEpochDay() == 3L && it.priceValue == 50.0 }, "$result")
+    }
+
+    @Test
     fun ALL_downsampling_samples_the_prevailing_price_not_the_period_low() {
         // Flat $60 history with a transient mid-bucket sale to $40 that is NOT the all-time-low
         // (a deeper $10 low sits elsewhere). The prevailing-price sampling must keep the bucket's
