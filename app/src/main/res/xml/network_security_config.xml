@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every connection the app makes is HTTPS, so plain HTTP is refused. The debug build replaces this file to let event
+     rehearsals reach a local Worker; NetworkSecurityConfigTest keeps both files honest. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

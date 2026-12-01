@@ -283,3 +283,11 @@ if (providers.gradleProperty("gamedeals.allDeviceTests").orNull == "true") {
         }
     }
 }
+
+// Some host tests read the manifest and XML resources straight from source (shortcuts, network security config). Declaring
+// them as inputs makes an edit to those files rerun the tests instead of leaving a stale up-to-date pass.
+tasks.withType<Test>().configureEach {
+    inputs.files("src/main/AndroidManifest.xml", "src/main/res/xml", "src/debug/res/xml")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("sourceXmlReadByTests")
+}
