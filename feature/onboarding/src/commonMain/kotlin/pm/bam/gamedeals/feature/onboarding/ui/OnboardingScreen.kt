@@ -256,7 +256,13 @@ private fun OnboardingContent(
                 pageCount = ONBOARDING_PAGE_COUNT,
                 canAdvance = consentGateOpen,
                 onBack = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
-                onNext = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+                onNext = {
+                    // From where the pager is heading, and never past an undecided notifications step: a second tap
+                    // before the first scroll lands would otherwise skip it while the gate still reads the old page.
+                    val next = (pagerState.targetPage + 1)
+                        .let { if (notificationsDecided) it else it.coerceAtMost(ONBOARDING_NOTIFICATIONS_PAGE) }
+                    scope.launch { pagerState.animateScrollToPage(next) }
+                },
             )
         }
     }
