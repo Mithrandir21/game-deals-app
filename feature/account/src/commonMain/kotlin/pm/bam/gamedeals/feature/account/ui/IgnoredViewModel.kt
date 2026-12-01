@@ -40,14 +40,16 @@ internal class IgnoredViewModel(
                 }
                 // Fetch full entries only when the cache doesn't already cover the live set (login, or a game
                 // added elsewhere). A removal just re-filters the cache below — no network call.
+                var failed = false
                 if (!entries.keys.containsAll(ids)) {
                     if (entries.isEmpty()) uiState.update { it.copy(loading = true) }
-                    entries = runCatchingLogged(logger) { ignoredRepository.getIgnored() }
-                        .getOrElse { emptyList() }
-                        .associate { it.gameId to GameListItem(it.gameId, it.title, it.artwork.thumbnail) }
+                    // A failed fetch keeps the games already known, and says the list may be incomplete.
+                    runCatchingLogged(logger) { ignoredRepository.getIgnored() }
+                        .onSuccess { fetched -> entries = fetched.associate { it.gameId to GameListItem(it.gameId, it.title, it.artwork.thumbnail) } }
+                        .onFailure { failed = true }
                 }
                 uiState.update {
-                    it.copy(loading = false, items = entries.values.filter { item -> item.gameId in ids }.toImmutableList())
+                    it.copy(loading = false, loadFailed = failed, items = entries.values.filter { item -> item.gameId in ids }.toImmutableList())
                 }
             }
         }

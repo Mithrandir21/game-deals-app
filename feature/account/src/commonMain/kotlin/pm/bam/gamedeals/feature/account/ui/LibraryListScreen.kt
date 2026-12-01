@@ -115,6 +115,8 @@ internal data class GameListItem(
 internal data class GameListState(
     val loading: Boolean = false,
     val items: ImmutableList<GameListItem> = persistentListOf(),
+    /** The last load failed, so [items] may be missing games. */
+    val loadFailed: Boolean = false,
 )
 
 @Composable

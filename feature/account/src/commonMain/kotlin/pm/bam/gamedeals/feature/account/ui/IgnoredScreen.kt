@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +53,7 @@ import pm.bam.gamedeals.feature.account.generated.resources.Res
 import pm.bam.gamedeals.feature.account.generated.resources.account_ignored_empty
 import pm.bam.gamedeals.feature.account.generated.resources.account_ignored_unignore
 import pm.bam.gamedeals.feature.account.generated.resources.account_ignored_unignore_cd
+import pm.bam.gamedeals.feature.account.generated.resources.account_list_load_failed
 import pm.bam.gamedeals.feature.account.generated.resources.account_list_loading
 import pm.bam.gamedeals.feature.account.generated.resources.account_navigation_back
 import pm.bam.gamedeals.feature.account.generated.resources.account_row_ignored
@@ -109,8 +111,9 @@ private fun IgnoredScreenContent(
 
                 state.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringResource(Res.string.account_ignored_empty),
-                        modifier = Modifier.politeLiveRegion(),
+                        text = stringResource(if (state.loadFailed) Res.string.account_list_load_failed else Res.string.account_ignored_empty),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.politeLiveRegion().padding(horizontal = GameDealsCustomTheme.spacing.large),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
