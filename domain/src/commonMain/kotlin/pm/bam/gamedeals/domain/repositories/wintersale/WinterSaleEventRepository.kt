@@ -1,8 +1,7 @@
 package pm.bam.gamedeals.domain.repositories.wintersale
 
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.ExperimentalTime
-import kotlin.time.Instant
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,6 +15,9 @@ import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.logging.error
 import pm.bam.gamedeals.logging.warn
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 data class WinterSaleEventPayload(val body: String, val serverDateEpochMillis: Long?)
 
@@ -74,7 +76,13 @@ internal class WinterSaleEventRepositoryImpl(
     // One report per process: every Home open checks the document, and a bad one is the same fault each time.
     private var reportedBadDocument = false
 
-    override suspend fun refresh(): WinterSaleEventState {
+    // One check at a time, so the document saved last is the one fetched last: an older "on" answer that arrives
+    // late can't overwrite a newer "off", which the app would then show offline.
+    private val refreshing = Mutex()
+
+    override suspend fun refresh(): WinterSaleEventState = refreshing.withLock { refreshNow() }
+
+    private suspend fun refreshNow(): WinterSaleEventState {
         // The real and test documents keep separate caches and event IDs, so switching never mixes them.
         val document = if (testModeOn()) TEST_DOCUMENT else REAL_DOCUMENT
         val response = try {
