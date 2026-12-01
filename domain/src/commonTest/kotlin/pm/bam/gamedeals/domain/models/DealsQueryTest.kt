@@ -28,6 +28,13 @@ class DealsQueryTest {
     }
 
     @Test
+    fun a_query_without_a_direction_uses_its_own_field_s_default() {
+        DealsSortField.entries.forEach { field ->
+            assertEquals(field.defaultDirection, DealsQuery(sortField = field).sortDirection, "$field")
+        }
+    }
+
+    @Test
     fun every_field_default_direction_matches_the_website() {
         // Only these three fields default to ascending on the website; the rest default to descending.
         val ascendingByDefault = setOf(DealsSortField.Price, DealsSortField.Expiry, DealsSortField.Popular)
