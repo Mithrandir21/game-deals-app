@@ -22,6 +22,7 @@
     <!-- New-release rows carry only a title (no current deal); the neutral chip stands in for a price. -->
     <string name="home_screen_release_upcoming">Upcoming</string>
     <string name="home_screen_release_row_description">%1$s, upcoming</string>
+    <string name="home_screen_new_release_row_description">%1$s, new release</string>
 
     <string name="home_screen_giveaways_label">Giveaways</string>
     <string name="home_screen_all_giveaways_label">View All Giveaways</string>

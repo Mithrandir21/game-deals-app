@@ -114,6 +114,7 @@ import pm.bam.gamedeals.feature.home.generated.resources.home_screen_loading_ind
 import pm.bam.gamedeals.feature.home.generated.resources.home_screen_most_anticipated_label
 import pm.bam.gamedeals.feature.home.generated.resources.home_screen_most_collected_label
 import pm.bam.gamedeals.feature.home.generated.resources.home_screen_most_waitlisted_label
+import pm.bam.gamedeals.feature.home.generated.resources.home_screen_new_release_row_description
 import pm.bam.gamedeals.feature.home.generated.resources.home_screen_new_releases_label
 import pm.bam.gamedeals.feature.home.generated.resources.home_screen_ranked_game_description
 import pm.bam.gamedeals.feature.home.generated.resources.home_screen_ranked_game_description_no_price
@@ -700,12 +701,12 @@ private fun HomeFeed(
                     key = { it.title },
                     contentType = CONTENT_TYPE_RELEASE,
                 ) { release, cellModifier ->
+                    // Already released (the query asks for past release dates), so no "Upcoming" chip here.
                     DealListRow(
                         title = release.title,
-                        contentDescription = stringResource(Res.string.home_screen_release_row_description, release.title),
+                        contentDescription = stringResource(Res.string.home_screen_new_release_row_description, release.title),
                         onClick = { onPeekRelease(release.title, release.image) },
                         imageUrl = release.image,
-                        neutralChip = upcomingChip,
                         modifier = cellModifier,
                     )
                 }
