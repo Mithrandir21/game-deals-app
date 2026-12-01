@@ -151,7 +151,8 @@ internal class WaitlistListViewModel(
                 if (content.snapshot != null && !content.snapshotCoversIds()) refresh()
                 uiState.update {
                     it.copy(
-                        loading = content.ids.isNotEmpty() && content.snapshot == null,
+                        // Not after a failed first load: nothing else would end the spinner.
+                        loading = content.ids.isNotEmpty() && content.snapshot == null && !it.refreshFailed,
                         sort = content.sort,
                         rows = content.rows(),
                     )

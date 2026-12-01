@@ -4,7 +4,9 @@ package pm.bam.gamedeals.feature.account.ui
 
 import dev.mokkery.MockMode
 import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
 import dev.mokkery.every
+import dev.mokkery.everySuspend
 import dev.mokkery.mock
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
@@ -118,6 +120,21 @@ class WaitlistListViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         assertEquals(listOf("a"), vm.uiState.value.rows.map { it.gameId })
+    }
+
+    @Test
+    fun a_failed_first_load_does_not_spin_again_when_the_sort_changes() = runTest {
+        stubs(snapshot = null, ids = setOf("a"))
+        everySuspend { waitlistRepository.refreshWaitlistDisplay() } throws IllegalStateException("offline")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.loading)
+
+        vm.setSort(WaitlistSort.BIGGEST_DISCOUNT)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.loading)
+        assertTrue(vm.uiState.value.refreshFailed)
     }
 
     @Test

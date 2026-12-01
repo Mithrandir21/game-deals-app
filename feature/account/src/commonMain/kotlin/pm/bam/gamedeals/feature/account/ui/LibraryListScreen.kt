@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +78,7 @@ import pm.bam.gamedeals.feature.account.generated.resources.Res
 import pm.bam.gamedeals.feature.account.generated.resources.account_collection_empty
 import pm.bam.gamedeals.feature.account.generated.resources.account_collection_sort_recently_added
 import pm.bam.gamedeals.feature.account.generated.resources.account_collection_sort_title
+import pm.bam.gamedeals.feature.account.generated.resources.account_list_load_failed
 import pm.bam.gamedeals.feature.account.generated.resources.account_list_loading
 import pm.bam.gamedeals.feature.account.generated.resources.account_list_refresh_failed
 import pm.bam.gamedeals.feature.account.generated.resources.account_list_sort
@@ -291,7 +293,13 @@ private fun LibraryScaffold(
                 }
 
                 isEmpty -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                    Text(text = emptyText, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.politeLiveRegion())
+                    // With nothing saved, a failed load says so rather than calling the list empty.
+                    Text(
+                        text = if (refreshFailed) stringResource(Res.string.account_list_load_failed) else emptyText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.politeLiveRegion().padding(horizontal = GameDealsCustomTheme.spacing.large),
+                    )
                 }
 
                 else -> Column(Modifier.fillMaxSize().padding(innerPadding)) {
