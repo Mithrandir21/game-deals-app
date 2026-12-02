@@ -93,6 +93,70 @@ final class SaleCalendarTests: XCTestCase {
         XCTAssertEqual(SaleCalendar.liveActivitySale([later, sooner], at: now), sooner)
     }
 
+    func test_a_well_formed_sales_file_reads_its_dates_and_kinds() throws {
+        let sales = try XCTUnwrap(SaleCalendar.decode(Data(
+            #"""
+            {"schemaVersion": 1, "sales": [
+              {"id": "steam-winter", "store": "Steam", "name": "Steam Winter Sale", "kind": "big", "start": "2026-12-17T18:00:00Z", "end": "2027-01-04T18:00:00Z"},
+              {"id": "rhythm", "store": "Steam", "name": "Rhythm Fest", "kind": "fest", "start": "2027-03-08T18:00:00Z", "end": "2027-03-15T17:00:00Z"}
+            ]}
+            """#.utf8
+        )))
+
+        XCTAssertEqual(sales, [
+            StoreSale(id: "steam-winter", store: "Steam", name: "Steam Winter Sale", start: date("2026-12-17T18:00:00Z"), end: date("2027-01-04T18:00:00Z"), kind: .big),
+            StoreSale(id: "rhythm", store: "Steam", name: "Rhythm Fest", start: date("2027-03-08T18:00:00Z"), end: date("2027-03-15T17:00:00Z"), kind: .fest),
+        ])
+    }
+
+    func test_a_sale_with_no_kind_or_an_unknown_kind_counts_as_big() throws {
+        let sales = try XCTUnwrap(SaleCalendar.decode(Data(
+            #"""
+            {"schemaVersion": 1, "sales": [
+              {"id": "none", "store": "GOG", "name": "No Kind", "start": "2027-01-01T00:00:00Z", "end": "2027-01-02T00:00:00Z"},
+              {"id": "mega", "store": "GOG", "name": "Mega", "kind": "mega", "start": "2027-01-01T00:00:00Z", "end": "2027-01-02T00:00:00Z"}
+            ]}
+            """#.utf8
+        )))
+
+        XCTAssertEqual(sales.map(\.kind), [.big, .big])
+    }
+
+    func test_a_malformed_sales_file_cannot_be_read() {
+        XCTAssertNil(SaleCalendar.decode(Data("not json".utf8)))
+        XCTAssertNil(SaleCalendar.decode(Data(#"{"schemaVersion": 1, "sales": "soon"}"#.utf8)))
+    }
+
+    func test_a_sales_file_of_another_schema_cannot_be_read() {
+        XCTAssertNil(SaleCalendar.decode(Data(#"{"schemaVersion": 2, "sales": []}"#.utf8)))
+    }
+
+    func test_a_sale_with_a_bad_date_reversed_dates_or_a_blank_name_is_skipped_and_the_rest_are_kept() throws {
+        let sales = try XCTUnwrap(SaleCalendar.decode(Data(
+            #"""
+            {"schemaVersion": 1, "sales": [
+              {"id": "bad-date", "store": "Steam", "name": "Bad Date", "start": "17 December", "end": "2027-01-04T18:00:00Z"},
+              {"id": "reversed", "store": "Steam", "name": "Reversed", "start": "2027-01-04T18:00:00Z", "end": "2026-12-17T18:00:00Z"},
+              {"id": "blank", "store": "Steam", "name": "  ", "start": "2026-12-17T18:00:00Z", "end": "2027-01-04T18:00:00Z"},
+              {"id": "good", "store": "Steam", "name": "Good", "start": "2026-12-17T18:00:00Z", "end": "2027-01-04T18:00:00Z"}
+            ]}
+            """#.utf8
+        )))
+
+        XCTAssertEqual(sales.map(\.id), ["good"])
+    }
+
+    func test_a_sale_missing_a_field_makes_the_whole_file_unreadable() {
+        let file = #"""
+            {"schemaVersion": 1, "sales": [
+              {"id": "no-end", "store": "Steam", "name": "No End", "start": "2026-12-17T18:00:00Z"},
+              {"id": "good", "store": "Steam", "name": "Good", "start": "2026-12-17T18:00:00Z", "end": "2027-01-04T18:00:00Z"}
+            ]}
+            """#
+
+        XCTAssertNil(SaleCalendar.decode(Data(file.utf8)))
+    }
+
     private func sale(_ id: String, startsIn offset: TimeInterval, lasts duration: TimeInterval, kind: SaleKind = .big) -> StoreSale {
         let start = now.addingTimeInterval(offset)
         return StoreSale(id: id, store: "Steam", name: id, start: start, end: start.addingTimeInterval(duration), kind: kind)
@@ -101,4 +165,6 @@ final class SaleCalendarTests: XCTestCase {
     private func days(_ count: Double) -> TimeInterval { count * 24 * 60 * 60 }
 
     private func hours(_ count: Double) -> TimeInterval { count * 60 * 60 }
+
+    private func date(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
 }
