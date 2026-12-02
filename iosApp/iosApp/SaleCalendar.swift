@@ -51,6 +51,9 @@ enum SaleCalendar {
     /// A fest gives way to a big sale starting within this long.
     static let bigSaleLead: TimeInterval = 7 * 24 * 60 * 60
 
+    /// Apple ends a Live Activity after eight hours, so one starts only within this long of a sale's end.
+    static let liveActivityWindow: TimeInterval = 8 * 60 * 60
+
     /// The sales from the Worker, else the dates built into the app; nil only when neither can be read.
     static func load() async -> [StoreSale]? {
         if let fetched = await fetch() { return fetched }
@@ -107,6 +110,14 @@ enum SaleCalendar {
         }
         if let fest = running(.fest) { return .running(fest) }
         return upcoming.min(by: { $0.start < $1.start }).map { .upcoming($0) }
+    }
+
+    /// The sale a lock-screen countdown is for: the big sale the countdown shows as running, once it ends within
+    /// `liveActivityWindow`. Nil otherwise, including for fests.
+    static func liveActivitySale(_ sales: [StoreSale], at now: Date) -> StoreSale? {
+        guard case .running(let sale)? = countdown(sales, at: now), sale.kind == .big,
+              sale.end.timeIntervalSince(now) <= liveActivityWindow else { return nil }
+        return sale
     }
 }
 

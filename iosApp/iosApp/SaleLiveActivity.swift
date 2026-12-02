@@ -12,9 +12,6 @@ import ActivityKit
 /// countdown after a newer one turned it off.
 @MainActor
 enum SaleLiveActivity {
-    /// Apple ends a Live Activity after eight hours, so start only within that window.
-    static let window: TimeInterval = 8 * 60 * 60
-
     private static var refreshTask: Task<Void, Never>?
     private static var generation = 0
 
@@ -45,9 +42,7 @@ enum SaleLiveActivity {
         }
         guard on, stillCurrent(), ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         guard let sales = await SaleCalendar.load(), stillCurrent(), SaleCountdownSwitch.saved,
-              case .running(let sale)? = SaleCalendar.countdown(sales, at: now),
-              sale.kind == .big,
-              sale.end.timeIntervalSince(now) <= window,
+              let sale = SaleCalendar.liveActivitySale(sales, at: now),
               !Activity<SaleCountdownAttributes>.activities.contains(where: { $0.attributes.saleId == sale.id })
         else { return }
         // The loads above can take a while; don't start a countdown for a sale that ended meanwhile.

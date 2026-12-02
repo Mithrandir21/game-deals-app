@@ -47,10 +47,58 @@ final class SaleCalendarTests: XCTestCase {
         XCTAssertNil(SaleCalendar.countdown([], at: now))
     }
 
+    func test_a_big_sale_ending_within_eight_hours_gets_a_lock_screen_countdown() {
+        let big = sale("big", startsIn: -days(3), lasts: days(3) + hours(7))
+
+        XCTAssertEqual(SaleCalendar.liveActivitySale([big], at: now), big)
+    }
+
+    func test_a_big_sale_ending_in_exactly_eight_hours_gets_a_lock_screen_countdown() {
+        let big = sale("big", startsIn: -days(3), lasts: days(3) + hours(8))
+
+        XCTAssertEqual(SaleCalendar.liveActivitySale([big], at: now), big)
+    }
+
+    func test_a_big_sale_ending_a_second_after_eight_hours_gets_no_lock_screen_countdown_yet() {
+        let big = sale("big", startsIn: -days(3), lasts: days(3) + hours(8) + 1)
+
+        XCTAssertNil(SaleCalendar.liveActivitySale([big], at: now))
+    }
+
+    func test_a_fest_ending_soon_gets_no_lock_screen_countdown() {
+        let fest = sale("fest", startsIn: -days(3), lasts: days(3) + hours(1), kind: .fest)
+
+        XCTAssertNil(SaleCalendar.liveActivitySale([fest], at: now))
+    }
+
+    func test_with_nothing_running_there_is_no_lock_screen_countdown_even_for_a_short_sale_about_to_start() {
+        let soon = sale("soon", startsIn: hours(1), lasts: hours(2))
+        let over = sale("over", startsIn: -days(2), lasts: days(2) - hours(1))
+
+        XCTAssertNil(SaleCalendar.liveActivitySale([soon, over], at: now))
+    }
+
+    func test_a_running_fest_gets_no_lock_screen_countdown_when_a_big_sale_starts_within_a_week() {
+        let fest = sale("fest", startsIn: -days(3), lasts: days(3) + hours(1), kind: .fest)
+        let big = sale("big", startsIn: hours(2), lasts: hours(3))
+
+        XCTAssertEqual(SaleCalendar.countdown([fest, big], at: now), .upcoming(big))
+        XCTAssertNil(SaleCalendar.liveActivitySale([fest, big], at: now))
+    }
+
+    func test_of_two_big_sales_ending_soon_the_lock_screen_counts_down_the_one_ending_first() {
+        let later = sale("later", startsIn: -days(3), lasts: days(3) + hours(5))
+        let sooner = sale("sooner", startsIn: -days(1), lasts: days(1) + hours(2))
+
+        XCTAssertEqual(SaleCalendar.liveActivitySale([later, sooner], at: now), sooner)
+    }
+
     private func sale(_ id: String, startsIn offset: TimeInterval, lasts duration: TimeInterval, kind: SaleKind = .big) -> StoreSale {
         let start = now.addingTimeInterval(offset)
         return StoreSale(id: id, store: "Steam", name: id, start: start, end: start.addingTimeInterval(duration), kind: kind)
     }
 
     private func days(_ count: Double) -> TimeInterval { count * 24 * 60 * 60 }
+
+    private func hours(_ count: Double) -> TimeInterval { count * 60 * 60 }
 }
