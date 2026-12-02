@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.common.time.Clock
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.db.cache.WaitlistGameIdEntry
 import pm.bam.gamedeals.domain.db.dao.WaitlistDao
@@ -27,6 +28,7 @@ import pm.bam.gamedeals.domain.models.NotificationDetail
 import pm.bam.gamedeals.domain.models.NotificationGame
 import pm.bam.gamedeals.domain.models.ItadUser
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
+import pm.bam.gamedeals.domain.models.WaitlistDisplayItem
 import pm.bam.gamedeals.domain.models.WaitlistDisplaySnapshot
 import pm.bam.gamedeals.domain.models.WaitlistEntry
 import pm.bam.gamedeals.domain.RecordingAnalytics
@@ -56,6 +58,21 @@ class WaitlistRepositoryTest {
         )
         assertEquals(emptyList(), repo.getWaitlist())
         // Logged out: the cached id set is cleared and the observed set is empty (auth-gated).
+        assertEquals(persistentSetOf(), repo.observeWaitlistIds().first())
+    }
+
+    @Test
+    fun a_waitlist_that_arrives_after_its_account_signed_out_is_not_saved_for_the_next_one() = runTest {
+        val auth = FakeAuthTokenStore(access = "token")
+        val dao = FakeWaitlistDao()
+        val repo = repo(
+            FakeAccountSource(waitlist = listOf(WaitlistEntry("alice-game", "A")), onWaitlistFetch = { auth.switchAccount() }),
+            auth,
+            dao,
+        )
+
+        repo.getWaitlist()
+
         assertEquals(persistentSetOf(), repo.observeWaitlistIds().first())
     }
 
@@ -209,6 +226,63 @@ class WaitlistRepositoryTest {
     }
 
     @Test
+    fun a_failed_price_fetch_keeps_each_games_last_known_price_instead_of_blanking_it() = runTest {
+        val source = FakeAccountSource(waitlist = listOf(WaitlistEntry("a", "A"), WaitlistEntry("b", "B")))
+        val deals = mock<DealsSource>(MockMode.autoUnit)
+        var pricesReachable = true
+        everySuspend { deals.fetchBundleGamePrices(any()) } calls { (ids: List<String>) ->
+            if (!pricesReachable) error("ITAD unreachable")
+            ids.map { usdPrice(it, "$5.00") }
+        }
+        val store = FakeWaitlistDisplayStore()
+        val repo = repo(source, FakeAuthTokenStore("token"), FakeWaitlistDao(), dealsSource = deals, displayStore = store)
+        repo.refreshWaitlistDisplay()
+
+        pricesReachable = false
+        repo.refreshWaitlistDisplay()
+
+        val snapshot = repo.observeWaitlistDisplay().first()!!
+        assertEquals(listOf("$5.00", "$5.00"), snapshot.items.map { it.bestPriceDenominated })
+        assertTrue(snapshot.priceFetchIncomplete)
+        assertEquals(snapshot, store.saved)
+    }
+
+    @Test
+    fun a_price_that_came_back_with_no_deal_shows_no_price_even_if_one_was_shown_before() = runTest {
+        val source = FakeAccountSource(waitlist = listOf(WaitlistEntry("a", "A"), WaitlistEntry("b", "B")))
+        val deals = mock<DealsSource>(MockMode.autoUnit)
+        var saleOver = false
+        everySuspend { deals.fetchBundleGamePrices(any()) } calls { (ids: List<String>) ->
+            ids.filter { !saleOver || it == "a" }.map { usdPrice(it, "$5.00") }
+        }
+        val repo = repo(source, FakeAuthTokenStore("token"), FakeWaitlistDao(), dealsSource = deals)
+        repo.refreshWaitlistDisplay()
+
+        saleOver = true
+        repo.refreshWaitlistDisplay()
+
+        val snapshot = repo.observeWaitlistDisplay().first()!!
+        assertEquals("$5.00", snapshot.items.first { it.gameId == "a" }.bestPriceDenominated)
+        assertNull(snapshot.items.first { it.gameId == "b" }.bestPriceDenominated)
+        assertFalse(snapshot.priceFetchIncomplete)
+    }
+
+    @Test
+    fun last_known_prices_from_another_region_are_never_kept() = runTest {
+        val source = FakeAccountSource(waitlist = listOf(WaitlistEntry("a", "A")))
+        val deals = mock<DealsSource>(MockMode.autoUnit)
+        everySuspend { deals.fetchBundleGamePrices(any()) } calls { error("ITAD unreachable") }
+        val store = FakeWaitlistDisplayStore().apply {
+            saved = WaitlistDisplaySnapshot(items = listOf(WaitlistDisplayItem("a", "A", bestPriceDenominated = "£4.00")), regionCode = "GB")
+        }
+        val repo = repo(source, FakeAuthTokenStore("token"), FakeWaitlistDao(), dealsSource = deals, displayStore = store, region = FakeRegionRepository("US"))
+
+        repo.refreshWaitlistDisplay()
+
+        assertNull(repo.observeWaitlistDisplay().first()!!.items.single().bestPriceDenominated)
+    }
+
+    @Test
     fun refresh_when_logged_out_clears_the_display_cache() = runTest {
         val store = FakeWaitlistDisplayStore().apply {
             saved = WaitlistDisplaySnapshot(regionCode = "US", refreshedAtEpochMs = 1L)
@@ -219,6 +293,18 @@ class WaitlistRepositoryTest {
 
         assertNull(store.saved)
         assertTrue(repo.observeWaitlistDisplay().first()!!.items.isEmpty())
+    }
+
+    @Test
+    fun a_locked_keychain_leaves_the_display_unread_instead_of_failing_its_collectors() = runTest {
+        val store = FakeWaitlistDisplayStore().apply { saved = WaitlistDisplaySnapshot(regionCode = "US", refreshedAtEpochMs = 1L) }
+        val auth = FakeAuthTokenStore(access = "token").apply { locked = true }
+        val repo = repo(FakeAccountSource(), auth, FakeWaitlistDao(), displayStore = store)
+
+        assertNull(repo.observeWaitlistDisplay().first())
+
+        auth.locked = false
+        assertEquals(store.saved, repo.observeWaitlistDisplay().first())
     }
 
     private fun repo(
@@ -232,6 +318,12 @@ class WaitlistRepositoryTest {
         clock: Clock = Clock { 0L },
     ) = WaitlistRepositoryImpl(source, auth, dao, analytics, dealsSource, region, displayStore, clock, TestingLoggingListener())
 }
+
+private fun usdPrice(gameId: String, price: String) = BundleGamePrice(
+    gameId = gameId, bestShopName = "Steam", bestPriceValue = 5.0, bestPriceDenominated = price,
+    bestCutPercent = 50, bestRegularDenominated = "$10.00", historicalLowValue = 4.0,
+    historicalLowDenominated = "$4.00", currency = "USD",
+)
 
 private class FakeRegionRepository(private val code: String = "US") : RegionRepository {
     override val supportedCountries: List<Country> = listOf(Country(code, code, "EUR"))
@@ -252,6 +344,7 @@ internal class FakeAccountSource(
     private val collection: List<CollectionEntry> = emptyList(),
     private val ignored: List<IgnoredEntry> = emptyList(),
     private val failWrites: Boolean = false,
+    private val onWaitlistFetch: () -> Unit = {},
 ) : ItadAccountSource {
     val added = mutableListOf<String>()
     val removed = mutableListOf<String>()
@@ -264,7 +357,10 @@ internal class FakeAccountSource(
     }
 
     override suspend fun getUserInfo(): ItadUser = ItadUser("user")
-    override suspend fun getWaitlist(): List<WaitlistEntry> = waitlist.also { waitlistFetches++ }
+    override suspend fun getWaitlist(): List<WaitlistEntry> = waitlist.also {
+        waitlistFetches++
+        onWaitlistFetch()
+    }
     override suspend fun addToWaitlist(gameId: String) = write(added, gameId)
     override suspend fun removeFromWaitlist(gameId: String) = write(removed, gameId)
     override suspend fun getCollection(): List<CollectionEntry> = collection.also { collectionFetches++ }
@@ -283,7 +379,22 @@ internal class FakeAccountSource(
     override suspend fun removeNote(gameId: String) = Unit
 }
 
-internal class FakeAuthTokenStore(private val access: String?) : AuthTokenStore {
+internal class FakeAuthTokenStore(private var access: String?) : AuthTokenStore {
+    private var sessionId = "s1"
+
+    /** The user signs out and another account signs in. */
+    fun switchAccount() {
+        sessionId = "s2"
+        access = "other-token"
+    }
+
+    /** Reads throw, as the iOS Keychain does before first unlock. */
+    var locked = false
+
+    override suspend fun currentSessionId(): String? {
+        if (locked) throw StorageUnavailableException("auth", "locked")
+        return access?.let { sessionId }
+    }
     override fun observeAuthState(): Flow<AuthState> =
         flowOf(if (access != null) AuthState.LoggedIn("user") else AuthState.LoggedOut)
     override suspend fun getAccessToken(): String? = access

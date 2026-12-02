@@ -20,6 +20,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import pm.bam.gamedeals.common.navigation.SearchController
 import pm.bam.gamedeals.common.ui.PreviewDeal
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
@@ -31,10 +32,15 @@ import pm.bam.gamedeals.feature.deals.generated.resources.deals_discover_by_tag
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_filter_button
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_filter_sheet_title
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_screen_empty_label
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_screen_loading_error_msg
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_screen_loading_error_retry
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_search_loading_indicator
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_search_no_results_label
 import pm.bam.gamedeals.feature.deals.ui.DealsViewModel.DealsScreenData
 import pm.bam.gamedeals.feature.deals.ui.DealsViewModel.SearchResultsState
+import pm.bam.gamedeals.testing.ANY_ARG
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls3
 
 /**
  * Device UI coverage for the [DealsScreen] beyond the existing filter-sheet a11y test: the browse list
@@ -109,7 +115,7 @@ class DealsScreenTest {
     fun wideLayoutRendersListAndPeeksOnTap() {
         // Force the tablet list-detail path; the list pane renders in both single- and dual-pane states,
         // so the row assertion is device-width-independent (the split itself is covered by the @Preview).
-        val onPeekGame = mockk<(String, String, String?) -> Unit>(relaxed = true)
+        val onPeekGame = RecordedCalls3<String, String, String?>()
         composeTestRule.setContent {
             GameDealsTheme {
                 DealsContent(
@@ -134,7 +140,7 @@ class DealsScreenTest {
         composeTestRule.onNodeWithText(DEAL_TITLE).assertIsDisplayed()
         composeTestRule.onNodeWithText(DEAL_TITLE).performClick()
 
-        verify(exactly = 1) { onPeekGame(DEAL_GAME_ID, DEAL_TITLE, any()) }
+        onPeekGame.assertCalled(1, DEAL_GAME_ID, DEAL_TITLE, ANY_ARG)
     }
 
     @Test
@@ -146,6 +152,52 @@ class DealsScreenTest {
         setContent()
 
         composeTestRule.onNodeWithText(labels.empty).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageOfOnlyIgnoredGamesStillLoadsTheNextOne() {
+        val ignored = PreviewDeal.copy(dealID = "d1", gameID = "ignored-game")
+        every { viewModel.ignoredIds } returns MutableStateFlow<ImmutableSet<String>>(persistentSetOf("ignored-game"))
+        val state = MutableStateFlow(DealsScreenData(status = DealsScreenData.Status.DATA, deals = persistentListOf(ignored), loadedCount = 1))
+        every { viewModel.uiState } returns state
+
+        setContent()
+        composeTestRule.waitForIdle()
+        verify(exactly = 1) { viewModel.loadNextPage() }
+
+        // The next page held only ignored games too: nothing new on screen, but the feed moved on.
+        state.value = state.value.copy(deals = persistentListOf(ignored, ignored.copy(dealID = "d2")), loadedCount = 2)
+        composeTestRule.waitForIdle()
+
+        verify(exactly = 2) { viewModel.loadNextPage() }
+    }
+
+    @Test
+    fun anEmptyFeedKeepsSavedSearchesReachable() {
+        every { viewModel.uiState } returns MutableStateFlow(
+            DealsScreenData(status = DealsScreenData.Status.DATA, deals = persistentListOf())
+        )
+        val saved = SavedSearch(name = SAVED_NAME, query = SAVED_NAME, filter = DealsFilter(), addedAtMs = 0L)
+        every { viewModel.savedSearches } returns MutableStateFlow<ImmutableList<SavedSearch>>(persistentListOf(saved))
+
+        setContent()
+
+        composeTestRule.onNodeWithText(labels.empty).assertIsDisplayed()
+        composeTestRule.onNodeWithText(SAVED_NAME).assertIsDisplayed().performClick()
+        verify(exactly = 1) { viewModel.applySavedFilter(saved.filter) }
+        SearchController.clear()
+    }
+
+    @Test
+    fun aFailedFirstLoadSaysSoAndOffersRetry() {
+        every { viewModel.uiState } returns MutableStateFlow(DealsScreenData(status = DealsScreenData.Status.ERROR))
+
+        setContent()
+
+        composeTestRule.onNodeWithText(labels.loadError).assertIsDisplayed()
+        composeTestRule.onNodeWithText(labels.retry).performClick()
+
+        verify(exactly = 1) { viewModel.retry() }
     }
 
     @Test
@@ -171,13 +223,13 @@ class DealsScreenTest {
         )
         // The Discover entry point is feature-flagged off by default; enable it so the button renders.
         every { viewModel.discoverEnabled } returns MutableStateFlow(true)
-        val goToDiscover = mockk<() -> Unit>(relaxed = true)
+        val goToDiscover = RecordedCalls0()
 
         setContent(goToDiscover = goToDiscover)
 
         composeTestRule.onNodeWithText(labels.discover).performClick()
 
-        verify(exactly = 1) { goToDiscover() }
+        goToDiscover.assertCalled(1)
     }
 
     @Test
@@ -233,6 +285,8 @@ class DealsScreenTest {
         val discover: String,
         val searchNoResults: String,
         val searchLoading: String,
+        val loadError: String,
+        val retry: String,
     ) {
         companion object {
             @Composable
@@ -243,6 +297,8 @@ class DealsScreenTest {
                 discover = stringResource(Res.string.deals_discover_by_tag),
                 searchNoResults = stringResource(Res.string.deals_search_no_results_label),
                 searchLoading = stringResource(Res.string.deals_search_loading_indicator),
+                loadError = stringResource(Res.string.deals_screen_loading_error_msg),
+                retry = stringResource(Res.string.deals_screen_loading_error_retry),
             )
         }
     }
@@ -252,5 +308,6 @@ class DealsScreenTest {
         const val DEAL_GAME_ID = "111"
         const val SEARCH_TITLE = "Hades"
         const val SEARCH_GAME_ID = "777"
+        const val SAVED_NAME = "metroidvania"
     }
 }

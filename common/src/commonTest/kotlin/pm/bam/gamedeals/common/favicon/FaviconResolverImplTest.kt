@@ -85,4 +85,17 @@ class FaviconResolverImplTest {
         assertEquals("https://www.gog.com/favicon.ico", ref.url)
         assertEquals("brand:gog", ref.cacheKey)
     }
+
+    @Test
+    fun a_domain_that_merely_contains_a_brand_is_not_that_brand() {
+        val roblox = resolver.resolve("https://www.roblox.com/games/1")
+        assertEquals(null, roblox.cacheKey)
+        assertEquals("https://www.roblox.com/favicon.ico", roblox.url)
+        assertEquals(null, resolver.resolve("https://notgog.com/").cacheKey)
+    }
+
+    @Test
+    fun a_port_does_not_hide_the_brand() {
+        assertEquals("brand:steam", resolver.resolve("https://store.steampowered.com:443/app/1").cacheKey)
+    }
 }

@@ -1,13 +1,21 @@
 package pm.bam.gamedeals.feature.game.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -16,27 +24,39 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import org.jetbrains.compose.resources.stringResource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.koin.compose.KoinApplication
+import org.koin.dsl.module
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.GameDetails
+import pm.bam.gamedeals.domain.models.Store
+import pm.bam.gamedeals.domain.repositories.notes.NoteState
 import pm.bam.gamedeals.feature.game.generated.resources.Res
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_message
 import pm.bam.gamedeals.feature.game.generated.resources.game_details_no_match_search_button
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_error
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_stats_empty
+import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_community
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_actions_need_itad
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_collection_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_msg
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_retry
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_favourite_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_ignore_add_action
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_loading_indicator
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_more_actions
 import pm.bam.gamedeals.feature.game.generated.resources.game_screen_navigation_back_button
-import pm.bam.gamedeals.feature.game.generated.resources.game_screen_data_loading_error_retry
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_section_error
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_stats_empty
-import pm.bam.gamedeals.feature.game.generated.resources.game_page_tab_community
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_add_action
+import pm.bam.gamedeals.feature.game.generated.resources.game_screen_note_load_failed
 import pm.bam.gamedeals.feature.game.ui.GamePageViewModel.GamePageData
+import pm.bam.gamedeals.logging.analytics.Analytics
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 
 /**
  * Device UI coverage for the unified [GamePageScreen] (epic #291), expanded from the original title-only
@@ -49,8 +69,8 @@ class GamePageScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: GamePageViewModel = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val onSearchByTitle = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val onSearchByTitle = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -60,12 +80,14 @@ class GamePageScreenTest {
         every { viewModel.isCollected } returns MutableStateFlow(false)
         every { viewModel.isIgnored } returns MutableStateFlow(false)
         every { viewModel.note } returns MutableStateFlow(null)
+        every { viewModel.noteState } returns MutableStateFlow<NoteState>(NoteState.Known(null))
         every { viewModel.followedFranchiseIds } returns MutableStateFlow(emptySet())
         every { viewModel.events } returns MutableSharedFlow<GamePageViewModel.GameUiEvent>().asSharedFlow()
     }
 
-    private fun dataState(title: String = TITLE) = GamePageData.Data(
+    private fun dataState(title: String = TITLE, gameId: String? = "g1") = GamePageData.Data(
         title = title,
+        gameId = gameId,
         deals = SectionState.Loaded(
             GameDetails(
                 info = GameDetails.GameInfo(title = title, steamAppID = null, artwork = GameArtwork(banner300 = "t")),
@@ -88,6 +110,33 @@ class GamePageScreenTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun a_long_store_name_stays_on_one_line_on_a_narrow_phone() {
+        // Found by Test Lab's crawler on a Galaxy A16: "GreenManGaming" broke mid-word onto a second line.
+        val store = Store(storeID = 36, storeName = "GreenManGaming", isActive = true, images = Store.StoreImages("", "", ""))
+        val deal = GameDetails.GameDeal(
+            storeID = 36, dealID = "d", priceValue = 17.21, priceDenominated = "$17.21",
+            retailPriceValue = 29.99, retailPriceDenominated = "$29.99", savings = 43,
+        )
+        every { viewModel.uiState } returns MutableStateFlow(dataState().copy(dealDetails = persistentListOf(StoreDealPair(store, deal))))
+        composeTestRule.setContent {
+            // The store row records click-throughs.
+            KoinApplication(application = { modules(module { single<Analytics> { mockk(relaxed = true) } }) }) {
+                GameDealsTheme {
+                    Box(Modifier.width(360.dp)) {
+                        GamePageScreen(onBack = onBack, goToWeb = { _, _ -> }, onSearchDealsByTitle = onSearchByTitle, viewModel = viewModel)
+                    }
+                }
+            }
+        }
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText("GreenManGaming", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse("the name is cut short", layouts.single().hasVisualOverflow)
     }
 
     @Test
@@ -118,7 +167,7 @@ class GamePageScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     @Test
@@ -128,6 +177,36 @@ class GamePageScreenTest {
         composeTestRule.onNodeWithContentDescription(labels.waitlistAdd).performClick()
 
         verify(exactly = 1) { viewModel.toggleWaitlist() }
+    }
+
+    @Test
+    fun withoutAnItadMatchTheActionsSayWhyInsteadOfActing() {
+        setContent(dataState(gameId = null))
+
+        composeTestRule.onNodeWithContentDescription(labels.waitlistAdd).performClick()
+
+        composeTestRule.onNodeWithText(labels.needsItad).assertIsDisplayed()
+        verify(exactly = 0) { viewModel.toggleWaitlist() }
+    }
+
+    @Test
+    fun theNoteEditorWaitsForTheNoteToLoad() {
+        every { viewModel.noteState } returns MutableStateFlow<NoteState>(NoteState.Loading)
+        setContent(dataState())
+
+        composeTestRule.onNodeWithContentDescription(labels.noteAdd).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aNoteThatCouldNotLoadOffersARetryInsteadOfAnEmptyEditor() {
+        every { viewModel.noteState } returns MutableStateFlow<NoteState>(NoteState.Unavailable)
+        setContent(dataState())
+
+        composeTestRule.onNodeWithContentDescription(labels.noteAdd).performClick()
+        composeTestRule.onNodeWithText(labels.noteLoadFailed).assertIsDisplayed()
+        composeTestRule.onNodeWithText(labels.retry).performClick()
+
+        verify(exactly = 1) { viewModel.retryNote() }
     }
 
     @Test
@@ -150,13 +229,26 @@ class GamePageScreenTest {
     }
 
     @Test
+    fun notFoundStateSaysSoOffersBackAndNothingToRetryOrSave() {
+        setContent(GamePageData.NotFound)
+
+        composeTestRule.onNodeWithText("Game not found").assertIsDisplayed()
+        composeTestRule.onNodeWithText("This game isn't on IsThereAnyDeal any more", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText(labels.errorMsg).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Add to waitlist").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("Go back").performClick()
+        onBack.assertCalled(1)
+    }
+
+    @Test
     fun noMatchStateShowsMessageAndSearches() {
         setContent(GamePageData.NoMatch(TITLE))
 
         composeTestRule.onNodeWithText(labels.searchButton).assertIsDisplayed()
         composeTestRule.onNodeWithText(labels.searchButton).performClick()
 
-        verify(exactly = 1) { onSearchByTitle(TITLE) }
+        onSearchByTitle.assertCalled(1, TITLE)
     }
 
     @Test
@@ -195,6 +287,9 @@ class GamePageScreenTest {
         val statsEmpty: String,
         val sectionError: String,
         val retry: String,
+        val needsItad: String,
+        val noteAdd: String,
+        val noteLoadFailed: String,
     ) {
         companion object {
             @Composable
@@ -212,6 +307,9 @@ class GamePageScreenTest {
                 statsEmpty = stringResource(Res.string.game_page_stats_empty),
                 sectionError = stringResource(Res.string.game_page_section_error),
                 retry = stringResource(Res.string.game_screen_data_loading_error_retry),
+                needsItad = stringResource(Res.string.game_screen_actions_need_itad),
+                noteAdd = stringResource(Res.string.game_screen_note_add_action),
+                noteLoadFailed = stringResource(Res.string.game_screen_note_load_failed),
             )
         }
     }

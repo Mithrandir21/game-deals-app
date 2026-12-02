@@ -10,9 +10,12 @@ import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.time.Instant
 import pm.bam.gamedeals.common.time.Clock
@@ -540,6 +543,27 @@ class NotificationsRepositoryTest {
 
         verifySuspend(exactly(0)) { accountSource.getWaitlistNotificationDetail(any()) }
     }
+
+    @Test
+    fun a_list_answered_before_a_mark_read_does_not_turn_it_back_to_unread() = runTest {
+        loggedIn(true)
+        val gate = CompletableDeferred<Unit>()
+        everySuspend { accountSource.getNotifications() } returns listOf(notification("n1", read = false))
+        val repo = repo()
+        repo.getNotifications(force = true)
+
+        // The refresh's answer was made before the mark, and arrives after it.
+        everySuspend { accountSource.getNotifications() } calls { gate.await(); listOf(notification("n1", read = false)) }
+        val refresh = async { repo.getNotifications(force = true) }
+        runCurrent()
+        now += 1_000
+        repo.markRead("n1")
+        gate.complete(Unit)
+
+        assertTrue(refresh.await().single().read)
+        assertEquals(emptyList(), repo.unreadIds())
+    }
+
 }
 
 /** An in-memory stand-in for the device store, shared across repository instances to model a restart. */

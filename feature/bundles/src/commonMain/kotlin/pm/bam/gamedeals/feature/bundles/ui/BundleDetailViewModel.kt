@@ -10,6 +10,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +24,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import pm.bam.gamedeals.common.ui.deal.GamePeekController
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
+import pm.bam.gamedeals.common.ui.share.DealShare
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.BundleGamePrice
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
@@ -54,7 +56,7 @@ internal class BundleDetailViewModel(
     private val waitlistRepository: WaitlistRepository,
     private val collectionRepository: CollectionRepository,
     private val ignoredRepository: IgnoredRepository,
-    private val dealShareTextBuilder: DealShareTextBuilder,
+    private val dealShareBuilder: DealShareBuilder,
 ) : ViewModel() {
 
     private val bundleId: Int? = savedStateHandle.get<Int>("bundleId")
@@ -117,18 +119,23 @@ internal class BundleDetailViewModel(
 
     fun onShareClicked(data: GamePeekSheetData.Data) {
         val best = data.bestDeal ?: return
-        val text = dealShareTextBuilder.build(
+        val share = dealShareBuilder.build(
+            gameId = data.gameId,
             gameTitle = data.gameName,
-            salePriceDenominated = best.deal.priceDenominated,
+            coverUrl = data.heroArt ?: data.thumb,
             storeName = best.store.storeName,
-            dealUrl = best.deal.url,
+            deal = best.deal,
         )
         info(logger, tag = "deal_shared") { "gameId=${data.gameId} store=${best.store.storeName}" }
-        events.tryEmit(BundleDetailUiEvent.ShareDeal(text))
+        events.tryEmit(BundleDetailUiEvent.ShareDeal(share))
     }
 
+    // The load in flight. A new one (a retry) cancels it, so an older answer can't land after a newer one.
+    private var loadJob: Job? = null
+
     fun load() {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             uiState.value = BundleDetailScreenData.Loading
             val id = bundleId
             if (id == null) {
@@ -217,7 +224,7 @@ internal class BundleDetailViewModel(
     }
 
     internal sealed interface BundleDetailUiEvent {
-        data class ShareDeal(val text: String) : BundleDetailUiEvent
+        data class ShareDeal(val share: DealShare) : BundleDetailUiEvent
         data object SignInRequired : BundleDetailUiEvent
         data object ActionFailed : BundleDetailUiEvent
     }

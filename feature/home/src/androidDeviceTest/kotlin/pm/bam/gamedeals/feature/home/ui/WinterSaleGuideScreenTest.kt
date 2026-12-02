@@ -161,6 +161,8 @@ class WinterSaleGuideScreenTest {
 
         show("Game 5")
         composeTestRule.onNodeWithText("Game 6").assertDoesNotExist()
+        // The header's button may have scrolled off the top once "Game 5" is in view (large display size and text).
+        show(text.getValue("viewAll"))
         composeTestRule.onNodeWithText(text.getValue("viewAll")).performClick()
         show("Game 7")
         show(text.getValue("showLess"))

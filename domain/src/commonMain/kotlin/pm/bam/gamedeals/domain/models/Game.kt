@@ -110,5 +110,10 @@ data class GameDetails(
         /** ITAD's deal flag `"S"`: the lowest price this store has offered. */
         @SerialName("isStoreLow")
         val isStoreLow: Boolean = false,
+        /** When the sale price ends, or null when the store gives no end time (and in caches from before it was kept). */
+        @SerialName("expiryEpochMs")
+        val expiryEpochMs: Long? = null,
+        /** The shop's name as ITAD gave it with the price, so the deal can still be shown when the shop list isn't cached. */
+        val storeName: String? = null,
     )
 }

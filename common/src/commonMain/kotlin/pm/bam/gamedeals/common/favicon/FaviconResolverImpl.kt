@@ -22,23 +22,25 @@ class FaviconResolverImpl : FaviconResolver {
     // fetched and cached independently, producing the "Epic icon shows for some games but not
     // others" UX visible before this normalisation.
     private fun brandKeyOf(host: String): String? {
-        val h = host.lowercase()
+        val h = host.lowercase().substringBefore(':')
+        // The domain itself or a subdomain of it: a plain "contains" gave roblox.com and netflix.com the X icon.
+        fun on(vararg domains: String) = domains.any { h == it || h.endsWith(".$it") }
         return when {
-            "epicgames.com" in h -> "brand:epicgames"
-            "steampowered.com" in h || "steamcommunity.com" in h -> "brand:steam"
-            "xbox.com" in h -> "brand:xbox"
-            "playstation.com" in h -> "brand:playstation"
-            "nintendo.com" in h -> "brand:nintendo"
-            "gog.com" in h -> "brand:gog"
-            "youtube.com" in h -> "brand:youtube"
-            "twitch.tv" in h -> "brand:twitch"
-            "x.com" in h || "twitter.com" in h -> "brand:x"
-            "facebook.com" in h -> "brand:facebook"
-            "instagram.com" in h -> "brand:instagram"
-            "reddit.com" in h -> "brand:reddit"
-            "wikipedia.org" in h -> "brand:wikipedia"
-            "itch.io" in h -> "brand:itch"
-            "bsky.app" in h -> "brand:bluesky"
+            on("epicgames.com") -> "brand:epicgames"
+            on("steampowered.com", "steamcommunity.com") -> "brand:steam"
+            on("xbox.com") -> "brand:xbox"
+            on("playstation.com") -> "brand:playstation"
+            on("nintendo.com") -> "brand:nintendo"
+            on("gog.com") -> "brand:gog"
+            on("youtube.com") -> "brand:youtube"
+            on("twitch.tv") -> "brand:twitch"
+            on("x.com", "twitter.com") -> "brand:x"
+            on("facebook.com") -> "brand:facebook"
+            on("instagram.com") -> "brand:instagram"
+            on("reddit.com") -> "brand:reddit"
+            on("wikipedia.org") -> "brand:wikipedia"
+            on("itch.io") -> "brand:itch"
+            on("bsky.app") -> "brand:bluesky"
             else -> null
         }
     }

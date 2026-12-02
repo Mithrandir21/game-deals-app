@@ -578,6 +578,8 @@ class ItadSourceImplTest {
         assertEquals(1, details.deals.size)
         assertEquals(35, details.deals.first().storeID)
         assertEquals("uuid-1:35", details.deals.first().dealID)
+        // Kept so the page can show the deal when the shop list isn't cached.
+        assertEquals("GOG", details.deals.first().storeName)
         // The game sheet's letters come from these flags: shop 35's deal is flagged "H".
         assertTrue(details.deals.first().isLowestEver)
         assertFalse(details.deals.first().isNewHistoricalLow)

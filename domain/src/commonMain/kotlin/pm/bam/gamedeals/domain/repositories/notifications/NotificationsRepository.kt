@@ -86,6 +86,9 @@ internal const val MAX_LIST_AGE_MILLIS = 3L * 60 * 60 * 1000
 /** How long a failed waitlist-art fetch is remembered, so parallel detail loads don't each retry it. */
 internal const val WAITLIST_ART_RETRY_MILLIS = 60L * 1000
 
+/** How long a local mark-read is remembered against list answers that left before it. Longer than any one fetch. */
+private const val MARK_READ_MEMORY_MILLIS = 10L * 60 * 1000
+
 /**
  * When a list fetched at [fetchedAtMillis] should next be refetched: just after the first batch expected after that fetch
  * (phased from [latestNotificationMillis], the newest notification's time), but never later than [MAX_LIST_AGE_MILLIS].
@@ -110,6 +113,11 @@ internal class NotificationsRepositoryImpl(
     // Null until read from [cacheStore]. Every change goes through [mutate], which also persists it.
     private val cache = MutableStateFlow<NotificationCache?>(null)
     private val cacheMutex = Mutex()
+
+    // When notifications were marked read here, guarded by [cacheMutex]. A list ITAD answered before a mark landed
+    // would otherwise turn that notification back to unread until the next refresh, hours later.
+    private val markedReadAtMillis = mutableMapOf<String, Long>()
+    private var allMarkedReadAtMillis = Long.MIN_VALUE
 
     // Serialises art resolution so details resolving in parallel share one waitlist fetch and one lookup per game.
     private val artMutex = Mutex()
@@ -137,11 +145,20 @@ internal class NotificationsRepositoryImpl(
         if (!force && current.fetchedAtMillis > 0 && clock.nowMillis() < listRefreshDueAt(current.fetchedAtMillis, current.latestNotificationMillis())) {
             return current.notifications.withinRetention()
         }
-        val list = accountSource.getNotifications().withinRetention()
-        val loadedIds = list.mapTo(mutableSetOf()) { it.id }
-        mutate { it.copy(notifications = list, fetchedAtMillis = clock.nowMillis(), details = it.details.filterKeys { id -> id in loadedIds }).prunedArt() }
+        val fetchStartedAt = clock.nowMillis()
+        val fetched = accountSource.getNotifications().withinRetention()
+        val loadedIds = fetched.mapTo(mutableSetOf()) { it.id }
+        var list = fetched
+        mutate { current ->
+            list = fetched.map { n -> if (!n.read && markedReadSince(n.id, fetchStartedAt)) n.copy(read = true) else n }
+            markedReadAtMillis.values.removeAll { it < clock.nowMillis() - MARK_READ_MEMORY_MILLIS }
+            current.copy(notifications = list, fetchedAtMillis = clock.nowMillis(), details = current.details.filterKeys { id -> id in loadedIds }).prunedArt()
+        }
         return list
     }
+
+    private fun markedReadSince(id: String, sinceMillis: Long): Boolean =
+        allMarkedReadAtMillis >= sinceMillis || (markedReadAtMillis[id] ?: Long.MIN_VALUE) >= sinceMillis
 
     override suspend fun resolveUnreadGames() {
         if (!loggedIn()) return
@@ -162,14 +179,20 @@ internal class NotificationsRepositoryImpl(
         if (!loggedIn()) return
         // Remote-first: confirm the ITAD write before updating the local state.
         accountSource.markNotificationRead(id)
-        mutate { it.copy(notifications = it.notifications.map { n -> if (n.id == id) n.copy(read = true) else n }) }
+        mutate {
+            markedReadAtMillis[id] = clock.nowMillis()
+            it.copy(notifications = it.notifications.map { n -> if (n.id == id) n.copy(read = true) else n })
+        }
         analytics.capture(AnalyticsEvents.NOTIFICATION_MARKED_READ)
     }
 
     override suspend fun markAllRead() {
         if (!loggedIn()) return
         accountSource.markAllNotificationsRead()
-        mutate { it.copy(notifications = it.notifications.map { n -> n.copy(read = true) }) }
+        mutate {
+            allMarkedReadAtMillis = clock.nowMillis()
+            it.copy(notifications = it.notifications.map { n -> n.copy(read = true) })
+        }
         analytics.capture(AnalyticsEvents.NOTIFICATIONS_MARKED_ALL_READ)
     }
 
@@ -196,6 +219,8 @@ internal class NotificationsRepositoryImpl(
         cacheMutex.withLock {
             cache.value = NotificationCache()
             cacheStore.clear()
+            markedReadAtMillis.clear()
+            allMarkedReadAtMillis = Long.MIN_VALUE
         }
         artMutex.withLock { waitlistArtFailedAtMillis = null }
         recentWaitlistArt.invalidate()

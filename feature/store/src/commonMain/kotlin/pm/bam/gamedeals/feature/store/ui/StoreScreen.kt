@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -51,17 +50,21 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
+import pm.bam.gamedeals.common.navigation.SignInPromptController
 import pm.bam.gamedeals.common.ui.PreviewDeal
 import pm.bam.gamedeals.common.ui.PreviewStore
 import pm.bam.gamedeals.common.ui.SingleEventEffect
 import pm.bam.gamedeals.common.ui.components.DealListRow
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
-import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
 import pm.bam.gamedeals.common.ui.generated.resources.library_action_failed
-import pm.bam.gamedeals.common.navigation.SignInPromptController
 import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
+import pm.bam.gamedeals.common.ui.share.DealShareSheet
+import pm.bam.gamedeals.common.ui.share.rememberDealSharer
+import pm.bam.gamedeals.common.ui.signals.isRare
+import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
+import pm.bam.gamedeals.common.ui.signals.reviewText
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Deal
@@ -74,6 +77,7 @@ import pm.bam.gamedeals.feature.store.generated.resources.store_screen_deal_row_
 import pm.bam.gamedeals.feature.store.generated.resources.store_screen_deal_row_description_favourite
 import pm.bam.gamedeals.feature.store.generated.resources.store_screen_navigation_back_icon
 import pm.bam.gamedeals.feature.store.ui.StoreViewModel.StoreScreenData
+import kotlin.math.roundToInt
 
 private val AlwaysScrollable: () -> Boolean = { true }
 
@@ -88,19 +92,21 @@ internal fun StoreScreen(
     val actionFailed = stringResource(CommonRes.string.library_action_failed)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val deals: ImmutableList<Deal> by viewModel.deals.collectAsStateWithLifecycle()
+    val dealsFailed by viewModel.dealsFailed.collectAsStateWithLifecycle()
     val favouriteIds by viewModel.waitlistIds.collectAsStateWithLifecycle()
     val collectionIds by viewModel.collectionIds.collectAsStateWithLifecycle()
     val ignoredIds by viewModel.ignoredIds.collectAsStateWithLifecycle()
     val gamePeek by viewModel.gamePeek.collectAsStateWithLifecycle()
     val errorMessage = stringResource(Res.string.store_screen_data_loading_error_msg)
     val errorRetry = stringResource(Res.string.store_screen_data_loading_error_retry)
-    val platformActions = LocalPlatformActions.current
 
     val store = (uiState as? StoreScreenData.Data)?.store
 
+    val dealSharer = rememberDealSharer()
+    DealShareSheet(dealSharer)
     SingleEventEffect(viewModel.events) { event ->
         when (event) {
-            is StoreViewModel.StoreUiEvent.ShareDeal -> platformActions.share(event.text)
+            is StoreViewModel.StoreUiEvent.ShareDeal -> dealSharer.share(event.share)
             StoreViewModel.StoreUiEvent.SignInRequired -> SignInPromptController.request()
             StoreViewModel.StoreUiEvent.ActionFailed -> snackbarHostState.showSnackbar(actionFailed)
         }
@@ -143,7 +149,16 @@ internal fun StoreScreen(
             }
         }
 
-        is StoreScreenData.Data -> Unit
+        // The store loaded but its deals didn't: say so and offer the same retry, rather than an empty store.
+        is StoreScreenData.Data -> if (dealsFailed) LaunchedEffect(snackbarHostState) {
+            val results = snackbarHostState.showSnackbar(
+                message = errorMessage,
+                actionLabel = errorRetry
+            )
+            if (results == SnackbarResult.ActionPerformed) {
+                viewModel.retry()
+            }
+        }
     }
 }
 
@@ -168,6 +183,7 @@ private fun StoreDeals(
     goToGame: (gameId: String) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    val signals = rememberGameSignals(deals.map { it.gameID })
 
     Scaffold(
         topBar = { StoreToolbar(onBack, storeDetails) },
@@ -205,6 +221,8 @@ private fun StoreDeals(
                     // store label omitted: this screen is already scoped to a single store
                     isWaitlisted = isFavourite,
                     isCollected = isCollected,
+                    isRare = signals.isRare(deal.gameID, deal.savings.roundToInt()),
+                    reviewText = signals.reviewText(deal.gameID),
                 )
             }
         }

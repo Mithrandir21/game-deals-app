@@ -2,6 +2,7 @@ package pm.bam.gamedeals.domain.repositories.games
 
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -22,12 +23,13 @@ import pm.bam.gamedeals.domain.models.Game
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.GameMeta
 import pm.bam.gamedeals.domain.models.PriceHistory
-import pm.bam.gamedeals.domain.models.SUPPORTED_COUNTRIES
 import pm.bam.gamedeals.domain.models.RegionalPrice
+import pm.bam.gamedeals.domain.models.SUPPORTED_COUNTRIES
 import pm.bam.gamedeals.domain.models.SearchParameters
 import pm.bam.gamedeals.domain.repositories.cache.CachedResource
 import pm.bam.gamedeals.domain.repositories.cache.decodeOffMain
 import pm.bam.gamedeals.domain.repositories.cache.encodeOffMain
+import pm.bam.gamedeals.domain.repositories.cache.writeCacheBestEffort
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.source.DealsSource
 import pm.bam.gamedeals.domain.utils.millisInDay
@@ -78,6 +80,12 @@ interface GamesRepository {
     suspend fun refreshGames()
 
     suspend fun findGameIdBySteamAppId(steamAppId: Int, title: String): String?
+
+    /**
+     * Like [findGameIdBySteamAppId], but a failed lookup with no earlier answer to fall back on throws instead of
+     * reading as "no match". For callers that keep the answer: a failure must not be kept as "this game isn't sold".
+     */
+    suspend fun lookUpGameIdBySteamAppId(steamAppId: Int, title: String): String?
 
     /** Catalogue + live-signal metadata (ITAD `/games/info/v2`) for the unified Game Page — Stats tab/header (#291). */
     suspend fun getGameMeta(gameId: String): GameMeta
@@ -149,14 +157,16 @@ internal class GamesRepositoryImpl(
             refresh = {
                 val details = dealsSource.fetchGameDetails(gameId)
                 fetched = details
-                gameDetailsCacheDao.upsert(
-                    GameDetailsCacheEntry(
-                        gameId = gameId,
-                        country = country,
-                        json = json.encodeOffMain(GameDetails.serializer(), details),
-                        expires = clock.nowMillis() + GAME_DETAILS_TTL_MILLIS,
+                writeCacheBestEffort {
+                    gameDetailsCacheDao.upsert(
+                        GameDetailsCacheEntry(
+                            gameId = gameId,
+                            country = country,
+                            json = json.encodeOffMain(GameDetails.serializer(), details),
+                            expires = clock.nowMillis() + GAME_DETAILS_TTL_MILLIS,
+                        )
                     )
-                )
+                }
             },
         )
         cache.refreshIfNeeded()
@@ -192,15 +202,17 @@ internal class GamesRepositoryImpl(
                 val merged = cachedHistory?.let { mergePriceHistory(it, fetched) } ?: fetched
                 refreshed = merged
                 val now = clock.nowMillis()
-                priceHistoryCacheDao.upsert(
-                    PriceHistoryCacheEntry(
-                        gameId = gameId,
-                        country = country,
-                        json = json.encodeOffMain(PriceHistory.serializer(), merged),
-                        fetchedAt = now,
-                        expires = now + PRICE_HISTORY_TTL_MILLIS,
+                writeCacheBestEffort {
+                    priceHistoryCacheDao.upsert(
+                        PriceHistoryCacheEntry(
+                            gameId = gameId,
+                            country = country,
+                            json = json.encodeOffMain(PriceHistory.serializer(), merged),
+                            fetchedAt = now,
+                            expires = now + PRICE_HISTORY_TTL_MILLIS,
+                        )
                     )
-                )
+                }
             },
         )
         cache.refreshIfNeeded()
@@ -233,26 +245,34 @@ internal class GamesRepositoryImpl(
      * succeed. A lookup *failure* (network) falls back to a stale mapping if one exists (identity is
      * stable), else null — the caller treats this enrichment as best-effort.
      */
-    override suspend fun findGameIdBySteamAppId(steamAppId: Int, title: String): String? {
+    override suspend fun findGameIdBySteamAppId(steamAppId: Int, title: String): String? =
+        resolveGameId(steamAppId, title, throwWhenUnknown = false)
+
+    override suspend fun lookUpGameIdBySteamAppId(steamAppId: Int, title: String): String? =
+        resolveGameId(steamAppId, title, throwWhenUnknown = true)
+
+    private suspend fun resolveGameId(steamAppId: Int, title: String, throwWhenUnknown: Boolean): String? {
         val cached = gameIdMappingDao.get(steamAppId)
         if (cached != null && cached.expires > clock.nowMillis()) return cached.gameId
 
-        val lookup = runCatching {
+        val resolved = try {
             dealsSource.fetchGames(title = title, steamAppID = steamAppId, limit = 1)
                 .firstOrNull()
                 ?.gameID
+        } catch (e: CancellationException) {
+            // Not a failed lookup: the caller has moved on, and must not be handed a stale answer as if it were current.
+            throw e
+        } catch (e: Exception) {
+            // Lookup failed: serve the stale mapping if present (identity is stable), else null or the failure.
+            return cached?.gameId ?: if (throwWhenUnknown) throw e else null
         }
-        return lookup.fold(
-            onSuccess = { resolved ->
-                // Cache only a resolved mapping; a genuine miss stays uncached.
-                if (resolved != null) {
-                    gameIdMappingDao.upsert(GameIdMappingEntry(steamAppId, resolved, clock.nowMillis() + GAME_ID_MAPPING_TTL_MILLIS))
-                }
-                resolved
-            },
-            // Lookup failed: serve the stale mapping if present (identity is stable), else null.
-            onFailure = { cached?.gameId },
-        )
+        // Cache only a resolved mapping; a genuine miss stays uncached.
+        if (resolved != null) {
+            writeCacheBestEffort {
+                gameIdMappingDao.upsert(GameIdMappingEntry(steamAppId, resolved, clock.nowMillis() + GAME_ID_MAPPING_TTL_MILLIS))
+            }
+        }
+        return resolved
     }
 
     /**

@@ -1,5 +1,8 @@
 package pm.bam.gamedeals.domain.scheduling
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
@@ -29,16 +32,59 @@ suspend fun applyLibraryLifecycle(
     logger: Logger,
 ) = when (state) {
     is AuthState.LoggedIn -> {
-        runCatching { waitlist.getWaitlist() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Waitlist sync failed" } }
-        runCatching { collection.getCollection() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Collection sync failed" } }
-        runCatching { ignored.getIgnored() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Ignored sync failed" } }
-        runCatching { account.refreshUsernameIfMissing() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Username backfill failed" } }
-        Unit
+        step(logger, "Waitlist sync failed") { waitlist.getWaitlist() }
+        step(logger, "Collection sync failed") { collection.getCollection() }
+        step(logger, "Ignored sync failed") { ignored.getIgnored() }
+        step(logger, "Username backfill failed") { account.refreshUsernameIfMissing() }
     }
     AuthState.LoggedOut -> {
-        runCatching { waitlist.clearLocal() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Waitlist clear-local failed" } }
-        runCatching { collection.clearLocal() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Collection clear-local failed" } }
-        runCatching { ignored.clearLocal() }.onFailure { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = it) { "Ignored clear-local failed" } }
-        Unit
+        step(logger, "Waitlist clear-local failed") { waitlist.clearLocal() }
+        step(logger, "Collection clear-local failed") { collection.clearLocal() }
+        step(logger, "Ignored clear-local failed") { ignored.clearLocal() }
+    }
+}
+
+/**
+ * Runs [applyLibraryLifecycle] for every change of sign-in, app-wide (both platforms' app entry points call it). It follows
+ * the sign-in's id, not just whether someone is signed in: one account replacing another, with the sign-out between them
+ * never observed, still wipes the first account's library before reconciling the second one. A newer change cancels
+ * the work for the previous one; the repositories drop any result that outlived its sign-in.
+ */
+suspend fun followLibrarySessions(
+    authTokenStore: AuthTokenStore,
+    waitlist: WaitlistRepository,
+    collection: CollectionRepository,
+    ignored: IgnoredRepository,
+    account: AccountRepository,
+    logger: Logger,
+) {
+    var previous: String? = null
+    authTokenStore.observeSessionId().collectLatest { session ->
+        val replaced = previous != null && session != null && session != previous
+        previous = session
+        // A failure is logged and never ends the collector: the next sign-in change must still be followed.
+        try {
+            if (replaced) applyLibraryLifecycle(AuthState.LoggedOut, waitlist, collection, ignored, account, logger)
+            val state = if (session == null) AuthState.LoggedOut else AuthState.LoggedIn(username = "")
+            applyLibraryLifecycle(state, waitlist, collection, ignored, account, logger)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            runCatching { logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = t) { "Library lifecycle update failed" } }
+        }
+    }
+}
+
+/**
+ * One best-effort step: a failure is logged and the next step still runs. Cancellation (the account changed again, or
+ * the app is closing) stops the rest instead of being logged as a failure of every remaining step.
+ */
+private suspend fun step(logger: Logger, failure: String, block: suspend () -> Any?) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.log(LogLevel.ERROR, tag = "LibraryLifecycle", throwable = e) { failure }
     }
 }

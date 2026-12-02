@@ -8,6 +8,7 @@ import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.common.time.Clock
@@ -21,6 +22,7 @@ import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class WinterSaleCandidatesRepositoryTest {
@@ -54,6 +56,51 @@ class WinterSaleCandidatesRepositoryTest {
         assertEquals(listOf("safe"), section.games.map { it.gameId })
         assertTrue(section.incomplete)
         assertEquals(1, fixture.waitlist.refreshes)
+    }
+
+    @Test
+    fun waitlist_takes_the_rebuilt_snapshot_even_when_a_game_was_added_since_the_first_read() = runTest {
+        val fixture = fixture()
+        fixture.waitlist.entries = listOf("a", "b").map { WaitlistEntry(it, it) }
+        fixture.waitlist.snapshot = WaitlistDisplaySnapshot(items = listOf(waitlist("a"), waitlist("b")), regionCode = "GB", refreshedAtEpochMs = 5_000L)
+        // The refresh read the waitlist again and found "c", added on another device in between.
+        fixture.waitlist.refreshed = WaitlistDisplaySnapshot(
+            items = listOf(waitlist("a"), waitlist("b"), waitlist("c")), regionCode = "GB", refreshedAtEpochMs = 10_000L,
+        )
+        fixture.offers.values = listOf("a", "b", "c").associateWith { offer(it) }
+
+        val section = fixture.repo.waitlist("GB", false, saleStartEpochMs = 8_000L, saleActive = true)
+
+        assertEquals(setOf("a", "b", "c"), section.games.map { it.gameId }.toSet())
+        assertFalse(section.unavailable)
+    }
+
+    @Test
+    fun a_refresh_that_kept_nothing_does_not_pass_off_the_stored_snapshot_as_fresh() = runTest {
+        val fixture = fixture()
+        fixture.waitlist.entries = listOf(WaitlistEntry("a", "a"))
+        // Priced before the sale started, so it must be refreshed; the refresh then keeps nothing (account changed).
+        fixture.waitlist.snapshot = WaitlistDisplaySnapshot(items = listOf(waitlist("a")), regionCode = "GB", refreshedAtEpochMs = 5_000L)
+        fixture.offers.values = mapOf("a" to offer("a"))
+
+        val section = fixture.repo.waitlist("GB", false, saleStartEpochMs = 8_000L, saleActive = true)
+
+        assertTrue(section.unavailable)
+        assertTrue(section.games.isEmpty())
+    }
+
+    @Test
+    fun a_failed_refresh_still_serves_the_stored_snapshot_when_it_is_this_waitlists() = runTest {
+        val fixture = fixture()
+        fixture.waitlist.entries = listOf(WaitlistEntry("a", "a"))
+        fixture.waitlist.snapshot = WaitlistDisplaySnapshot(items = listOf(waitlist("a")), regionCode = "GB", refreshedAtEpochMs = 5_000L)
+        fixture.waitlist.refreshFailure = IllegalStateException("offline")
+        fixture.offers.values = mapOf("a" to offer("a"))
+
+        val section = fixture.repo.waitlist("GB", false, saleStartEpochMs = 8_000L, saleActive = true)
+
+        assertEquals(listOf("a"), section.games.map { it.gameId })
+        assertTrue(section.incomplete)
     }
 
     @Test
@@ -103,12 +150,20 @@ class WinterSaleCandidatesRepositoryTest {
         var entries = listOf(WaitlistEntry("waitlisted", "waitlisted"))
         var snapshot: WaitlistDisplaySnapshot? = null
         var refreshed: WaitlistDisplaySnapshot? = null
+        var refreshFailure: Throwable? = null
         var refreshes = 0
         override fun observeWaitlistIds() = flowOf(persistentSetOf("waitlisted"))
         override fun observeIsWaitlisted(gameId: String) = flowOf(false)
         override suspend fun getWaitlist() = entries
-        override fun observeWaitlistDisplay() = flowOf(snapshot)
-        override suspend fun refreshWaitlistDisplay() { refreshes++; snapshot = refreshed }
+        override fun observeWaitlistDisplay() = flow { emit(snapshot) }
+        override suspend fun refreshWaitlistDisplay() { rebuildWaitlistDisplay() }
+        override suspend fun rebuildWaitlistDisplay(): WaitlistDisplaySnapshot? {
+            refreshes++
+            refreshFailure?.let { throw it }
+            // Null: the refresh kept nothing (the account changed), so the stored snapshot stays as it was.
+            refreshed?.let { snapshot = it }
+            return refreshed
+        }
         override suspend fun clearLocal() = Unit
         override suspend fun toggleWaitlist(gameId: String) = pm.bam.gamedeals.domain.models.RepoUpdateResult.UPDATED
     }

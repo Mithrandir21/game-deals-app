@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import io.mockk.every
+import org.junit.Assert.assertEquals
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.collections.immutable.persistentListOf
@@ -51,8 +52,10 @@ class AccountScreenTest {
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     private val viewModel: AccountViewModel = mockk(relaxed = true)
-    private val onOpenFollowedSeries = mockk<() -> Unit>(relaxed = true)
-    private val onReplayOnboarding = mockk<() -> Unit>(relaxed = true)
+    // Plain counters, not mocks of function types: mockk can't proxy kotlin.Function0 inside the app's process, which is
+    // where these tests run in the combined lab APK.
+    private var followedSeriesOpens = 0
+    private var onboardingReplays = 0
 
     private lateinit var labels: Labels
 
@@ -69,8 +72,8 @@ class AccountScreenTest {
             labels = Labels.load()
             GameDealsTheme {
                 AccountScreen(
-                    onOpenFollowedSeries = onOpenFollowedSeries,
-                    onReplayOnboarding = onReplayOnboarding,
+                    onOpenFollowedSeries = { followedSeriesOpens++ },
+                    onReplayOnboarding = { onboardingReplays++ },
                     viewModel = viewModel,
                 )
             }
@@ -92,7 +95,7 @@ class AccountScreenTest {
 
         rowWithText(labels.followedSeries).performClick()
 
-        verify(exactly = 1) { onOpenFollowedSeries() }
+        assertEquals(1, followedSeriesOpens)
     }
 
     @Test
@@ -101,7 +104,7 @@ class AccountScreenTest {
 
         rowWithText(labels.howItWorks).performClick()
 
-        verify(exactly = 1) { onReplayOnboarding() }
+        assertEquals(1, onboardingReplays)
     }
 
     @Test

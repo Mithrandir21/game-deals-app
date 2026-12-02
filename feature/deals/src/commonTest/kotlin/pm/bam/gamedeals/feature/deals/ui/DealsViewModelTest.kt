@@ -23,7 +23,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.ExperimentalSerializationApi
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.Country
 import pm.bam.gamedeals.domain.models.DEFAULT_COUNTRY
 import pm.bam.gamedeals.domain.models.DealsFilter
@@ -53,6 +53,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -62,7 +63,7 @@ class DealsViewModelTest : MainDispatcherTest() {
     private val storesRepository: StoresRepository = mock(MockMode.autoUnit) {
         every { observeStores() } returns flowOf(emptyList())
     }
-    private val dealShareTextBuilder: DealShareTextBuilder = mock(MockMode.autoUnit)
+    private val dealShareBuilder: DealShareBuilder = mock(MockMode.autoUnit)
     private val waitlistRepository: WaitlistRepository = mock(MockMode.autoUnit) {
         every { observeWaitlistIds() } returns flowOf(persistentSetOf())
     }
@@ -113,7 +114,7 @@ class DealsViewModelTest : MainDispatcherTest() {
         logger = TestingLoggingListener(),
         dealsRepository = dealsRepository,
         storesRepository = storesRepository,
-        dealShareTextBuilder = dealShareTextBuilder,
+        dealShareBuilder = dealShareBuilder,
         waitlistRepository = waitlistRepository,
         collectionRepository = collectionRepository,
         regionRepository = regionRepository,
@@ -399,6 +400,25 @@ class DealsViewModelTest : MainDispatcherTest() {
         runCurrent()
 
         assertEquals(DealsViewModel.SearchResultsState.NoResults, emissions.last())
+    }
+
+    @Test
+    fun a_new_search_closes_the_peeked_game_and_the_same_search_keeps_it() = runTest {
+        everySuspend { dealsRepository.getDeals(any()) } returns emptyList()
+        everySuspend { gamesRepository.searchGames(searchParameters = any()) } returns emptyList()
+        val vm = createViewModel()
+        vm.setSearchQuery("Halo")
+        advanceUntilIdle()
+
+        vm.peekGame("g1", "Stray", null)
+        runCurrent()
+        vm.setSearchQuery("Halo")
+        runCurrent()
+        assertNotNull(vm.gamePeek.value)
+
+        vm.setSearchQuery("Portal")
+        runCurrent()
+        assertNull(vm.gamePeek.value)
     }
 
     @Test

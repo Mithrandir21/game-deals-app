@@ -11,6 +11,7 @@ import dev.mokkery.verify
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -284,6 +285,59 @@ class GamesRepositoryTest {
 
         assertEquals("12345", result)
         verifySuspend(exactly(0)) { gameIdMappingDao.upsert(any()) }
+    }
+
+    @Test
+    fun get_game_details_cold_cache_write_failure_still_returns_the_fetched_details() = runTest {
+        val details = gameDetails()
+        everySuspend { gameDetailsCacheDao.get("1", country) } returns null
+        everySuspend { dealsSource.fetchGameDetails("1") } returns details
+        everySuspend { gameDetailsCacheDao.upsert(any()) } throws IllegalStateException("disk full")
+
+        assertEquals(details, impl.getGameDetails("1"))
+    }
+
+    @Test
+    fun get_price_history_cold_cache_write_failure_still_returns_the_fetched_series() = runTest {
+        val series = priceHistory("uuid-1", point(1_000L, 9.99, "$9.99"))
+        everySuspend { priceHistoryCacheDao.get("uuid-1", country) } returns null
+        everySuspend { dealsSource.fetchPriceHistory("uuid-1", null) } returns series
+        everySuspend { priceHistoryCacheDao.upsert(any()) } throws IllegalStateException("disk full")
+
+        assertEquals(series, impl.getPriceHistory("uuid-1"))
+    }
+
+    @Test
+    fun find_game_id_by_steam_app_id_mapping_write_failure_still_returns_the_resolved_id() = runTest {
+        everySuspend { gameIdMappingDao.get(1240440) } returns null
+        everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } returns listOf(game().copy(gameID = "12345"))
+        everySuspend { gameIdMappingDao.upsert(any()) } throws IllegalStateException("disk full")
+
+        assertEquals("12345", impl.findGameIdBySteamAppId(steamAppId = 1240440, title = "Halo Infinite"))
+    }
+
+    @Test
+    fun find_game_id_by_steam_app_id_cancelled_lookup_is_not_answered_with_the_stale_mapping() = runTest {
+        everySuspend { gameIdMappingDao.get(1240440) } returns GameIdMappingEntry(1240440, "stale", now - 1)
+        everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } throws CancellationException("left the screen")
+
+        assertFailsWith<CancellationException> { impl.findGameIdBySteamAppId(steamAppId = 1240440, title = "Halo Infinite") }
+    }
+
+    @Test
+    fun look_up_game_id_by_steam_app_id_failure_with_nothing_cached_throws_instead_of_reading_as_no_match() = runTest {
+        everySuspend { gameIdMappingDao.get(1240440) } returns null
+        everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } throws Exception("network down")
+
+        assertFailsWith<Exception> { impl.lookUpGameIdBySteamAppId(steamAppId = 1240440, title = "Halo Infinite") }
+    }
+
+    @Test
+    fun look_up_game_id_by_steam_app_id_failure_falls_back_to_a_stale_mapping() = runTest {
+        everySuspend { gameIdMappingDao.get(1240440) } returns GameIdMappingEntry(1240440, "stale", now - 1)
+        everySuspend { dealsSource.fetchGames(title = "Halo Infinite", steamAppID = 1240440, limit = 1) } throws Exception("network down")
+
+        assertEquals("stale", impl.lookUpGameIdBySteamAppId(steamAppId = 1240440, title = "Halo Infinite"))
     }
 
     @Test

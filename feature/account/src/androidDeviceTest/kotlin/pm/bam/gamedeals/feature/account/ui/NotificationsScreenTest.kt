@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -42,8 +44,8 @@ class NotificationsScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: NotificationsViewModel = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val onOpenDay = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val onOpenDay = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -102,7 +104,7 @@ class NotificationsScreenTest {
 
         composeTestRule.onNodeWithText(GAME_TITLE).performClick()
 
-        verify(exactly = 1) { onOpenDay(DATE) }
+        onOpenDay.assertCalled(1, DATE)
     }
 
     @Test
@@ -121,7 +123,7 @@ class NotificationsScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     private data class Labels(

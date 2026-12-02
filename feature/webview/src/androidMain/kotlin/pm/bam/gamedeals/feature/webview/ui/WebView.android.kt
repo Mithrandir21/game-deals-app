@@ -36,7 +36,9 @@ internal actual fun PlatformWebView(
     val webViewClient = remember {
         object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                currentOnLoadingChange(true)
+                // Main frame only: Android also calls this for some frame navigations inside the page, and nothing
+                // reports those as finished, so the spinner would never stop.
+                if (request?.isForMainFrame == true) currentOnLoadingChange(true)
                 return super.shouldOverrideUrlLoading(view, request)
             }
 

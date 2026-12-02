@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,11 +31,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.collections.immutable.persistentListOf
@@ -54,6 +58,7 @@ import pm.bam.gamedeals.domain.models.NotificationDealGame
 import pm.bam.gamedeals.domain.models.NotificationShopDeal
 import pm.bam.gamedeals.domain.models.hero
 import pm.bam.gamedeals.feature.account.generated.resources.Res
+import pm.bam.gamedeals.feature.account.generated.resources.account_list_load_failed
 import pm.bam.gamedeals.feature.account.generated.resources.account_navigation_back
 import pm.bam.gamedeals.feature.account.generated.resources.account_notification_alert_time_prices
 import pm.bam.gamedeals.feature.account.generated.resources.account_notification_best_deal
@@ -107,6 +112,15 @@ private fun NotificationDayScreenContent(
     onOpenGame: (gameId: String) -> Unit,
     onChangeRegion: () -> Unit = {},
 ) {
+    val listState = rememberLazyListState()
+    // Viewing a game's card is the per-game read action: a card counts once it is actually on screen. An effect in the
+    // card itself also ran for cards the list composed ahead of time, below the fold.
+    val currentOnGameViewed by rememberUpdatedState(onGameViewed)
+    LaunchedEffect(listState, data.games) {
+        val gameIds = data.games.mapTo(HashSet()) { it.gameId }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String } }
+            .collect { keys -> keys.filter { it in gameIds }.forEach(currentOnGameViewed) }
+    }
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
@@ -134,14 +148,17 @@ private fun NotificationDayScreenContent(
 
                 data.games.isEmpty() -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringResource(Res.string.account_notification_detail_empty),
-                        modifier = Modifier.politeLiveRegion(),
+                        // A day whose alerts failed to load isn't an empty day.
+                        text = stringResource(if (data.loadFailed) Res.string.account_list_load_failed else Res.string.account_notification_detail_empty),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.politeLiveRegion().padding(horizontal = GameDealsCustomTheme.spacing.large),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
                     contentPadding = PaddingValues(GameDealsCustomTheme.spacing.medium),
                     verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
@@ -158,8 +175,6 @@ private fun NotificationDayScreenContent(
                         item(key = "region-note") { RegionNoteCard(note = note, onChangeRegion = onChangeRegion) }
                     }
                     items(data.games, key = { it.gameId }) { game ->
-                        // Viewing a game's card is the per-game read action — fires once the card composes.
-                        LaunchedEffect(game.gameId) { onGameViewed(game.gameId) }
                         GameDealCard(game = game, onOpenGame = { onOpenGame(game.gameId) })
                     }
                 }

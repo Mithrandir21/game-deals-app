@@ -74,6 +74,7 @@ import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_checking_se
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_expires
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_fewer_popular
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hidden
+import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_failed
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_more_series
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_no_sales
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_other_series
@@ -121,14 +122,19 @@ internal fun winterSaleDay(epochMillis: Long, zone: TimeZone = TimeZone.currentS
  * ([totals], from the day-long store counts); before the sale, and when the counts haven't loaded, with the countdown.
  */
 @Composable
-internal fun WinterSaleHomeCard(event: WinterSaleEventState.Available, totals: WinterSaleDealTotals? = null, onOpen: () -> Unit) {
+internal fun WinterSaleHomeCard(
+    event: WinterSaleEventState.Available,
+    totals: WinterSaleDealTotals? = null,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+) {
     WinterSaleCard(
         event = event,
         totalDeals = totals?.totalDeals,
         storeCount = totals?.storeCount ?: 0,
         compact = true,
         onClick = onOpen,
-        modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.medium, vertical = GameDealsCustomTheme.spacing.medium),
+        modifier = modifier.padding(horizontal = GameDealsCustomTheme.spacing.medium),
     )
 }
 
@@ -213,6 +219,14 @@ internal fun WinterSaleGuideContent(
                         Box(Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.large), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
+                    }
+                    if (content == null && !state.loading && state.loadFailed) item(key = "failed") {
+                        StatusRow(
+                            Icons.Filled.ErrorOutline,
+                            stringResource(Res.string.winter_sale_hub_failed),
+                            actionText = stringResource(Res.string.winter_sale_try_again),
+                            onAction = onRefresh,
+                        )
                     }
                     if (content != null) {
                         if (content.sections.all { it.cards.isEmpty() } && !state.loading && !content.hasFailure &&

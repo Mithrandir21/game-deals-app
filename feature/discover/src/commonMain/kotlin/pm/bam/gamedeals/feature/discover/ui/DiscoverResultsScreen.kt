@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,8 +44,12 @@ import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.ui.SingleEventEffect
 import pm.bam.gamedeals.common.ui.a11y.politeLiveRegion
 import pm.bam.gamedeals.common.ui.components.DealListRow
+import pm.bam.gamedeals.common.ui.signals.isRare
+import pm.bam.gamedeals.common.ui.signals.reviewText
+import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
-import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
+import pm.bam.gamedeals.common.ui.share.DealShareSheet
+import pm.bam.gamedeals.common.ui.share.rememberDealSharer
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.BundleGamePrice
@@ -83,15 +88,21 @@ internal fun DiscoverResultsScreen(
     val ignoredIds by viewModel.ignoredIds.collectAsStateWithLifecycle()
     val storeIconsByName by viewModel.storeIconsByName.collectAsStateWithLifecycle()
     val gamePeek by viewModel.gamePeek.collectAsStateWithLifecycle()
-    val platformActions = LocalPlatformActions.current
     val loadMoreError = stringResource(Res.string.discover_results_load_more_error)
+    val loadMoreRetry = stringResource(Res.string.discover_results_retry)
 
+    val dealSharer = rememberDealSharer()
+    DealShareSheet(dealSharer)
     SingleEventEffect(viewModel.events) { event ->
         when (event) {
-            DiscoverResultsViewModel.DiscoverResultsUiEvent.LoadMoreError -> snackbarHostState.showSnackbar(loadMoreError)
+            // A failed page isn't retried by itself (that could loop), so the message offers it.
+            DiscoverResultsViewModel.DiscoverResultsUiEvent.LoadMoreError ->
+                if (snackbarHostState.showSnackbar(loadMoreError, actionLabel = loadMoreRetry) == SnackbarResult.ActionPerformed) {
+                    viewModel.loadNextPage()
+                }
             DiscoverResultsViewModel.DiscoverResultsUiEvent.SignInRequired -> SignInPromptController.request()
             DiscoverResultsViewModel.DiscoverResultsUiEvent.ActionFailed -> snackbarHostState.showSnackbar(actionFailed)
-            is DiscoverResultsViewModel.DiscoverResultsUiEvent.ShareDeal -> platformActions.share(event.text)
+            is DiscoverResultsViewModel.DiscoverResultsUiEvent.ShareDeal -> dealSharer.share(event.share)
         }
     }
 
@@ -148,11 +159,14 @@ private fun DiscoverResultsContent(
             state.results.isNotEmpty() && lastVisible >= state.results.size - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(shouldLoadMore) {
+    // Also keyed on the upstream cursor: a page of games already shown adds nothing to the list, so the user is still at
+    // its end and the next page has to follow without the "near the end" signal changing.
+    LaunchedEffect(shouldLoadMore, state.loadedOffset) {
         if (shouldLoadMore) onLoadMore()
     }
 
     val noPriceLabel = stringResource(Res.string.discover_results_no_price)
+    val signals = rememberGameSignals(state.results.map { it.gameId })
 
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
@@ -221,6 +235,8 @@ private fun DiscoverResultsContent(
                                 storeIconUrl = price?.bestShopName?.let { storeIconsByName[it] },
                                 isWaitlisted = result.gameId in waitlistIds,
                                 isCollected = result.gameId in collectionIds,
+                                isRare = salePrice != null && signals.isRare(result.gameId, price?.bestCutPercent ?: 0),
+                                reviewText = signals.reviewText(result.gameId),
                             )
                         }
                         if (state.appending) {

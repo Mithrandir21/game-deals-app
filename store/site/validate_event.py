@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -17,9 +18,16 @@ def unique_keys(pairs):
     return result
 
 
+# The one form every reader takes: the iOS app's default ISO 8601 parser rejects fractions of a second and a missing
+# seconds field, both of which Python would accept.
+WHOLE_SECOND_UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+
+
 def utc_instant(value, name):
     if not isinstance(value, str) or not value.endswith("Z"):
         raise ValueError(f"{name} must be a UTC instant ending in Z")
+    if not WHOLE_SECOND_UTC.fullmatch(value):
+        raise ValueError(f"{name} must be written like 2026-12-18T17:00:00Z, to the whole second")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as error:

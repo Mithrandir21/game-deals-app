@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,6 +53,8 @@ class StoreScreenTest {
 
     private var dealRowCd: String = ""
 
+    private val dealsFailed = MutableStateFlow(false)
+
     @Before
     fun setup() {
         val dealId = "DealId"
@@ -81,6 +84,7 @@ class StoreScreenTest {
         every { viewModel.waitlistIds } returns emptyIds
         every { viewModel.collectionIds } returns emptyIds
         every { viewModel.ignoredIds } returns emptyIds
+        every { viewModel.dealsFailed } returns dealsFailed
         every { viewModel.events } returns MutableSharedFlow<StoreViewModel.StoreUiEvent>().asSharedFlow()
     }
 
@@ -152,6 +156,27 @@ class StoreScreenTest {
         verify(exactly = 1) { viewModel.deals }
         verify(exactly = 1) { viewModel.gamePeek }
         verify(exactly = 1) { viewModel.uiState }
+    }
+
+    @Test
+    fun failedDealsOfferRetry() {
+        val store: Store = mockk {
+            every { images } returns mockk {
+                every { banner } returns "Store Banner"
+            }
+            every { storeName } returns "StoreName"
+        }
+        every { viewModel.uiState } returns MutableStateFlow(StoreScreenData.Data(store))
+        every { viewModel.retry() } just runs
+        dealsFailed.value = true
+
+        setupCompose()
+
+        // The store loaded but its deals didn't: the screen says so and offers Retry instead of showing an empty store.
+        composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodesWithText("Retry").fetchSemanticsNodes().isNotEmpty() }
+        composeTestRule.onNodeWithText("Retry").performClick()
+
+        verify(exactly = 1) { viewModel.retry() }
     }
 
     @Test

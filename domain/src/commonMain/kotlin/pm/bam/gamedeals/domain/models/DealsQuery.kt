@@ -13,7 +13,7 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class DealsQuery(
     val sortField: DealsSortField = DealsSortField.Hottest,
-    val sortDirection: DealsSortDirection = DealsSortField.Hottest.defaultDirection,
+    val sortDirection: DealsSortDirection = sortField.defaultDirection,
     val shopIds: List<Int> = emptyList(),
     val mature: Boolean = false,
     val filter: DealsFilter = DealsFilter(),

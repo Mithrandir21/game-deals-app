@@ -83,7 +83,7 @@ class RecentlyViewedRepositoryTest {
 }
 
 /** In-memory [RecentlyViewedDao] mirroring the real query semantics (upsert-by-id, ordered trim). */
-private class FakeRecentlyViewedDao : RecentlyViewedDao {
+internal class FakeRecentlyViewedDao : RecentlyViewedDao {
     private val rows = MutableStateFlow<List<RecentlyViewedGameEntry>>(emptyList())
 
     override fun observeRecent(limit: Int): Flow<List<RecentlyViewedGameEntry>> =

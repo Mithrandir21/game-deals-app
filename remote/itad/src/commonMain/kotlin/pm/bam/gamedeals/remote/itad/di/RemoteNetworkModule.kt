@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.remote.itad.di
 
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.HttpClient
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -29,12 +30,20 @@ val ITAD_OAUTH_QUALIFIER = named("itad-oauth")
 /** Bearer (user-token) client for the ITAD user endpoints (epic #219, Phase 2). */
 val ITAD_AUTH_QUALIFIER = named("itad-auth")
 
+/**
+ * An optional [HttpClientEngine] for all three ITAD clients. The app never binds one, so they use the platform's; device
+ * tests bind a mock engine here to play ITAD themselves while every client keeps its real setup (API key, bearer
+ * sign-in and token refresh, timeouts).
+ */
+val ITAD_ENGINE_QUALIFIER = named("itad-engine")
+
 val itadNetworkModule = module {
     single<HttpClient>(ITAD_QUALIFIER) {
         itadHttpClient(
             json = get(),
             buildUtil = get(),
             apiKey = get<ItadCredentials>().apiKey,
+            engine = getOrNull(ITAD_ENGINE_QUALIFIER),
         )
     }
 
@@ -45,10 +54,10 @@ val itadNetworkModule = module {
     single { ItadStatsApi(get(ITAD_QUALIFIER)) }
 
     // --- ITAD OAuth ---
-    single<HttpClient>(ITAD_OAUTH_QUALIFIER) { itadOAuthHttpClient(json = get(), buildUtil = get()) }
+    single<HttpClient>(ITAD_OAUTH_QUALIFIER) { itadOAuthHttpClient(json = get(), buildUtil = get(), engine = getOrNull(ITAD_ENGINE_QUALIFIER)) }
     single { ItadOAuthClient(httpClient = get(ITAD_OAUTH_QUALIFIER), credentials = get()) }
     single { ItadTokenProvider(authTokenStore = get(), oauthClient = get(), clock = get(), logger = get()) }
-    single<HttpClient>(ITAD_AUTH_QUALIFIER) { itadAuthHttpClient(json = get(), buildUtil = get(), tokenProvider = get()) }
+    single<HttpClient>(ITAD_AUTH_QUALIFIER) { itadAuthHttpClient(json = get(), buildUtil = get(), tokenProvider = get(), engine = getOrNull(ITAD_ENGINE_QUALIFIER)) }
 
     // User endpoints use the bearer client.
     single { ItadUserApi(get(ITAD_AUTH_QUALIFIER)) }

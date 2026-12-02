@@ -20,6 +20,7 @@ import pm.bam.gamedeals.domain.models.SearchParameters
 import pm.bam.gamedeals.domain.repositories.cache.CachedResource
 import pm.bam.gamedeals.domain.repositories.cache.decodeOffMain
 import pm.bam.gamedeals.domain.repositories.cache.encodeOffMain
+import pm.bam.gamedeals.domain.repositories.cache.writeCacheBestEffort
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.source.DealsSource
 import pm.bam.gamedeals.domain.utils.millisInHour
@@ -33,7 +34,6 @@ internal const val DEALS_TTL_MILLIS = millisInHour * 8
 internal const val DEAL_DETAILS_TTL_MILLIS = millisInHour * 2
 
 interface DealsRepository {
-    fun observeAllDeals(): Flow<List<Deal>>
     fun observeStoreDeals(storeId: Int): Flow<List<Deal>>
     suspend fun getStoreDeals(storeId: Int): List<Deal>
     suspend fun getStoreDeals(storeId: Int, limit: Int): List<Deal>
@@ -67,9 +67,6 @@ internal class DealsRepositoryImpl(
     private val dealDetailsCacheDao: DealDetailsCacheDao,
     private val json: Json,
 ) : DealsRepository {
-
-    override fun observeAllDeals(): Flow<List<Deal>> =
-        dealsDao.observeAllDeals()
 
     /**
      * Live stream of deals for [storeId] in the active region. The country is resolved once at
@@ -113,14 +110,16 @@ internal class DealsRepositoryImpl(
             refresh = {
                 val details = dealsSource.fetchDealDetails(dealId)
                 fetched = details
-                dealDetailsCacheDao.upsert(
-                    DealDetailsCacheEntry(
-                        dealId = dealId,
-                        country = country,
-                        json = json.encodeOffMain(DealDetails.serializer(), details),
-                        expires = clock.nowMillis() + DEAL_DETAILS_TTL_MILLIS,
+                writeCacheBestEffort {
+                    dealDetailsCacheDao.upsert(
+                        DealDetailsCacheEntry(
+                            dealId = dealId,
+                            country = country,
+                            json = json.encodeOffMain(DealDetails.serializer(), details),
+                            expires = clock.nowMillis() + DEAL_DETAILS_TTL_MILLIS,
+                        )
                     )
-                )
+                }
             },
         )
         cache.refreshIfNeeded()
@@ -148,13 +147,13 @@ internal class DealsRepositoryImpl(
         read = { dealsDao.getStoreDeals(storeId, country) },
         expiresAtMillis = { it.expires },
         refresh = {
+            // Fetched before taking the database's writer, so a slow network doesn't hold up every other write.
+            val deals = dealsSource.fetchDealsForStore(SearchParameters(storeID = storeId, pageSize = DEAL_PAGE_COUNT))
             val expiresAt = clock.nowMillis() + DEALS_TTL_MILLIS
             domainDatabase.useWriterConnection { transactor ->
                 transactor.immediateTransaction {
                     dealsDao.clearDealsForStore(storeId, country)
-                    dealsSource.fetchDealsForStore(SearchParameters(storeID = storeId, pageSize = DEAL_PAGE_COUNT))
-                        .map { it.copy(expires = expiresAt, country = country) }
-                        .let { dealsDao.addDeals(*it.toTypedArray()) }
+                    dealsDao.addDeals(*deals.map { it.copy(expires = expiresAt, country = country) }.toTypedArray())
                 }
             }
         }

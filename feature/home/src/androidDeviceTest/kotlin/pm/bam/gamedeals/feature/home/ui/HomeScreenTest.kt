@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.feature.home.ui
 
 import androidx.activity.ComponentActivity
+import pm.bam.gamedeals.testing.RecordedCalls0
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -58,6 +59,7 @@ class HomeScreenTest {
 
     private val viewModel: HomeViewModel = mockk(relaxed = true)
     private val winterSaleEntry: WinterSaleEntryViewModel = mockk(relaxed = true)
+    private val yearInDealsEntry: YearInDealsEntryViewModel = mockk(relaxed = true)
 
     private lateinit var labels: Labels
 
@@ -65,8 +67,10 @@ class HomeScreenTest {
     fun setup() {
         every { winterSaleEntry.event } returns MutableStateFlow<WinterSaleEventState.Available?>(null)
         every { winterSaleEntry.totals } returns MutableStateFlow(null)
+        every { yearInDealsEntry.offeredYear } returns MutableStateFlow<Int?>(null)
         every { viewModel.gamePeek } returns MutableStateFlow(null)
         every { viewModel.accountStats } returns MutableStateFlow(null)
+        every { viewModel.dealSwipeOffered } returns MutableStateFlow(true)
         every { viewModel.waitlistIds } returns MutableStateFlow(persistentSetOf())
         every { viewModel.collectionIds } returns MutableStateFlow(persistentSetOf())
         every { viewModel.ignoredIds } returns MutableStateFlow(persistentSetOf())
@@ -83,6 +87,7 @@ class HomeScreenTest {
         onViewBundles: () -> Unit = {},
         onViewBundle: (Int) -> Unit = {},
         goToWeb: (String, String) -> Unit = { _, _ -> },
+        onViewDealSwipe: () -> Unit = {},
     ) {
         composeTestRule.setContent {
             labels = Labels.load()
@@ -96,6 +101,8 @@ class HomeScreenTest {
                 goToWeb = goToWeb,
                 viewModel = viewModel,
                 winterSaleEntry = winterSaleEntry,
+                yearInDealsEntry = yearInDealsEntry,
+                onViewDealSwipe = onViewDealSwipe,
             )
         }
     }
@@ -141,16 +148,43 @@ class HomeScreenTest {
     fun statCardsDispatchNavigation() {
         every { viewModel.accountStats } returns MutableStateFlow(AccountStats(waitlistedCount = 12, collectedCount = 47))
         every { viewModel.uiState } returns MutableStateFlow(HomeScreenData(status = HomeScreenStatus.DATA))
-        val onViewWaitlist = mockk<() -> Unit>(relaxed = true)
-        val onViewCollection = mockk<() -> Unit>(relaxed = true)
+        val onViewWaitlist = RecordedCalls0()
+        val onViewCollection = RecordedCalls0()
 
         setupCompose(onViewWaitlist = onViewWaitlist, onViewCollection = onViewCollection)
 
         composeTestRule.onNodeWithContentDescription("12 ${labels.statWaitlisted}").performClick()
         composeTestRule.onNodeWithContentDescription("47 ${labels.statCollected}").performClick()
 
-        verify(exactly = 1) { onViewWaitlist() }
-        verify(exactly = 1) { onViewCollection() }
+        onViewWaitlist.assertCalled(1)
+        onViewCollection.assertCalled(1)
+    }
+
+    @Test
+    fun dealSwipeCardShowsWhenSignedInAndOpensTheDeck() {
+        every { viewModel.uiState } returns MutableStateFlow(HomeScreenData(status = HomeScreenStatus.DATA))
+        val stats = MutableStateFlow<AccountStats?>(null)
+        every { viewModel.accountStats } returns stats
+        val onViewDealSwipe = RecordedCalls0()
+
+        setupCompose(onViewDealSwipe = onViewDealSwipe)
+        composeTestRule.onNodeWithText(SWIPE_CARD_TITLE).assertDoesNotExist()
+
+        stats.value = AccountStats(waitlistedCount = 1, collectedCount = 2)
+        composeTestRule.onNodeWithText(SWIPE_CARD_TITLE).performClick()
+
+        onViewDealSwipe.assertCalled(1)
+    }
+
+    @Test
+    fun dealSwipeCardStaysHiddenWhileItsSwitchIsOff() {
+        every { viewModel.uiState } returns MutableStateFlow(HomeScreenData(status = HomeScreenStatus.DATA))
+        every { viewModel.accountStats } returns MutableStateFlow(AccountStats(waitlistedCount = 1, collectedCount = 2))
+        every { viewModel.dealSwipeOffered } returns MutableStateFlow(false)
+
+        setupCompose()
+
+        composeTestRule.onNodeWithText(SWIPE_CARD_TITLE).assertDoesNotExist()
     }
 
     @Test
@@ -182,13 +216,13 @@ class HomeScreenTest {
                 ),
             )
         )
-        val onViewBundles = mockk<() -> Unit>(relaxed = true)
+        val onViewBundles = RecordedCalls0()
 
         setupCompose(onViewBundles = onViewBundles)
 
         composeTestRule.onNodeWithText(labels.allBundles).performClick()
 
-        verify(exactly = 1) { onViewBundles() }
+        onViewBundles.assertCalled(1)
     }
 
     private data class Labels(
@@ -219,6 +253,7 @@ class HomeScreenTest {
     companion object {
         private const val TRENDING_TITLE = "Trending Game"
         private const val TRENDING_GAME_ID = "trend-g"
+        private const val SWIPE_CARD_TITLE = "Swipe today's deals"
 
         // HomeScreen resolves an Analytics via koinInject() for its non-loading content. Koin is kept up for
         // the whole class (not per-test) so a late resolution during Compose disposal never hits a closed

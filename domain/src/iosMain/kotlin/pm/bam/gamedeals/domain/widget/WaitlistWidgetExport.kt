@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 import kotlinx.serialization.json.Json
 import org.koin.mp.KoinPlatform
 import platform.Foundation.NSFileManager
@@ -22,6 +23,7 @@ import platform.Foundation.writeToURL
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
+import pm.bam.gamedeals.domain.models.WaitlistDisplaySnapshot
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.logging.Logger
@@ -63,9 +65,10 @@ private object WaitlistWidgetExport {
     // Set by onWidgetInstalled(); read on the collector's thread.
     private var widgetInstalled = false
 
-    // The waitlist ids a "games missing from the snapshot" refresh last ran for. A game ITAD can't price would
-    // otherwise trigger a refresh on every emission.
-    private var refreshedForIds: Set<String>? = null
+    // The waitlist ids and region a pricing refresh last ran (or is running) for. A game ITAD can't price would otherwise
+    // trigger a refresh on every emission. A failed refresh clears it, so the next change tries again.
+    @Volatile
+    private var refreshedFor: Pair<Set<String>, String>? = null
 
     fun start(reloadWidget: () -> Unit) {
         if (started) return
@@ -77,20 +80,25 @@ private object WaitlistWidgetExport {
                 koin.get<AuthTokenStore>().observeAuthState().map { it is AuthState.LoggedIn },
                 waitlist.observeWaitlistIds(),
                 waitlist.observeWaitlistDisplay(),
-            ) { signedIn, ids, snapshot -> Triple(signedIn, ids, snapshot) }
+                koin.get<RegionRepository>().observeSelectedCountry().map { it.code },
+            ) { signedIn, ids, snapshot, region -> WidgetInputs(signedIn, ids, snapshot, region) }
                 .distinctUntilChanged()
-                .collect { (signedIn, ids, snapshot) ->
+                .collect { (signedIn, ids, snapshot, region) ->
                     try {
                         // Waitlisting a game changes the ids but not the priced snapshot, so the new game would wait for
-                        // the stale refresh; and signing in with a widget already placed leaves no snapshot at all (the
-                        // launch-time refreshIfStale ran signed out). Price it now, once per id set; the result comes back
-                        // through this collector.
-                        val needsPricing = if (snapshot == null) ids.isNotEmpty() else snapshot.isMissingAny(ids)
-                        if (widgetInstalled && signedIn && needsPricing && refreshedForIds != ids) {
-                            refreshedForIds = ids
-                            launch { refreshQuietly() }
+                        // the stale refresh; signing in with a widget already placed leaves no snapshot at all (the
+                        // launch-time refreshIfStale ran signed out); and a new region leaves prices the widget won't
+                        // show. Price it now, once per id set and region; the result comes back through this collector.
+                        val needsPricing = if (snapshot == null) {
+                            ids.isNotEmpty()
+                        } else {
+                            snapshot.regionCode != region || snapshot.isMissingAny(ids)
                         }
-                        val region = koin.get<RegionRepository>().getSelectedCountryCode()
+                        val key = ids to region
+                        if (widgetInstalled && signedIn && needsPricing && refreshedFor != key) {
+                            refreshedFor = key
+                            launch { if (!refreshQuietly() && refreshedFor == key) refreshedFor = null }
+                        }
                         if (write(buildWaitlistWidgetData(signedIn, region, snapshot, ids))) {
                             withContext(Dispatchers.Main) { reloadWidget() }
                         }
@@ -127,16 +135,26 @@ private object WaitlistWidgetExport {
         }
     }
 
-    private suspend fun refreshQuietly() {
+    /** False when the refresh failed. */
+    private suspend fun refreshQuietly(): Boolean {
         val koin = KoinPlatform.getKoin()
-        try {
+        return try {
             koin.get<WaitlistRepository>().refreshWaitlistDisplay()
+            true
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
             error(koin.get<Logger>(), t) { "Waitlist widget refresh for new games failed." }
+            false
         }
     }
+
+    private data class WidgetInputs(
+        val signedIn: Boolean,
+        val ids: Set<String>,
+        val snapshot: WaitlistDisplaySnapshot?,
+        val region: String,
+    )
 
     /** Writes [data] to the App Group container; false when the container is unavailable (App Group not provisioned). */
     private fun write(data: WaitlistWidgetData): Boolean {

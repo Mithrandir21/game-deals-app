@@ -12,6 +12,12 @@ struct GameDealsWidgetBundle: WidgetBundle {
     var body: some Widget {
         FreeGamesWidget()
         WaitlistDealsWidget()
+        SaleCountdownWidget()
+        #if canImport(ActivityKit)
+        if #available(iOS 16.1, *) {
+            SaleCountdownLiveActivity()
+        }
+        #endif
     }
 }
 
@@ -99,23 +105,22 @@ enum GamerPower {
     static func freeGames(limit: Int) async -> [FreeGame]? {
         guard let url = URL(string: "https://www.gamerpower.com/api/giveaways?platform=pc&type=game&sort-by=date") else { return nil }
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await WidgetNetwork.session.data(from: url)
             // GamerPower answers 201 with an empty body when nothing matches.
             guard let http = response as? HTTPURLResponse else { return nil }
             if http.statusCode == 201 { return [] }
             guard http.statusCode == 200 else { return nil }
-            let giveaways = try JSONDecoder().decode([Giveaway].self, from: data).prefix(limit)
-            var games: [FreeGame] = []
-            for giveaway in giveaways {
-                games.append(FreeGame(
+            let giveaways = Array(try JSONDecoder().decode([Giveaway].self, from: data).prefix(limit))
+            let thumbnails = await WidgetImages.thumbnails(giveaways.map(\.thumbnail))
+            return zip(giveaways, thumbnails).map { giveaway, thumbnail in
+                FreeGame(
                     id: giveaway.id,
                     title: giveaway.title.strippingGiveawaySuffix,
                     worth: giveaway.worth.flatMap { $0 == "N/A" ? nil : $0 },
                     ends: giveaway.end_date.flatMap(endDateFormatter.date(from:)),
-                    thumbnail: await WidgetImages.thumbnail(giveaway.thumbnail)
-                ))
+                    thumbnail: thumbnail
+                )
             }
-            return games
         } catch {
             return nil
         }
@@ -131,11 +136,56 @@ enum GamerPower {
     }()
 }
 
+enum WidgetNetwork {
+    /// WidgetKit gives a provider only a few seconds of budget, so no request may wait out URLSession's 60 s default.
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 8
+        configuration.timeoutIntervalForResource = 10
+        return URLSession(configuration: configuration)
+    }()
+}
+
 enum WidgetImages {
+    private static let maxConcurrentDownloads = 3
+    private static let budgetNanoseconds: UInt64 = 3_500_000_000
+
+    /// Thumbnails for [urlStrings], in order: at most three download at once, and whatever hasn't arrived when the budget runs out is
+    /// cancelled and left nil, so the timeline still completes with text and the images that did load.
+    static func thumbnails(_ urlStrings: [String?]) async -> [UIImage?] {
+        var images = [UIImage?](repeating: nil, count: urlStrings.count)
+        guard !urlStrings.isEmpty else { return images }
+        await withTaskGroup(of: (index: Int, image: UIImage?)?.self) { group in
+            group.addTask {
+                try? await Task.sleep(nanoseconds: budgetNanoseconds)
+                return nil
+            }
+            var started = 0
+            func startNext() {
+                guard started < urlStrings.count else { return }
+                let index = started
+                group.addTask { (index, await thumbnail(urlStrings[index])) }
+                started += 1
+            }
+            for _ in 0..<maxConcurrentDownloads { startNext() }
+            var remaining = urlStrings.count
+            for await result in group {
+                // Nil is the budget running out.
+                guard let result else { break }
+                images[result.index] = result.image
+                remaining -= 1
+                if remaining == 0 { break }
+                startNext()
+            }
+            group.cancelAll()
+        }
+        return images
+    }
+
     /// Downloads and shrinks a thumbnail. Widgets have a tight memory budget, so full-size images are never decoded.
-    static func thumbnail(_ urlString: String?) async -> UIImage? {
+    private static func thumbnail(_ urlString: String?) async -> UIImage? {
         guard let urlString, let url = URL(string: urlString),
-              let download = try? await URLSession.shared.data(from: url),
+              let download = try? await WidgetNetwork.session.data(from: url),
               let source = CGImageSourceCreateWithData(download.0 as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

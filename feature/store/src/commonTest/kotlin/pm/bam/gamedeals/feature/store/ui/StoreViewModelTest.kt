@@ -25,20 +25,22 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.deal.StoreDealPair
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
-import pm.bam.gamedeals.domain.models.Deal
+import pm.bam.gamedeals.common.ui.share.DealShare
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.DEFAULT_COUNTRY
+import pm.bam.gamedeals.domain.models.Deal
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
+import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
 import pm.bam.gamedeals.domain.repositories.deals.DealsRepository
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
-import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
-import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
+import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.testing.MainDispatcherTest
 import pm.bam.gamedeals.testing.TestingLoggingListener
+import pm.bam.gamedeals.testing.fixtures.deal
 import pm.bam.gamedeals.testing.fixtures.gameDetails
 import pm.bam.gamedeals.testing.fixtures.store
 import pm.bam.gamedeals.testing.utils.observeEmissions
@@ -55,7 +57,7 @@ class StoreViewModelTest : MainDispatcherTest() {
     private val storesRepository: StoresRepository = mock(MockMode.autoUnit)
     private val dealsRepository: DealsRepository = mock(MockMode.autoUnit)
     private val gamesRepository: GamesRepository = mock(MockMode.autoUnit)
-    private val dealShareTextBuilder: DealShareTextBuilder = mock(MockMode.autoUnit)
+    private val dealShareBuilder: DealShareBuilder = mock(MockMode.autoUnit)
     private val waitlistRepository: WaitlistRepository = mock(MockMode.autoUnit) {
         every { observeWaitlistIds() } returns flowOf(persistentSetOf())
     }
@@ -78,7 +80,7 @@ class StoreViewModelTest : MainDispatcherTest() {
         dealsRepository = dealsRepository,
         storesRepository = storesRepository,
         gamesRepository = gamesRepository,
-        dealShareTextBuilder = dealShareTextBuilder,
+        dealShareBuilder = dealShareBuilder,
         waitlistRepository = waitlistRepository,
         collectionRepository = collectionRepository,
         regionRepository = regionRepository,
@@ -211,7 +213,7 @@ class StoreViewModelTest : MainDispatcherTest() {
 
     @Test
     fun onShareClicked_emits_ShareDeal_event_with_built_text() = runTest {
-        every { dealShareTextBuilder.build(any(), any(), any(), any()) } returns "Built share text"
+        every { dealShareBuilder.build(any(), any(), any(), any(), any()) } returns DealShare("Built share text")
 
         val viewModel = createViewModel(storeId = 1)
         val events = viewModel.events.observeEmissions(this.backgroundScope, testDispatcher)
@@ -238,14 +240,15 @@ class StoreViewModelTest : MainDispatcherTest() {
         runCurrent()
 
         assertEquals(1, events.size)
-        assertEquals(StoreViewModel.StoreUiEvent.ShareDeal("Built share text"), events.first())
+        assertEquals(StoreViewModel.StoreUiEvent.ShareDeal(DealShare("Built share text")), events.first())
 
         verify(exactly(1)) {
-            dealShareTextBuilder.build(
+            dealShareBuilder.build(
+                gameId = "42",
                 gameTitle = "Halo",
-                salePriceDenominated = "$9.99",
+                coverUrl = "thumb-42",
                 storeName = "Steam",
-                dealUrl = "https://deal-url",
+                deal = data.bestDeal!!.deal,
             )
         }
     }
@@ -273,6 +276,30 @@ class StoreViewModelTest : MainDispatcherTest() {
         // After retry, the store details load succeeds.
         assertEquals(StoreViewModel.StoreScreenData.Data(store), emissions.last())
         verifySuspend(exactly(2)) { storesRepository.getStore(storeId) }
+    }
+
+    @Test
+    fun failed_deals_are_reported_and_retry_loads_them() = runTest {
+        val storeId = 1
+        val loaded = listOf(deal())
+        everySuspend { storesRepository.getStore(storeId) } returns store(storeID = storeId)
+        var calls = 0
+        every { dealsRepository.observeStoreDeals(storeId) } calls {
+            calls++
+            if (calls == 1) flow { throw RuntimeException("offline") } else flowOf(loaded)
+        }
+
+        val viewModel = createViewModel(storeId)
+        val failed = viewModel.dealsFailed.observeEmissions(this.backgroundScope, testDispatcher)
+        val deals = viewModel.deals.observeEmissions(this.backgroundScope, testDispatcher)
+        runCurrent()
+        assertEquals(true, failed.last())
+
+        viewModel.retry()
+        runCurrent()
+
+        assertEquals(false, failed.last())
+        assertEquals(loaded, deals.last())
     }
 
     @Test

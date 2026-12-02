@@ -32,7 +32,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pm.bam.gamedeals.common.ui.deal.GamePeekController
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
+import pm.bam.gamedeals.common.ui.share.DealShare
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.BundleGamePrice
@@ -62,6 +63,8 @@ import pm.bam.gamedeals.domain.repositories.stats.StatsRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.logging.Logger
+import pm.bam.gamedeals.logging.featureflags.FeatureFlag
+import pm.bam.gamedeals.logging.featureflags.FeatureFlags
 import pm.bam.gamedeals.logging.error
 import pm.bam.gamedeals.logging.info
 
@@ -102,7 +105,7 @@ internal class HomeViewModel(
     private val accountRepository: AccountRepository,
     private val waitlistRepository: WaitlistRepository,
     private val collectionRepository: CollectionRepository,
-    private val dealShareTextBuilder: DealShareTextBuilder,
+    private val dealShareBuilder: DealShareBuilder,
     private val regionRepository: RegionRepository,
     private val ignoredRepository: IgnoredRepository,
     private val gamesRepository: GamesRepository,
@@ -111,6 +114,7 @@ internal class HomeViewModel(
     private val recentlyViewedRepository: RecentlyViewedRepository,
     private val settingsRepository: SettingsRepository,
     private val logger: Logger,
+    featureFlags: FeatureFlags,
 ) : ViewModel() {
 
     val uiState: StateFlow<HomeScreenData>
@@ -149,6 +153,10 @@ internal class HomeViewModel(
         .catch { emit(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Whether Home offers the deal swipe card (to signed-in users, under the stat cards); follows its remote switch. */
+    val dealSwipeOffered: StateFlow<Boolean> = featureFlags.observe(FeatureFlag.DealSwipe)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), featureFlags.isEnabled(FeatureFlag.DealSwipe))
+
     /** Stores keyed by id, for resolving each feed deal's store name/icon in the UI (UI Improvements #248). */
     val stores: StateFlow<ImmutableMap<Int, Store>> = storesRepository.observeStores()
         .map { list -> list.associateBy { it.storeID }.toImmutableMap() }
@@ -175,10 +183,15 @@ internal class HomeViewModel(
     private var loadJob: Job? = null
 
     init {
-        // Initial load, then reload whenever the selected region or the mature opt-in changes. Home reads deals via the
-        // un-cached getDeals passthrough, so the reload always fetches the new region's prices.
+        // Initial load, then reload whenever the selected region, the mature opt-in or sign-in changes. Home reads deals
+        // via the un-cached getDeals passthrough, so the reload always fetches the new region's prices; the
+        // recommendations come from the signed-in user's library, so signing in or out changes them.
         viewModelScope.launch {
-            combine(regionRepository.observeSelectedCountry().map { it.code }, settingsRepository.observeMatureOptIn()) { region, mature -> region to mature }
+            combine(
+                regionRepository.observeSelectedCountry().map { it.code },
+                settingsRepository.observeMatureOptIn(),
+                accountRepository.observeAuthState().map { it is AuthState.LoggedIn },
+            ) { region, mature, signedIn -> Triple(region, mature, signedIn) }
                 .distinctUntilChanged()
                 .collect { load() }
         }
@@ -190,7 +203,7 @@ internal class HomeViewModel(
             uiState.update { it.copy(status = HomeScreenStatus.LOADING) }
             val matureOptIn = settingsRepository.getMatureOptIn()
             val data = coroutineScope {
-                val hotDeals = async { section { dealsRepository.getDeals(DealsQuery(sortField = DealsSortField.Hottest, sortDirection = DealsSortDirection.Descending, limit = LIMIT_HERO + LIMIT_TRENDING)) } }
+                val hotDeals = async { section { dealsRepository.getDeals(DealsQuery(sortField = DealsSortField.Hottest, sortDirection = DealsSortDirection.Descending, mature = matureOptIn, limit = LIMIT_HERO + LIMIT_TRENDING)) } }
                 val mostWaitlisted = async { section { statsRepository.getMostWaitlisted(LIMIT_STATS) } }
                 val mostCollected = async { section { statsRepository.getMostCollected(LIMIT_STATS) } }
                 val releases = async { section { loadReleases(matureOptIn) } }
@@ -268,14 +281,15 @@ internal class HomeViewModel(
 
     fun onShareClicked(data: GamePeekSheetData.Data) {
         val best = data.bestDeal ?: return
-        val text = dealShareTextBuilder.build(
+        val share = dealShareBuilder.build(
+            gameId = data.gameId,
             gameTitle = data.gameName,
-            salePriceDenominated = best.deal.priceDenominated,
+            coverUrl = data.heroArt ?: data.thumb,
             storeName = best.store.storeName,
-            dealUrl = best.deal.url,
+            deal = best.deal,
         )
         info(logger, tag = "deal_shared") { "gameId=${data.gameId} store=${best.store.storeName}" }
-        events.tryEmit(HomeUiEvent.ShareDeal(text))
+        events.tryEmit(HomeUiEvent.ShareDeal(share))
     }
 
     private suspend fun loadReleases(matureOptIn: Boolean): List<Release> {
@@ -291,12 +305,15 @@ internal class HomeViewModel(
         if (ids.isEmpty()) emptyMap() else gamesRepository.getGamePrices(ids).associateBy { it.gameId }
     }.getOrElse { emptyMap() }
 
-    /** Overlay each ranked game's current best price + discount; rows without a price keep their snapshot. */
+    /**
+     * Overlay each ranked game's current best price + discount; rows the lookup didn't return keep their snapshot. A
+     * returned row with no best price means no store sells it now, so the snapshot's older price isn't kept.
+     */
     private fun enrichRanked(games: List<RankedGame>, prices: Map<String, BundleGamePrice>): ImmutableList<RankedGame> =
         games.map { game ->
             val price = prices[game.gameId] ?: return@map game
             game.copy(
-                priceDenominated = price.bestPriceDenominated ?: game.priceDenominated,
+                priceDenominated = price.bestPriceDenominated,
                 cutPercent = price.bestCutPercent,
                 regularPriceDenominated = price.bestRegularDenominated,
                 storeName = price.bestShopName,
@@ -331,7 +348,7 @@ internal class HomeViewModel(
     }
 
     internal sealed interface HomeUiEvent {
-        data class ShareDeal(val text: String) : HomeUiEvent
+        data class ShareDeal(val share: DealShare) : HomeUiEvent
         data object SignInRequired : HomeUiEvent
         data object ActionFailed : HomeUiEvent
     }

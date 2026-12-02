@@ -6,20 +6,30 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.espresso.Espresso
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.compose.resources.stringResource
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.koin.compose.KoinApplication
@@ -27,10 +37,13 @@ import org.koin.dsl.module
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Giveaway
 import pm.bam.gamedeals.domain.models.GiveawayPlatform
-import pm.bam.gamedeals.logging.analytics.Analytics
+import pm.bam.gamedeals.domain.models.GiveawaySearchParameters
 import pm.bam.gamedeals.feature.giveaways.generated.resources.Res
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_detail_go_to_giveaway
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_detail_instructions_heading
+import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_button
+import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_sponsor_body
+import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_title
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_data_loading_error_msg
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_data_loading_error_retry
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_empty_live
@@ -38,9 +51,8 @@ import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_fi
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_filters_platform_label
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_list_item_opens_detail
 import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_screen_loading_indicator
-import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_button
-import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_sponsor_body
-import pm.bam.gamedeals.feature.giveaways.generated.resources.giveaway_rules_title
+import pm.bam.gamedeals.logging.analytics.Analytics
+import pm.bam.gamedeals.testing.RecordedCalls2
 import pm.bam.gamedeals.testing.fixtures.giveaway
 
 class GiveawaysScreenTest {
@@ -176,7 +188,7 @@ class GiveawaysScreenTest {
                 giveaways = persistentListOf(item),
             )
         )
-        val goToWeb = mockk<(String, String) -> Unit>(relaxed = true)
+        val goToWeb = RecordedCalls2<String, String>()
 
         setupCompose(goToWeb = goToWeb)
 
@@ -192,7 +204,7 @@ class GiveawaysScreenTest {
         // Claiming from the sheet (the last of the two identically-labelled buttons) opens the claim URL.
         composeTestRule.onAllNodesWithText(screenSemantics.goToGiveaway).onLast().performClick()
 
-        verify { goToWeb("https://claim", "Tell Me Why") }
+        goToWeb.assertCalledAtLeastOnce("https://claim", "Tell Me Why")
     }
 
     @Test
@@ -207,6 +219,17 @@ class GiveawaysScreenTest {
         composeTestRule.onNodeWithText(screenSemantics.rulesButton).performClick()
 
         composeTestRule.onNodeWithText(screenSemantics.rulesTitle).assertIsDisplayed()
+        // With a large display size and text the statement sits below the fold of the rules' scrolling list.
+        // Swipe the rules up until it's there; the sheet's list is rebuilt while it settles, so a single scroll can miss.
+        composeTestRule.waitUntil(10_000) {
+            composeTestRule.onAllNodesWithText(screenSemantics.rulesSponsor).fetchSemanticsNodes().isNotEmpty() ||
+                run {
+                    composeTestRule.onAllNodes(hasScrollAction() and hasAnyDescendant(hasText(screenSemantics.rulesTitle)))
+                        .onLast().performTouchInput { swipeUp() }
+                    false
+                }
+        }
+        composeTestRule.onNodeWithText(screenSemantics.rulesSponsor).performScrollTo()
         composeTestRule.onNodeWithText(screenSemantics.rulesSponsor).assertIsDisplayed()
     }
 
@@ -228,6 +251,31 @@ class GiveawaysScreenTest {
         composeTestRule.onAllNodesWithText(screenSemantics.rulesButton).onLast().performClick()
 
         composeTestRule.onNodeWithText(screenSemantics.rulesTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun appliedFiltersAreHandedBackToTheViewModelWhenTheScreenIsRestored() {
+        every { viewModel.uiState } returns MutableStateFlow(GiveawaysViewModel.GiveawaysScreenData(status = GiveawaysViewModel.GiveawaysScreenStatus.SUCCESS))
+        every { viewModel.loadGiveaway(any()) } just Runs
+        val restorer = StateRestorationTester(composeTestRule)
+        restorer.setContent {
+            screenSemantics = ScreenSemantics.load()
+            KoinApplication(application = { modules(module { single<Analytics> { mockk(relaxed = true) } }) }) {
+                GameDealsTheme { GiveawaysScreen(goToWeb = { _, _ -> }, viewModel = viewModel) }
+            }
+        }
+        composeTestRule.onNodeWithText(screenSemantics.filterButton).performClick()
+        composeTestRule.onNodeWithText(GiveawayPlatform.PC.platformValue).performClick()
+        Espresso.pressBack()
+        composeTestRule.waitForIdle()
+        val pcOnly = slot<GiveawaySearchParameters>()
+        verify(exactly = 1) { viewModel.loadGiveaway(capture(pcOnly)) }
+        assertEquals(1, pcOnly.captured.activeCount)
+
+        // A view model made for the restored screen starts unfiltered, so the filters must be applied again.
+        restorer.emulateSavedInstanceStateRestore()
+
+        verify(exactly = 2) { viewModel.loadGiveaway(pcOnly.captured) }
     }
 
     @Test

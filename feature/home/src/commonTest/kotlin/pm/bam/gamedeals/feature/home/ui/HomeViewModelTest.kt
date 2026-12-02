@@ -14,16 +14,21 @@ import dev.mokkery.verifySuspend
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.deal.StoreDealPair
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
+import pm.bam.gamedeals.common.ui.share.DealShare
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.BundleGamePrice
 import pm.bam.gamedeals.domain.models.DEFAULT_COUNTRY
+import pm.bam.gamedeals.domain.models.DealsQuery
+import pm.bam.gamedeals.domain.models.DealsSortDirection
+import pm.bam.gamedeals.domain.models.DealsSortField
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.RankedGame
 import pm.bam.gamedeals.domain.models.Release
@@ -44,6 +49,8 @@ import pm.bam.gamedeals.domain.repositories.stats.StatsRepository
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.feature.home.ui.HomeViewModel.HomeScreenStatus
+import pm.bam.gamedeals.logging.featureflags.FeatureFlag
+import pm.bam.gamedeals.testing.FakeFeatureFlags
 import pm.bam.gamedeals.testing.MainDispatcherTest
 import pm.bam.gamedeals.testing.TestingLoggingListener
 import pm.bam.gamedeals.testing.fixtures.deal
@@ -85,7 +92,7 @@ class HomeViewModelTest : MainDispatcherTest() {
     private val collectionRepository: CollectionRepository = mock(MockMode.autoUnit) {
         every { observeCollectionIds() } returns flowOf(persistentSetOf())
     }
-    private val dealShareTextBuilder: DealShareTextBuilder = mock(MockMode.autoUnit)
+    private val dealShareBuilder: DealShareBuilder = mock(MockMode.autoUnit)
     private val regionRepository: RegionRepository = mock(MockMode.autoUnit) {
         every { observeSelectedCountry() } returns flowOf(DEFAULT_COUNTRY)
     }
@@ -109,6 +116,7 @@ class HomeViewModelTest : MainDispatcherTest() {
         everySuspend { getMatureOptIn() } returns false
     }
     private val logger = TestingLoggingListener()
+    private val featureFlags = FakeFeatureFlags()
 
     @BeforeTest fun setUp() = installMainDispatcher()
     @AfterTest fun tearDown() = resetMainDispatcher()
@@ -122,7 +130,7 @@ class HomeViewModelTest : MainDispatcherTest() {
         accountRepository = accountRepository,
         waitlistRepository = waitlistRepository,
         collectionRepository = collectionRepository,
-        dealShareTextBuilder = dealShareTextBuilder,
+        dealShareBuilder = dealShareBuilder,
         regionRepository = regionRepository,
         ignoredRepository = ignoredRepository,
         gamesRepository = gamesRepository,
@@ -131,6 +139,7 @@ class HomeViewModelTest : MainDispatcherTest() {
         recentlyViewedRepository = recentlyViewedRepository,
         settingsRepository = settingsRepository,
         logger = logger,
+        featureFlags = featureFlags,
     )
 
     @Test
@@ -175,6 +184,29 @@ class HomeViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun a_ranked_game_no_store_sells_now_loses_its_older_price() = runTest {
+        everySuspend { statsRepository.getMostWaitlisted(any()) } returns listOf(RankedGame("w1", "Waited", priceDenominated = "$19.99"))
+        everySuspend { gamesRepository.getGamePrices(any()) } returns listOf(
+            BundleGamePrice(
+                gameId = "w1",
+                bestShopName = null,
+                bestPriceValue = null,
+                bestPriceDenominated = null,
+                bestCutPercent = null,
+                historicalLowValue = 9.99,
+                historicalLowDenominated = "$9.99",
+            )
+        )
+
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        val ranked = vm.uiState.value.mostWaitlisted.first()
+        assertNull(ranked.priceDenominated)
+        assertNull(ranked.storeName)
+    }
+
+    @Test
     fun ranked_rows_carry_the_best_deal_low_price_flags() = runTest {
         // A ranked row at its all-time low shows the same H as Home's Featured and Trending rows.
         everySuspend { statsRepository.getMostWaitlisted(any()) } returns listOf(RankedGame("w1", "Waited"))
@@ -203,6 +235,19 @@ class HomeViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun signing_in_reloads_home_so_the_recommendations_follow_the_new_library() = runTest {
+        val auth = MutableStateFlow<AuthState>(AuthState.LoggedOut)
+        every { accountRepository.observeAuthState() } returns auth
+
+        createViewModel()
+        advanceUntilIdle()
+        auth.value = AuthState.LoggedIn("bam")
+        advanceUntilIdle()
+
+        verifySuspend(exactly(2)) { recommendationsRepository.getRecommendations(any()) }
+    }
+
+    @Test
     fun account_stats_reactively_reflect_logged_in_id_set_sizes() = runTest {
         // Stats are derived from the auth-gated, Room-backed id sets — not a one-shot fetch — so they show/hide
         // reactively on login/logout regardless of a region reload.
@@ -228,6 +273,18 @@ class HomeViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         assertNull(emissions.last())
+    }
+
+    @Test
+    fun the_swipe_card_follows_its_switch() = runTest {
+        val vm = createViewModel()
+        val emissions = vm.dealSwipeOffered.observeEmissions(backgroundScope, testDispatcher)
+        advanceUntilIdle()
+        assertEquals(true, emissions.last())
+
+        featureFlags.set(FeatureFlag.DealSwipe, false)
+        advanceUntilIdle()
+        assertEquals(false, emissions.last())
     }
 
     @Test
@@ -297,7 +354,7 @@ class HomeViewModelTest : MainDispatcherTest() {
 
     @Test
     fun onShareClicked_emits_ShareDeal_event() = runTest {
-        every { dealShareTextBuilder.build(any(), any(), any(), any()) } returns "Built share text"
+        every { dealShareBuilder.build(any(), any(), any(), any(), any()) } returns DealShare("Built share text")
 
         val vm = createViewModel()
         advanceUntilIdle()
@@ -307,7 +364,7 @@ class HomeViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         assertEquals(1, events.size)
-        assertEquals(HomeViewModel.HomeUiEvent.ShareDeal("Built share text"), events.first())
+        assertEquals(HomeViewModel.HomeUiEvent.ShareDeal(DealShare("Built share text")), events.first())
     }
 
     @Test
@@ -334,6 +391,21 @@ class HomeViewModelTest : MainDispatcherTest() {
 
         assertEquals(listOf("Safe", "Adult"), vm.uiState.value.releases.map { it.title })
         assertEquals(listOf("Soon", "Adult soon"), vm.uiState.value.mostAnticipated.map { it.title })
+    }
+
+    @Test
+    fun hot_deals_include_mature_games_only_when_opted_in() = runTest {
+        every { settingsRepository.observeMatureOptIn() } returns flowOf(true)
+        everySuspend { settingsRepository.getMatureOptIn() } returns true
+
+        createViewModel()
+        advanceUntilIdle()
+
+        verifySuspend(exactly(1)) {
+            dealsRepository.getDeals(
+                DealsQuery(DealsSortField.Hottest, DealsSortDirection.Descending, mature = true, limit = LIMIT_HERO + LIMIT_TRENDING),
+            )
+        }
     }
 
     @Test

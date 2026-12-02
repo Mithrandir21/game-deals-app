@@ -4,6 +4,7 @@ package pm.bam.gamedeals.feature.account.ui
 
 import dev.mokkery.MockMode
 import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
 import dev.mokkery.every
 import dev.mokkery.everySuspend
 import dev.mokkery.mock
@@ -11,6 +12,7 @@ import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -73,6 +75,22 @@ class IgnoredViewModelTest : MainDispatcherTest() {
 
         assertEquals(listOf("a"), vm.uiState.value.items.map { it.gameId })
         verifySuspend(exactly(1)) { ignoredRepository.getIgnored() }
+    }
+
+    @Test
+    fun a_failed_load_says_so_and_keeps_the_games_already_known() = runTest {
+        val ids = MutableStateFlow(persistentSetOf("a"))
+        every { ignoredRepository.observeIgnoredIds() } returns ids
+        everySuspend { ignoredRepository.getIgnored() } returns listOf(IgnoredEntry("a", "A"))
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        everySuspend { ignoredRepository.getIgnored() } throws IllegalStateException("offline")
+        ids.value = persistentSetOf("a", "b")
+        advanceUntilIdle()
+
+        assertEquals(listOf("a"), vm.uiState.value.items.map { it.gameId })
+        assertTrue(vm.uiState.value.loadFailed)
     }
 
     @Test

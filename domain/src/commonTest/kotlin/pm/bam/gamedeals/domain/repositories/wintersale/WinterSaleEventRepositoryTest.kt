@@ -1,20 +1,22 @@
 package pm.bam.gamedeals.domain.repositories.wintersale
 
-import pm.bam.gamedeals.logging.LogLevel
-import pm.bam.gamedeals.testing.RecordingLogger
-import kotlin.time.ExperimentalTime
-import kotlin.time.Instant
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.Json
 import pm.bam.gamedeals.common.storage.Storage
 import pm.bam.gamedeals.common.time.Clock
+import pm.bam.gamedeals.logging.LogLevel
+import pm.bam.gamedeals.testing.RecordingLogger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 @OptIn(ExperimentalTime::class)
 class WinterSaleEventRepositoryTest {
@@ -163,6 +165,31 @@ class WinterSaleEventRepositoryTest {
         source.response = WinterSaleEventPayload("""{"enabled":false}""", deviceNow)
         repository().refresh()
         assertTrue(logger.entries.isEmpty())
+    }
+
+    @Test
+    fun a_late_older_on_answer_does_not_overwrite_a_newer_off() = runTest {
+        val answers = ArrayDeque(listOf(
+            500L to WinterSaleEventPayload(ENABLED, deviceNow),
+            0L to WinterSaleEventPayload("""{"enabled":false}""", deviceNow),
+        ))
+        val slowFirst = object : WinterSaleEventSource {
+            override suspend fun fetch(testDocument: Boolean): WinterSaleEventPayload {
+                val (wait, answer) = answers.removeFirst()
+                delay(wait)
+                return answer
+            }
+        }
+        val repository = WinterSaleEventRepositoryImpl(slowFirst, storage, Clock { deviceNow }, Json { ignoreUnknownKeys = true }, logger, testMode)
+
+        val older = async { repository.refresh() }
+        runCurrent()
+        val newer = async { repository.refresh() }
+        older.await()
+        newer.await()
+
+        source.fail = true
+        assertTrue(repository().refresh() is WinterSaleEventState.Hidden, "offline, the app shows the newer off")
     }
 
     @Test

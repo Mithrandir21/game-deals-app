@@ -48,10 +48,24 @@ class NotificationSyncTest {
     fun logged_out_returns_empty_and_does_not_fetch() = runTest {
         loggedIn(false)
 
-        assertTrue(sync().syncAndCollectNew().isEmpty())
+        assertTrue(sync().syncAndCollectNew().deliverAll().isEmpty())
 
         verifySuspend(exactly(0)) { repository.getNotifications(any()) }
         verifySuspend(exactly(0)) { surfacedStore.replace(any()) }
+    }
+
+    @Test
+    fun nothing_is_marked_surfaced_until_the_alerts_are_posted_and_a_refused_one_stays_new() = runTest {
+        loggedIn(true)
+        everySuspend { repository.getNotifications(any()) } returns listOf(notif("n1", read = false), notif("n2", read = true))
+        everySuspend { repository.getNotificationDetail("n1") } returns NotificationDetail("n1", listOf(NotificationDealGame("g1", "Halo")))
+
+        val collected = sync().syncAndCollectNew()
+        verifySuspend(exactly(0)) { surfacedStore.replace(any()) }
+
+        collected.acknowledge(handledKinds = emptySet()) // the phone refused the waitlist summary
+
+        verifySuspend(exactly(1)) { surfacedStore.replace(setOf("n2")) }
     }
 
     @Test
@@ -59,7 +73,7 @@ class NotificationSyncTest {
         loggedIn(true)
         everySuspend { repository.getNotifications(any()) } returns listOf(notif("n1", read = false), notif("n2", read = true))
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(listOf("n1"), alerts.map { it.notificationId })
     }
@@ -70,7 +84,7 @@ class NotificationSyncTest {
         everySuspend { repository.getNotifications(any()) } returns listOf(notif("n1", read = false), notif("n2", read = false))
         everySuspend { surfacedStore.get() } returns setOf("n1")
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(listOf("n2"), alerts.map { it.notificationId })
     }
@@ -84,7 +98,7 @@ class NotificationSyncTest {
         everySuspend { repository.getNotificationDetail("n2") } returns
             NotificationDetail("n2", listOf(NotificationDealGame("g2", "Hades"), NotificationDealGame("g3", "Celeste")))
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(2, alerts.size)
         assertEquals(listOf(NotificationDealGame("g1", "Halo")), alerts.first { it.notificationId == "n1" }.games)
@@ -96,7 +110,7 @@ class NotificationSyncTest {
         loggedIn(true)
         everySuspend { repository.getNotifications(any()) } returns listOf(notif("n1", read = false, type = "other"))
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(emptyList(), alerts.single().games)
         verifySuspend(exactly(0)) { repository.getNotificationDetail(any()) }
@@ -110,7 +124,7 @@ class NotificationSyncTest {
         everySuspend { repository.getNotificationDetail("n1") } returns NotificationDetail("n1", listOf(NotificationDealGame("g1", "Halo")))
         everySuspend { repository.getNotificationDetail("n2") } returns NotificationDetail("n2", listOf(NotificationDealGame("gone", "Unfollowed")))
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(listOf("n1"), alerts.map { it.notificationId })
         verifySuspend(exactly(1)) { surfacedStore.replace(setOf("n1", "n2")) } // so it never alerts later either
@@ -123,7 +137,7 @@ class NotificationSyncTest {
         everySuspend { repository.getNotificationDetail("n1") } returns
             NotificationDetail("n1", listOf(NotificationDealGame("g1", "Halo"), NotificationDealGame("gone", "Unfollowed")))
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(listOf("g1"), alerts.single().games.map { it.gameId })
     }
@@ -134,7 +148,7 @@ class NotificationSyncTest {
         everySuspend { repository.getNotifications(any()) } returns listOf(notif("n1", read = false))
         everySuspend { repository.getNotificationDetail("n1") } throws IllegalStateException("boom")
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals("title-n1", alerts.single().title)
     }
@@ -148,7 +162,7 @@ class NotificationSyncTest {
         everySuspend { repository.getNotificationDetail("n1") } returns
             NotificationDetail("n1", listOf(NotificationDealGame("g1", "Halo"), NotificationDealGame("g2", "Hades")))
 
-        val alerts = sync().syncAndCollectNew()
+        val alerts = sync().syncAndCollectNew().deliverAll()
 
         assertEquals(listOf("g1"), alerts.single().games.map { it.gameId })
     }
@@ -158,7 +172,7 @@ class NotificationSyncTest {
         loggedIn(true)
         everySuspend { repository.getNotifications(any()) } returns listOf(notif("n1", read = false), notif("n2", read = true))
 
-        sync().syncAndCollectNew()
+        sync().syncAndCollectNew().deliverAll()
 
         // Pruned to exactly the current server ids (drops anything no longer returned).
         verifySuspend(exactly(1)) { surfacedStore.replace(setOf("n1", "n2")) }

@@ -3,6 +3,7 @@
 package pm.bam.gamedeals.feature.onboarding.ui
 
 import dev.mokkery.MockMode
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.every
 import dev.mokkery.everySuspend
@@ -11,6 +12,7 @@ import dev.mokkery.mock
 import dev.mokkery.verify
 import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verifySuspend
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -82,6 +84,22 @@ class OnboardingViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         verifySuspend(exactly(1)) { regionRepository.setSelectedCountry(gb) }
+    }
+
+    @Test
+    fun a_region_picked_before_detection_finishes_is_kept() = runTest {
+        detectedCountryCode = "GB"
+        val stored = CompletableDeferred<Boolean>()
+        everySuspend { settingsRepository.getOnboardingCompleted() } calls { stored.await() }
+
+        val vm = viewModel()
+        advanceUntilIdle() // detection is waiting on storage
+        vm.onCountrySelected(us)
+        stored.complete(false)
+        advanceUntilIdle()
+
+        verifySuspend(exactly(0)) { regionRepository.setSelectedCountry(gb) }
+        verifySuspend(exactly(1)) { regionRepository.setSelectedCountry(us) }
     }
 
     @Test

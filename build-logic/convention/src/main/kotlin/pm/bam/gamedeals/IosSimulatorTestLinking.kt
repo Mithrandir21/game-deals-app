@@ -35,16 +35,19 @@ internal fun Project.configureIosSimulatorTestLinking() {
     if (!IosSpm.isMacOs) return
 
     val sentryFrameworks = IosSpm.sentrySimulatorFrameworks(rootDir).absolutePath
-    // `providers.exec` keeps this configuration-cache safe, and `xcrun` resolves against the selected Xcode rather than a hardcoded /Applications path.
+    // `xcrun` resolves against the selected Xcode rather than a hardcoded /Applications path. Left as a provider, it runs only when a
+    // simulator test link task is in the graph, so a build without one (Android-only, or no Swift toolchain) never needs it.
     val swiftRuntime = providers.exec { commandLine("xcrun", "--find", "swiftc") }
         .standardOutput.asText
         .map { File(it.trim()).parentFile.parentFile.resolve("lib/swift/iphonesimulator").absolutePath }
-        .get()
 
     extensions.configure<KotlinMultiplatformExtension> {
         iosSimulatorArm64().binaries.withType(TestExecutable::class.java).configureEach {
-            linkerOpts("-F", sentryFrameworks, "-L", swiftRuntime)
-            linkTaskProvider.configure { dependsOn(IosSpm.RESOLVE_TASK_PATH) }
+            linkerOpts("-F", sentryFrameworks)
+            linkTaskProvider.configure {
+                dependsOn(IosSpm.RESOLVE_TASK_PATH)
+                toolOptions.freeCompilerArgs.addAll(swiftRuntime.map { listOf("-linker-option", "-L$it") })
+            }
         }
     }
 }

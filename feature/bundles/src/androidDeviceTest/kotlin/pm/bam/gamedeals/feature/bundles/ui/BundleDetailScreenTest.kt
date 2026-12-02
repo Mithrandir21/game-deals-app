@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.bundles.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls2
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,8 +48,8 @@ class BundleDetailScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: BundleDetailViewModel = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val goToWeb = mockk<(String, String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val goToWeb = RecordedCalls2<String, String>()
 
     private lateinit var labels: Labels
 
@@ -84,7 +86,7 @@ class BundleDetailScreenTest {
         composeTestRule.onNodeWithText(BUNDLE_TITLE).assertIsDisplayed()
         composeTestRule.onNodeWithText(labels.getBundle).performClick()
 
-        verify(exactly = 1) { goToWeb(BUNDLE_URL, BUNDLE_TITLE) }
+        goToWeb.assertCalled(1, BUNDLE_URL, BUNDLE_TITLE)
     }
 
     @Test
@@ -124,7 +126,7 @@ class BundleDetailScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     @Test

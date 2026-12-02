@@ -81,7 +81,8 @@ internal fun itadAuthHttpClient(
                 // The token store is the only source of truth: a cached token would outlive logout and account switches.
                 cacheTokens = false
                 loadTokens { tokenProvider.currentBearerTokens() }
-                refreshTokens { tokenProvider.refresh() }
+                // The failed request's own token ties the retry to the account that sent it (see ItadTokenProvider.refresh).
+                refreshTokens { tokenProvider.refresh(failedAccessToken = oldTokens?.accessToken) }
                 // ITAD rotates the refresh token, so a refresh cancelled after the server answered would lose the new one.
                 nonCancellableRefresh = true
                 sendWithoutRequest { true }

@@ -251,5 +251,6 @@ class WinterSaleEntryViewModelTest {
         override suspend fun cancel() = Unit
         override suspend fun onSummaryPosted() = Unit
         override suspend fun claimDelivery() = WinterSaleReminderDecision.Skip
+        override suspend fun markDelivered() = Unit
     }
 }

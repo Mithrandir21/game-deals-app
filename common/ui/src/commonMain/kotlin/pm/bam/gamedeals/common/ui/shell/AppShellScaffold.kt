@@ -2,12 +2,18 @@ package pm.bam.gamedeals.common.ui.shell
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -24,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -31,12 +39,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -44,13 +55,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import pm.bam.gamedeals.common.ui.generated.resources.Res
 import pm.bam.gamedeals.common.ui.generated.resources.app_shell_more_action
@@ -93,12 +110,23 @@ fun GameDealsAppShell(
     val isDealsTab = selectedTab == TopLevelDestination.DEALS
     val showSearchField = manualSearch || (isDealsTab && activeSearchQuery != null)
 
-    // Sync field text with active query.
+    // Sync the field text with the active query when the field opens or the query changes. What it last synced to is
+    // saved too, so a recreated screen (rotation, process restore) keeps the unsubmitted text instead of resetting it.
+    var syncedShow by rememberSaveable { mutableStateOf(false) }
+    var syncedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(showSearchField, activeSearchQuery) {
+        if (showSearchField == syncedShow && activeSearchQuery == syncedQuery) return@LaunchedEffect
+        syncedShow = showSearchField
+        syncedQuery = activeSearchQuery
         if (showSearchField) searchText = activeSearchQuery.orEmpty()
     }
-    // Reset manual search state on tab change.
-    LaunchedEffect(selectedTab) { manualSearch = false }
+    // Close a manually opened search on a real tab change, not when the screen is recreated.
+    var searchTab by rememberSaveable { mutableStateOf(selectedTab?.name) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab?.name == searchTab) return@LaunchedEffect
+        searchTab = selectedTab?.name
+        manualSearch = false
+    }
 
     // Both bars hide on scroll-down, re-enter on scroll-up: the top bar uses Material's enterAlways
     // behavior; the bottom bar mirrors its collapse progress (below) so they move + settle in lockstep.
@@ -220,7 +248,17 @@ fun GameDealsAppShell(
                             // The unread tally lives on the toolbar's notification bell, not here — one
                             // on-screen surface for the signal rather than two showing the same number.
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.label)) },
+                            // One line, shrinking a little if it must: with a large display size or the largest text,
+                            // "Giveaways" and "Account" otherwise broke mid-word onto a second line.
+                            label = {
+                                val labelSize = MaterialTheme.typography.labelMedium.fontSize
+                                Text(
+                                    text = stringResource(tab.label),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = labelSize * 0.7f, maxFontSize = labelSize),
+                                )
+                            },
                         )
                     }
                 }
@@ -240,7 +278,20 @@ fun GameDealsAppShell(
         } else {
             padding
         }
-        content(contentPadding)
+        val navigationBars = WindowInsets.navigationBars
+        val density = LocalDensity.current
+        val bottomCover: () -> Int = {
+            val bar = if (showBottomBar) (bottomBarHeightPx * (1f - topScrollBehavior.state.collapsedFraction)).roundToInt() else 0
+            max(bar, navigationBars.getBottom(density))
+        }
+        // The bar's full height (it already includes the system navigation bar), for lists to leave at their end.
+        val navigationBarBottom = navigationBars.getBottom(density)
+        val bottomClearance = with(density) {
+            (if (showBottomBar) max(bottomBarHeightPx.roundToInt(), navigationBarBottom) else navigationBarBottom).toDp()
+        }
+        CompositionLocalProvider(LocalShellBottomCover provides bottomCover, LocalShellBottomClearance provides bottomClearance) {
+            content(contentPadding)
+        }
     }
 }
 
@@ -310,4 +361,33 @@ private fun GameDealsAppShell_Preview() {
             }
         )
     }
+}
+
+/**
+ * How many pixels at the bottom of a tab screen the shell currently covers: the visible part of the bottom
+ * bar, or the system navigation bar once the bar has slid away. Read at placement time, so following the
+ * bar as it slides costs no recomposition.
+ */
+private val LocalShellBottomCover = staticCompositionLocalOf<() -> Int> { { 0 } }
+
+private val LocalShellBottomClearance = compositionLocalOf<Dp?> { null }
+
+/**
+ * Space a tab screen's scrolling content leaves at its end. Tab content runs underneath the shell's bottom bar so the
+ * bar can slide away on scroll, but a list too short to scroll never moves it, so without this its last items stayed
+ * under the bar. It is the bar's full height while the shell shows one (a gap that only appears at the end of a list
+ * once the bar has slid away), else the system navigation bar.
+ */
+@Composable
+fun shellBottomClearance(): Dp = LocalShellBottomClearance.current
+    ?: WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+
+/**
+ * A tab screen's snackbar host. Tab content runs underneath the shell's bottom bar (so the bar can slide
+ * away on scroll), which left a plain host's messages hidden behind the bar; this one sits just above it.
+ */
+@Composable
+fun TabSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    val cover = LocalShellBottomCover.current
+    SnackbarHost(hostState = hostState, modifier = modifier.offset { IntOffset(0, -cover()) })
 }

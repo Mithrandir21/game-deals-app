@@ -2,7 +2,6 @@ package pm.bam.gamedeals.common.ui.platform
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +58,6 @@ actual fun rememberNotificationPermissionGranted(): Boolean {
 }
 
 private fun isPostNotificationsGranted(context: Context): Boolean =
-    // POST_NOTIFICATIONS is only a runtime permission on API 33+; below that, posting is always allowed.
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    // What the system will actually deliver: on API 33+ this includes the runtime permission, and on every version it
+    // includes the user turning the app's notifications off in system settings, which no permission check sees.
+    NotificationManagerCompat.from(context).areNotificationsEnabled()

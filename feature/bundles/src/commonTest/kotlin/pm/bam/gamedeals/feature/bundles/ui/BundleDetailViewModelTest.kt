@@ -4,6 +4,7 @@ package pm.bam.gamedeals.feature.bundles.ui
 
 import androidx.lifecycle.SavedStateHandle
 import dev.mokkery.MockMode
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.answering.throws
 import dev.mokkery.every
@@ -11,11 +12,12 @@ import dev.mokkery.everySuspend
 import dev.mokkery.mock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.BundleGamePrice
 import pm.bam.gamedeals.domain.repositories.bundles.BundlesRepository
@@ -48,7 +50,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
     private val ignoredRepository: IgnoredRepository = mock(MockMode.autoUnit) {
         every { observeIgnoredIds() } returns flowOf(persistentSetOf())
     }
-    private val dealShareTextBuilder: DealShareTextBuilder = mock(MockMode.autoUnit)
+    private val dealShareBuilder: DealShareBuilder = mock(MockMode.autoUnit)
 
     @BeforeTest fun setUp() = installMainDispatcher()
     @AfterTest fun tearDown() = resetMainDispatcher()
@@ -57,7 +59,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
     fun loads_bundle_by_id() = runTest {
         everySuspend { bundlesRepository.getBundle(7) } returns bundle(7)
 
-        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -66,10 +68,29 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun an_older_load_that_fails_late_does_not_replace_a_newer_one() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        var calls = 0
+        everySuspend { bundlesRepository.getBundle(7) } calls {
+            calls++
+            if (calls == 1) { slow.await(); error("timed out") } else bundle(7)
+        }
+
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
+        advanceUntilIdle()
+        viewModel.load() // Retry while the first load still hangs
+        advanceUntilIdle()
+        slow.complete(Unit)
+        advanceUntilIdle()
+
+        assertIs<BundleDetailViewModel.BundleDetailScreenData.Data>(viewModel.uiState.value)
+    }
+
+    @Test
     fun error_when_bundle_missing() = runTest {
         everySuspend { bundlesRepository.getBundle(7) } returns null
 
-        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         assertIs<BundleDetailViewModel.BundleDetailScreenData.Error>(viewModel.uiState.value)
@@ -77,7 +98,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
 
     @Test
     fun error_when_no_id_argument() = runTest {
-        val viewModel = BundleDetailViewModel(SavedStateHandle(), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         assertIs<BundleDetailViewModel.BundleDetailScreenData.Error>(viewModel.uiState.value)
@@ -91,7 +112,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
             price("g2", best = 6.0, bestDenominated = "$6.00", cut = 50, low = 5.0, lowDenominated = "$5.00"),
         )
 
-        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -116,7 +137,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
             price("g2", best = 600.0, bestDenominated = "₹600.00", cut = 50, low = 500.0, lowDenominated = "₹500.00", currency = "INR"),
         )
 
-        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         val summary = assertIs<BundleDetailViewModel.BundleDetailScreenData.Data>(viewModel.uiState.value).valueSummary
@@ -134,7 +155,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
             price("g2", best = 6.0, bestDenominated = "$6.00", cut = 50, low = 5.0, lowDenominated = "$5.00"),
         )
 
-        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         val summary = assertIs<BundleDetailViewModel.BundleDetailScreenData.Data>(viewModel.uiState.value).valueSummary
@@ -147,7 +168,7 @@ class BundleDetailViewModelTest : MainDispatcherTest() {
         everySuspend { bundlesRepository.getBundle(7) } returns bundleWithGames(7)
         everySuspend { bundlesRepository.getBundleGamePrices(listOf("g1", "g2")) } throws RuntimeException("boom")
 
-        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareTextBuilder)
+        val viewModel = BundleDetailViewModel(SavedStateHandle(mapOf("bundleId" to 7)), TestingLoggingListener(), bundlesRepository, gamesRepository, storesRepository, waitlistRepository, collectionRepository, ignoredRepository, dealShareBuilder)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value

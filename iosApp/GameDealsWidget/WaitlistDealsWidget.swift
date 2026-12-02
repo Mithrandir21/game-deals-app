@@ -121,11 +121,9 @@ enum WaitlistDealsFile {
               file.signedIn else { return .signedOut }
         if !file.loaded { return .notLoaded }
         if file.waitlistCount == 0 { return .emptyWaitlist }
-        var deals: [WaitlistDeal] = []
-        for deal in file.deals.prefix(limit) {
-            deals.append(WaitlistDeal(deal: deal, thumbnail: await WidgetImages.thumbnail(deal.thumbnailUrl)))
-        }
-        return .loaded(deals)
+        let deals = Array(file.deals.prefix(limit))
+        let thumbnails = await WidgetImages.thumbnails(deals.map(\.thumbnailUrl))
+        return .loaded(zip(deals, thumbnails).map { WaitlistDeal(deal: $0, thumbnail: $1) })
     }
 }
 

@@ -11,13 +11,9 @@ import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
@@ -53,7 +49,6 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -97,11 +92,17 @@ import pm.bam.gamedeals.common.ui.a11y.politeLiveRegion
 import pm.bam.gamedeals.common.ui.PreviewStore
 import pm.bam.gamedeals.common.ui.SingleEventEffect
 import pm.bam.gamedeals.common.ui.components.DealListRow
+import pm.bam.gamedeals.common.ui.shell.TabSnackbarHost
+import pm.bam.gamedeals.common.ui.shell.shellBottomClearance
+import pm.bam.gamedeals.common.ui.signals.isRare
+import pm.bam.gamedeals.common.ui.signals.reviewText
+import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
 import pm.bam.gamedeals.common.ui.adaptive.rememberIsWideLayout
 import pm.bam.gamedeals.common.ui.deal.GamePeekContent
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
-import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
+import pm.bam.gamedeals.common.ui.share.DealShareSheet
+import pm.bam.gamedeals.common.ui.share.rememberDealSharer
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Deal
@@ -224,8 +225,8 @@ internal fun DealsScreen(
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val savedSearches by viewModel.savedSearches.collectAsStateWithLifecycle()
     val currentSearchSaved by viewModel.currentSearchSaved.collectAsStateWithLifecycle()
-    val platformActions = LocalPlatformActions.current
     val loadMoreError = stringResource(Res.string.deals_screen_load_more_error_msg)
+    val loadMoreRetry = stringResource(Res.string.deals_screen_loading_error_retry)
     val searchSavedConfirmation = stringResource(Res.string.deals_search_saved_confirmation)
 
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -237,10 +238,16 @@ internal fun DealsScreen(
         viewModel.setSearchQuery(activeSearch.orEmpty())
     }
 
+    val dealSharer = rememberDealSharer()
+    DealShareSheet(dealSharer)
     SingleEventEffect(viewModel.events) { event ->
         when (event) {
-            is DealsViewModel.DealsUiEvent.ShareDeal -> platformActions.share(event.text)
-            DealsViewModel.DealsUiEvent.LoadMoreError -> snackbarHostState.showSnackbar(loadMoreError)
+            is DealsViewModel.DealsUiEvent.ShareDeal -> dealSharer.share(event.share)
+            // A failed page isn't retried by itself (that could loop), so the message offers it.
+            DealsViewModel.DealsUiEvent.LoadMoreError ->
+                if (snackbarHostState.showSnackbar(loadMoreError, actionLabel = loadMoreRetry) == SnackbarResult.ActionPerformed) {
+                    viewModel.loadNextPage()
+                }
             DealsViewModel.DealsUiEvent.SignInRequired -> SignInPromptController.request()
             DealsViewModel.DealsUiEvent.ActionFailed -> snackbarHostState.showSnackbar(actionFailed)
             DealsViewModel.DealsUiEvent.SearchSaved -> snackbarHostState.showSnackbar(searchSavedConfirmation)
@@ -377,7 +384,7 @@ internal fun DealsContent(
         // The app shell owns the top bar + bottom nav and already insets the NavHost; this inner
         // Scaffold only hosts the snackbar, so it contributes no insets of its own.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { TabSnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding: PaddingValues ->
         Box(
             modifier = Modifier
@@ -584,6 +591,7 @@ private fun DealsListPane(
 
     // Load-more: fire once the user scrolls within LOAD_MORE_THRESHOLD rows of the end. The VM guards
     // against duplicate/exhausted calls (appending / endReached / non-Data state). Browse mode only.
+    val signals = rememberGameSignals(visibleDeals.map { it.gameID })
     val shouldLoadMore by remember(visibleDeals.size, data.deals.size, searching) {
         derivedStateOf {
             if (searching) return@derivedStateOf false
@@ -593,7 +601,9 @@ private fun DealsListPane(
             data.deals.isNotEmpty() && (visibleDeals.isEmpty() || lastVisible >= visibleDeals.size - LOAD_MORE_THRESHOLD)
         }
     }
-    LaunchedEffect(shouldLoadMore) {
+    // Also keyed on the rows loaded so far: a page whose games are all ignored adds nothing to the list, so the user is
+    // still at its end and the next page has to follow without the "near the end" signal changing.
+    LaunchedEffect(shouldLoadMore, data.loadedCount) {
         if (shouldLoadMore) onLoadMore()
     }
 
@@ -627,20 +637,33 @@ private fun DealsListPane(
                     modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center)
                 )
 
-                data.status == DealsScreenData.Status.DATA && data.deals.isEmpty() -> Text(
-                    text = stringResource(Res.string.deals_screen_empty_label),
-                    modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center).politeLiveRegion(),
-                )
+                // Saved and recent searches stay reachable above the message: a filter that matches nothing is when
+                // the user most needs another search.
+                data.status == DealsScreenData.Status.DATA && data.deals.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                    if (recentSearches.isNotEmpty() || savedSearches.isNotEmpty()) {
+                        SearchSuggestions(
+                            recent = recentSearches,
+                            saved = savedSearches,
+                            onRunSearch = onRunSearch,
+                            onApplySavedSearch = onApplySavedSearch,
+                            onRemoveSavedSearch = onRemoveSavedSearch,
+                            onClearRecentSearches = onClearRecentSearches,
+                        )
+                    }
+                    Text(
+                        text = stringResource(Res.string.deals_screen_empty_label),
+                        modifier = Modifier.fillMaxWidth().weight(1f).wrapContentSize(Alignment.Center).politeLiveRegion(),
+                    )
+                }
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    // Reserve the system nav-bar inset so the last row clears the safe zone — the app
-                    // shell hands screens a zero bottom inset (see AppShellScaffold).
+                    // Leave room for the bottom bar so the last row can clear it — the app shell hands screens a
+                    // zero bottom inset (see AppShellScaffold).
                     contentPadding = PaddingValues(
                         top = GameDealsCustomTheme.spacing.small,
-                        bottom = GameDealsCustomTheme.spacing.small +
-                            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
+                        bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                     ),
                 ) {
                     // Recent + saved searches — quick re-run affordance above the browse feed (#6). Only
@@ -681,6 +704,8 @@ private fun DealsListPane(
                             storeIconUrl = store?.iconUrl,
                             isWaitlisted = isWaitlisted,
                             isCollected = isCollected,
+                            isRare = signals.isRare(deal.gameID, deal.savings.roundToInt()),
+                            reviewText = signals.reviewText(deal.gameID),
                         )
                     }
                     if (data.appending) {
@@ -852,13 +877,13 @@ private fun SearchResultsBody(
         is SearchResultsState.Results -> {
             // Hide ignored games from the results; the id set is Room-backed (cold-start/offline correct).
             val visible = remember(state.results, ignoredIds) { state.results.filter { it.gameID !in ignoredIds } }
+    val signals = rememberGameSignals(visible.map { it.gameID })
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                // Reserve the system nav-bar inset so the last row clears the safe zone (see AppShellScaffold).
+                // Leave room for the bottom bar so the last row can clear it (see AppShellScaffold).
                 contentPadding = PaddingValues(
                     top = GameDealsCustomTheme.spacing.small,
-                    bottom = GameDealsCustomTheme.spacing.small +
-                        WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding(),
+                    bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                 ),
             ) {
                 // "Save this search" pins the active query + current filter as a preset (#6). Once that
@@ -892,6 +917,8 @@ private fun SearchResultsBody(
                         isWaitlisted = group.gameID in waitlistIds,
                         isCollected = group.gameID in collectionIds,
                         store = storesById[group.cheapestDeal.storeID],
+                        isRare = signals.isRare(group.gameID, group.cheapestDeal.savings.roundToInt()),
+                        reviewText = signals.reviewText(group.gameID),
                         onGame = { onPeekGame(group.gameID, group.cheapestDeal.title, group.cheapestDeal.artwork.thumbnail) },
                     )
                 }
@@ -908,6 +935,8 @@ private fun SearchResultListItem(
     isCollected: Boolean,
     store: Store?,
     onGame: () -> Unit,
+    isRare: Boolean = false,
+    reviewText: String? = null,
 ) {
     val showBadge = dealCount > 1
     // The row's spoken description names the title + cheapest price only; the separate "N deals" badge
@@ -938,6 +967,8 @@ private fun SearchResultListItem(
             storeIconUrl = store?.iconUrl,
             isWaitlisted = isWaitlisted,
             isCollected = isCollected,
+            isRare = isRare,
+            reviewText = reviewText,
         )
         if (showBadge) {
             DealCountBadge(count = dealCount)

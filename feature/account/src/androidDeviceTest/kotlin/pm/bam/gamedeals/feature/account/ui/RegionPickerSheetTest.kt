@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.SemanticsMatcher
@@ -39,8 +41,8 @@ class RegionPickerSheetTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val onSelect = mockk<(Country) -> Unit>(relaxed = true)
-    private val onDismiss = mockk<() -> Unit>(relaxed = true)
+    private val onSelect = RecordedCalls1<Country>()
+    private val onDismiss = RecordedCalls0()
 
     private lateinit var title: String
 
@@ -98,7 +100,7 @@ class RegionPickerSheetTest {
 
         composeTestRule.onNode(hasText(REST_OF_WORLD.name) and isRadio).performClick()
 
-        verify(exactly = 1) { onSelect(REST_OF_WORLD) }
+        onSelect.assertCalled(1, REST_OF_WORLD)
     }
 
     @Test
@@ -112,7 +114,7 @@ class RegionPickerSheetTest {
         row.performTouchInput { swipeDown(startY = centerY, endY = centerY + 400f, durationMillis = 600) }
         composeTestRule.waitForIdle()
 
-        verify(exactly = 0) { onDismiss() }
+        onDismiss.assertCalled(0)
         composeTestRule.onNodeWithText(title).assertIsDisplayed()
     }
 

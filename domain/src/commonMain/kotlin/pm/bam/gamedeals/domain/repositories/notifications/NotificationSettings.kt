@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.domain.repositories.notifications
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -41,6 +42,14 @@ internal class NotificationSettingsImpl(
         this.enabled.value = enabled
     }
 
+    // An unreadable value counts as off. A cancelled read doesn't: answering "off" there would let the caller cancel
+    // the poll of someone who opted in.
     private suspend fun load(): Boolean =
-        runCatching { storage.getNullable<Boolean>(NOTIFICATIONS_ENABLED_KEY) }.getOrNull() ?: false
+        try {
+            storage.getNullable<Boolean>(NOTIFICATIONS_ENABLED_KEY) ?: false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
 }

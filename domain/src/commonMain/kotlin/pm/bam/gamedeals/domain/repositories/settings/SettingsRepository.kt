@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.domain.repositories.settings
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -122,11 +123,11 @@ internal class SettingsRepositoryImpl(
 
     override fun observeMatureOptIn(): Flow<Boolean> =
         matureOptIn
-            .onStart { if (matureOptIn.value == null) matureOptIn.value = loadMatureFromStorage() }
+            .onStart { matureOptIn.loadOnce { loadMatureFromStorage() } }
             .filterNotNull()
 
     override suspend fun getMatureOptIn(): Boolean {
-        if (matureOptIn.value == null) matureOptIn.value = loadMatureFromStorage()
+        matureOptIn.loadOnce { loadMatureFromStorage() }
         return matureOptIn.value ?: false
     }
 
@@ -138,11 +139,11 @@ internal class SettingsRepositoryImpl(
 
     override fun observeDealsFilter(): Flow<DealsFilter> =
         dealsFilter
-            .onStart { if (dealsFilter.value == null) dealsFilter.value = loadDealsFilterFromStorage() }
+            .onStart { dealsFilter.loadOnce { loadDealsFilterFromStorage() } }
             .filterNotNull()
 
     override suspend fun getDealsFilter(): DealsFilter {
-        if (dealsFilter.value == null) dealsFilter.value = loadDealsFilterFromStorage()
+        dealsFilter.loadOnce { loadDealsFilterFromStorage() }
         return dealsFilter.value ?: DealsFilter()
     }
 
@@ -162,7 +163,7 @@ internal class SettingsRepositoryImpl(
     }
 
     override suspend fun getOnboardingCompleted(): Boolean =
-        runCatching { storage.getNullable<Boolean>(ONBOARDING_COMPLETED_KEY) }.getOrNull() ?: false
+        readOrNull { storage.getNullable<Boolean>(ONBOARDING_COMPLETED_KEY) } ?: false
 
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         storage.save(ONBOARDING_COMPLETED_KEY, completed)
@@ -170,7 +171,7 @@ internal class SettingsRepositoryImpl(
 
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun getInstallId(): String {
-        runCatching { storage.getNullable<String>(INSTALL_ID_KEY) }.getOrNull()?.let { return it }
+        readOrNull { storage.getNullable<String>(INSTALL_ID_KEY) }?.let { return it }
         val id = Uuid.random().toString()
         storage.save(INSTALL_ID_KEY, id)
         return id
@@ -178,11 +179,11 @@ internal class SettingsRepositoryImpl(
 
     override fun observeAnalyticsConsent(): Flow<Boolean> =
         analyticsConsent
-            .onStart { if (analyticsConsent.value == null) analyticsConsent.value = loadAnalyticsConsentFromStorage() }
+            .onStart { analyticsConsent.loadOnce { loadAnalyticsConsentFromStorage() } }
             .filterNotNull()
 
     override suspend fun getAnalyticsConsent(): Boolean {
-        if (analyticsConsent.value == null) analyticsConsent.value = loadAnalyticsConsentFromStorage()
+        analyticsConsent.loadOnce { loadAnalyticsConsentFromStorage() }
         return analyticsConsent.value ?: false
     }
 
@@ -198,11 +199,11 @@ internal class SettingsRepositoryImpl(
 
     override fun observeThemeMode(): Flow<ThemeMode> =
         themeMode
-            .onStart { if (themeMode.value == null) themeMode.value = loadThemeModeFromStorage() }
+            .onStart { themeMode.loadOnce { loadThemeModeFromStorage() } }
             .filterNotNull()
 
     override suspend fun getThemeMode(): ThemeMode {
-        if (themeMode.value == null) themeMode.value = loadThemeModeFromStorage()
+        themeMode.loadOnce { loadThemeModeFromStorage() }
         return themeMode.value ?: ThemeMode.SYSTEM
     }
 
@@ -213,21 +214,21 @@ internal class SettingsRepositoryImpl(
     }
 
     private suspend fun loadThemeModeFromStorage(): ThemeMode =
-        runCatching { storage.getNullable<String>(THEME_MODE_KEY)?.let { ThemeMode.valueOf(it) } }.getOrNull()
+        readOrNull { storage.getNullable<String>(THEME_MODE_KEY)?.let { ThemeMode.valueOf(it) } }
             ?: ThemeMode.SYSTEM
 
     private suspend fun loadMatureFromStorage(): Boolean =
-        runCatching { storage.getNullable<Boolean>(MATURE_OPT_IN_KEY) }.getOrNull() ?: false
+        readOrNull { storage.getNullable<Boolean>(MATURE_OPT_IN_KEY) } ?: false
 
     private suspend fun loadAnalyticsConsentFromStorage(): Boolean =
-        runCatching { storage.getNullable<Boolean>(ANALYTICS_CONSENT_KEY) }.getOrNull() ?: false
+        readOrNull { storage.getNullable<Boolean>(ANALYTICS_CONSENT_KEY) } ?: false
 
     private suspend fun loadDealsFilterFromStorage(): DealsFilter =
-        runCatching { storage.getNullable<DealsFilter>(DEALS_FILTER_KEY) }.getOrNull() ?: DealsFilter()
+        readOrNull { storage.getNullable<DealsFilter>(DEALS_FILTER_KEY) } ?: DealsFilter()
 
     override fun observeUpdatePromptDismissedAt(): Flow<Long?> =
         updatePromptDismissal
-            .onStart { if (updatePromptDismissal.value == null) updatePromptDismissal.value = loadUpdatePromptDismissalFromStorage() }
+            .onStart { updatePromptDismissal.loadOnce { loadUpdatePromptDismissalFromStorage() } }
             .filterNotNull()
             .map { it.atEpochMillis }
 
@@ -241,8 +242,23 @@ internal class SettingsRepositoryImpl(
         updatePromptDismissal.value = DismissalSnapshot(null)
     }
 
+    // Seeds [this] from storage unless a setter got there while the read was suspended: the setter's value is newer.
+    private inline fun <T : Any> MutableStateFlow<T?>.loadOnce(load: () -> T) {
+        if (value == null) compareAndSet(null, load())
+    }
+
+    // A read that fails counts as unset. A cancelled one stays a cancellation rather than becoming the default.
+    private inline fun <T> readOrNull(read: () -> T?): T? =
+        try {
+            read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
     private suspend fun loadUpdatePromptDismissalFromStorage(): DismissalSnapshot =
-        DismissalSnapshot(runCatching { storage.getNullable<Long>(UPDATE_PROMPT_DISMISSED_AT_KEY) }.getOrNull())
+        DismissalSnapshot(readOrNull { storage.getNullable<Long>(UPDATE_PROMPT_DISMISSED_AT_KEY) })
 }
 
 /**

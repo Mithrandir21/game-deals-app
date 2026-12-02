@@ -17,8 +17,12 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSURLRequest
 import platform.UIKit.UIColor
 import platform.WebKit.WKNavigation
+import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationDelegateProtocol
+import platform.WebKit.WKUIDelegateProtocol
 import platform.WebKit.WKWebView
+import platform.WebKit.WKWebViewConfiguration
+import platform.WebKit.WKWindowFeatures
 import platform.darwin.NSObject
 import pm.bam.gamedeals.logging.implementations.iosLog
 
@@ -33,7 +37,8 @@ import pm.bam.gamedeals.logging.implementations.iosLog
  * UIKit hierarchy with a non-zero frame before the navigation kicks off —
  * loading into a freshly-allocated zero-frame WKWebView paints nothing on
  * iOS even after the frame is later assigned. `lastLoadedUrl` mirrors the
- * Android-side guard so recompositions don't redundantly reload.
+ * Android-side guard so recompositions don't redundantly reload. Links that ask for a new window
+ * (`target=_blank`, `window.open`) open in this view, as on Android, through [WebViewUIDelegate].
  */
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -50,12 +55,15 @@ internal actual fun PlatformWebView(
     val navigationDelegate = remember {
         WebViewNavigationDelegate { isLoading -> currentOnLoadingChange(isLoading) }
     }
+    // WKWebView holds its delegates weakly, so the composition keeps them alive.
+    val uiDelegate = remember { WebViewUIDelegate() }
 
     UIKitView(
         modifier = modifier,
         factory = {
             WKWebView().apply {
                 this.navigationDelegate = navigationDelegate
+                this.UIDelegate = uiDelegate
                 // Keep the view opaque (default) and force a white background so
                 // there's no dark flash before the page paints. The previous
                 // `setOpaque(false)` workaround inverted this — it made the
@@ -80,6 +88,7 @@ internal actual fun PlatformWebView(
         onRelease = { webView ->
             webView.stopLoading()
             webView.navigationDelegate = null
+            webView.UIDelegate = null
         }
     )
 }
@@ -116,3 +125,22 @@ private class WebViewNavigationDelegate(
         onLoadingChange(false)
     }
 }
+
+/** Loads a link that asks for a new window (`target=_blank`, `window.open`) in the same view; other schemes are ignored. */
+@OptIn(ExperimentalForeignApi::class)
+private class WebViewUIDelegate : NSObject(), WKUIDelegateProtocol {
+
+    @ObjCSignatureOverride
+    override fun webView(
+        webView: WKWebView,
+        createWebViewWithConfiguration: WKWebViewConfiguration,
+        forNavigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures,
+    ): WKWebView? {
+        val request = forNavigationAction.request
+        if (request.URL?.scheme?.lowercase() in WEB_SCHEMES) webView.loadRequest(request)
+        return null
+    }
+}
+
+private val WEB_SCHEMES = setOf("http", "https")

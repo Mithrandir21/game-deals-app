@@ -26,8 +26,8 @@ import kotlinx.serialization.json.Json
  * logging, and the per-source base URL.
  *
  * [maxConcurrency] (when non-null) installs a [Semaphore]-backed concurrency cap;
- * [retryOnTooManyRequests] installs a 429 exponential-backoff retry, and [retryOnTransientFailures]
- * widens that retry to timeouts, connection drops and 5xx. All opt-in so the bare factory is
+ * [retryOnTooManyRequests] installs a 429 and dropped-connection exponential-backoff retry (so only for requests that
+ * are safe to repeat), and [retryOnTransientFailures] widens that retry to timeouts and 5xx. All opt-in so the bare factory is
  * unaffected, while community feeds like GamerPower can match the resilience the ITAD/IGDB clients
  * configure inline.
  *
@@ -58,13 +58,9 @@ fun gameDealsHttpClient(
             install(GameDealsConcurrencyLimiter) { permits = maxConcurrency }
         }
 
-        install(HttpTimeout) {
-            connectTimeoutMillis = 10_000
-            requestTimeoutMillis = 30_000
-        }
-
-        // Opt-in 429 retry: a throttled request was not processed, so retrying any method is safe.
-        // Honors the server's Retry-After header, otherwise backs off exponentially.
+        // Opt-in 429 retry: a throttled request was not processed, so retrying any method is safe. It also retries a
+        // dropped connection, which can repeat a request the server already handled: fine for the GETs that use it today
+        // (GamerPower), not for a mutation. Honors the server's Retry-After header, otherwise backs off exponentially.
         //
         // [retryOnTransientFailures] additionally weathers timeouts, dropped connections and 5xx. Only
         // enable it for idempotent endpoints — a token grant, not a mutation. Without it a single flaky
@@ -77,9 +73,20 @@ fun gameDealsHttpClient(
                     response.status == HttpStatusCode.TooManyRequests ||
                         (retryOnTransientFailures && response.status.value >= 500)
                 }
-                if (retryOnTransientFailures) retryOnExceptionIf { _, cause -> cause is IOException || cause is HttpRequestTimeoutException }
+                // A timed-out attempt reaches this check as a cancellation with the timeout as its cause. Without
+                // transient retries only dropped connections are retried, as before.
+                retryOnExceptionIf { _, cause ->
+                    cause is IOException || (retryOnTransientFailures && cause.isRequestTimeout())
+                }
                 exponentialDelay(respectRetryAfterHeader = true)
             }
+        }
+
+        // After HttpRequestRetry on purpose: Ktor runs the first-installed send step outermost, so this order gives
+        // each attempt its own timeout. Installed first, the first timeout cancels the whole call and nothing is retried.
+        install(HttpTimeout) {
+            connectTimeoutMillis = 10_000
+            requestTimeoutMillis = 30_000
         }
 
         when (buildUtil.buildType()) {
@@ -96,6 +103,8 @@ fun gameDealsHttpClient(
 
     return if (engine != null) HttpClient(engine, config) else httpClient(config)
 }
+
+private fun Throwable.isRequestTimeout(): Boolean = generateSequence(this) { it.cause }.any { it is HttpRequestTimeoutException }
 
 /** Default retry attempts after the initial request when an upstream returns 429. */
 const val DEFAULT_MAX_RETRIES = 3

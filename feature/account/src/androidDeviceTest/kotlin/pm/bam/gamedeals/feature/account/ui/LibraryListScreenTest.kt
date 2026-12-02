@@ -1,8 +1,13 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.RecordedCalls0
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +32,8 @@ import pm.bam.gamedeals.feature.account.generated.resources.account_collection_e
 import pm.bam.gamedeals.feature.account.generated.resources.account_list_loading
 import pm.bam.gamedeals.feature.account.generated.resources.account_navigation_back
 import pm.bam.gamedeals.feature.account.generated.resources.account_waitlist_empty
+import pm.bam.gamedeals.feature.account.generated.resources.waitlist_share
+import pm.bam.gamedeals.feature.account.generated.resources.waitlist_share_button
 
 /**
  * Device UI coverage for the library list screens ([WaitlistListScreen] + [CollectionListScreen], which
@@ -44,9 +51,9 @@ class LibraryListScreenTest {
     // The screens read viewModel.peek (a concrete property) and a row tap calls peek.peek(...); a relaxed
     // mock returns relaxed StateFlows the sheet host can collect, and lets us verify the open.
     private val peek: GamePeekDelegate = mockk(relaxed = true)
-    private val onBack = mockk<() -> Unit>(relaxed = true)
-    private val goToGame = mockk<(String) -> Unit>(relaxed = true)
-    private val goToWeb = mockk<(String) -> Unit>(relaxed = true)
+    private val onBack = RecordedCalls0()
+    private val goToGame = RecordedCalls1<String>()
+    private val goToWeb = RecordedCalls1<String>()
 
     private lateinit var labels: Labels
 
@@ -75,6 +82,7 @@ class LibraryListScreenTest {
     private fun setWaitlist(state: WaitlistUiState) {
         every { waitlistViewModel.peek } returns peek
         every { waitlistViewModel.uiState } returns MutableStateFlow(state)
+        every { waitlistViewModel.events } returns MutableSharedFlow<WaitlistEvent>().asSharedFlow()
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
@@ -118,6 +126,35 @@ class LibraryListScreenTest {
     }
 
     @Test
+    fun theShareButtonShowsWhenTheWaitlistCanBeSharedAndOpensThePicker() {
+        setWaitlist(WaitlistUiState(loading = false, rows = persistentListOf(waitlistRow()), shareEnabled = true))
+
+        composeTestRule.onNodeWithContentDescription(labels.share).performClick()
+
+        verify(exactly = 1) { waitlistViewModel.openSharePicker() }
+    }
+
+    @Test
+    fun noShareButtonWhenShareLinksAreOff() {
+        setWaitlist(WaitlistUiState(loading = false, rows = persistentListOf(waitlistRow()), shareEnabled = false))
+
+        composeTestRule.onAllNodesWithContentDescription(labels.share).assertCountEquals(0)
+    }
+
+    @Test
+    fun thePickerListsTheWaitlistAndPicksARowOnTap() {
+        setWaitlist(
+            WaitlistUiState(loading = false, rows = persistentListOf(waitlistRow()), shareEnabled = true, sharePicked = persistentListOf()),
+        )
+
+        composeTestRule.onNodeWithText(labels.shareButton).assertIsDisplayed()
+        // The sheet's row is the checkbox toggle; the list row behind the sheet has the same title.
+        composeTestRule.onNode(hasText(GAME_TITLE) and isToggleable()).performClick()
+
+        verify(exactly = 1) { waitlistViewModel.toggleSharePick(GAME_ID) }
+    }
+
+    @Test
     fun aWaitlistedGameAtItsAllTimeLowShowsH() {
         val atLow = waitlistRow().copy(salePrice = "$4.99", regularPrice = "$19.99", discountPercent = 75, storeName = "Steam", isAtHistoricalLow = true, bestPriceValue = 4.99)
         setWaitlist(WaitlistUiState(loading = false, rows = persistentListOf(atLow)))
@@ -144,7 +181,7 @@ class LibraryListScreenTest {
 
         composeTestRule.onNodeWithContentDescription(labels.back).performClick()
 
-        verify(exactly = 1) { onBack() }
+        onBack.assertCalled(1)
     }
 
     @Test
@@ -168,6 +205,8 @@ class LibraryListScreenTest {
         val waitlistEmpty: String,
         val collectionEmpty: String,
         val back: String,
+        val share: String,
+        val shareButton: String,
     ) {
         companion object {
             @Composable
@@ -176,6 +215,8 @@ class LibraryListScreenTest {
                 waitlistEmpty = stringResource(Res.string.account_waitlist_empty),
                 collectionEmpty = stringResource(Res.string.account_collection_empty),
                 back = stringResource(Res.string.account_navigation_back),
+                share = stringResource(Res.string.waitlist_share),
+                shareButton = stringResource(Res.string.waitlist_share_button),
             )
         }
     }

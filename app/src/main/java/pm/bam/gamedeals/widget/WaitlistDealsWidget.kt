@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -36,7 +38,12 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import pm.bam.gamedeals.R
@@ -78,13 +85,26 @@ class WaitlistDealsWidget : GlanceAppWidget(), KoinComponent {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = load(context)
+        val seen = dataChanges().first()
+        val initial = load(context)
         provideContent {
+            // The session outlives this draw, and an update while it runs only recomposes it, so the content reloads
+            // itself when the data changes. What the first load already saw is skipped; its own refresh is not.
+            val state by produceState(initial) {
+                dataChanges().dropWhile { it == seen }.collectLatest { value = load(context) }
+            }
             GlanceTheme {
                 WaitlistDealsContent(state)
             }
         }
     }
+
+    private fun dataChanges() = combine(
+        authTokenStore.observeAuthState().map { it is AuthState.LoggedIn },
+        waitlistRepository.observeWaitlistIds(),
+        waitlistRepository.observeWaitlistDisplay(),
+        regionRepository.observeSelectedCountry().map { it.code },
+    ) { loggedIn, ids, snapshot, region -> listOf(loggedIn, ids, snapshot, region) }.distinctUntilChanged()
 
     @VisibleForTesting
     internal suspend fun load(context: Context): WaitlistDealsState {
@@ -96,9 +116,10 @@ class WaitlistDealsWidget : GlanceAppWidget(), KoinComponent {
         // otherwise refresh on every redraw, since each refresh redraws the widget).
         val missingNewGames = snapshot != null && snapshot.isMissingAny(waitlisted) && refreshedForIds != waitlisted
         if (snapshot == null || snapshot.isStale(region) || missingNewGames) {
-            if (missingNewGames) refreshedForIds = waitlisted
             try {
                 waitlistRepository.refreshWaitlistDisplay()
+                // Only a refresh that went through counts: a failed one (offline) is tried again on the next draw.
+                if (missingNewGames) refreshedForIds = waitlisted
                 snapshot = waitlistRepository.observeWaitlistDisplay().first()
             } catch (ce: CancellationException) {
                 throw ce
@@ -174,7 +195,7 @@ internal data class WidgetDeal(
 private fun WaitlistDealsContent(state: WaitlistDealsState) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val rows = widgetRows(size)
+    val rows = widgetRowsAtTextSize(size)
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -185,14 +206,18 @@ private fun WaitlistDealsContent(state: WaitlistDealsState) {
             // Signed out, the waitlist shortcut opens the sign-in sheet over the empty list.
             .clickable(actionStartActivity(AppShortcut.Waitlist.intent(context))),
     ) {
-        WidgetHeader(R.string.widget_waitlist_deals_header, R.drawable.ic_widget_waitlist)
-        Spacer(GlanceModifier.height(6.dp))
-        when (state) {
-            WaitlistDealsState.SignedOut -> WidgetMessage(R.string.widget_waitlist_deals_signed_out)
-            WaitlistDealsState.Error -> WidgetMessage(R.string.widget_waitlist_deals_error)
-            WaitlistDealsState.EmptyWaitlist -> WidgetMessage(R.string.widget_waitlist_deals_empty_waitlist)
-            is WaitlistDealsState.Loaded -> when {
-                state.deals.isEmpty() -> WidgetMessage(R.string.widget_waitlist_deals_none_on_sale)
+        val message = when (state) {
+            WaitlistDealsState.SignedOut -> R.string.widget_waitlist_deals_signed_out
+            WaitlistDealsState.Error -> R.string.widget_waitlist_deals_error
+            WaitlistDealsState.EmptyWaitlist -> R.string.widget_waitlist_deals_empty_waitlist
+            is WaitlistDealsState.Loaded -> R.string.widget_waitlist_deals_none_on_sale.takeIf { state.deals.isEmpty() }
+        }
+        if (message != null) {
+            WidgetHeaderAndMessage(R.string.widget_waitlist_deals_header, R.drawable.ic_widget_waitlist, message, size)
+        } else if (state is WaitlistDealsState.Loaded) {
+            WidgetHeader(R.string.widget_waitlist_deals_header, R.drawable.ic_widget_waitlist)
+            Spacer(GlanceModifier.height(WIDGET_HEADER_GAP))
+            when {
                 rows == 1 && size.width < WIDGET_NARROW_WIDTH -> SmallDeal(state.deals.first())
                 // Own Column: Glance renders at most 10 children per container (see FreeGamesWidget).
                 else -> Column {

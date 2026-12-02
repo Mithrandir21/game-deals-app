@@ -48,6 +48,14 @@ class WaitlistWidgetDataTest {
     }
 
     @Test
+    fun counts_games_waitlisted_after_the_snapshot_was_priced() {
+        val empty = snapshot.copy(items = emptyList())
+        val data = buildWaitlistWidgetData(signedIn = true, region = "GB", snapshot = empty, waitlistedIds = setOf("new"))
+        assertEquals(1, data.waitlistCount)
+        assertTrue(data.deals.isEmpty())
+    }
+
+    @Test
     fun hides_prices_from_another_region() {
         val data = buildWaitlistWidgetData(signedIn = true, region = "US", snapshot = snapshot, waitlistedIds = setOf("a", "b"))
         assertTrue(data.loaded)

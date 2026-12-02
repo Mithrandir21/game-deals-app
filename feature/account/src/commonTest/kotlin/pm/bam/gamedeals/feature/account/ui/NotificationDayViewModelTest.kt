@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import dev.mokkery.MockMode
 import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
 import dev.mokkery.every
 import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
@@ -170,6 +171,37 @@ class NotificationDayViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         verifySuspend(exactly(1)) { notificationsRepository.markRead("n1") }
+    }
+
+    @Test
+    fun a_failed_mark_read_is_tried_again_when_the_game_is_next_viewed() = runTest {
+        every { notificationsRepository.observeNotifications() } returns flowOf(listOf(notification("n1")))
+        everySuspend { notificationsRepository.getNotificationDetail("n1") } returns
+            NotificationDetail("n1", listOf(NotificationDealGame(gameId = "g1", title = "Halo", deals = listOf(deal("GOG", 9.99)))))
+        var fail = true
+        everySuspend { notificationsRepository.markRead("n1") } calls { if (fail) throw IllegalStateException("offline") }
+
+        val vm = viewModel()
+        advanceUntilIdle()
+        vm.onGameViewed("g1")
+        advanceUntilIdle()
+        fail = false
+        vm.onGameViewed("g1")
+        advanceUntilIdle()
+
+        verifySuspend(exactly(2)) { notificationsRepository.markRead("n1") }
+    }
+
+    @Test
+    fun a_day_whose_alerts_fail_to_load_says_so() = runTest {
+        every { notificationsRepository.observeNotifications() } returns flowOf(listOf(notification("n1")))
+        everySuspend { notificationsRepository.getNotificationDetail("n1") } throws IllegalStateException("offline")
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.games.isEmpty())
+        assertTrue(vm.uiState.value.loadFailed)
     }
 
     @Test

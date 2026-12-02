@@ -21,7 +21,7 @@ class IgdbWinterSaleSeriesSourceTest {
             assertTrue(query.contains("themes.id"))
             assertTrue(query.contains("game_type.type"))
             assertTrue(query.contains("parent_game"))
-            assertTrue(query.contains("where franchises = (42)"))
+            assertTrue(query.contains("where franchise = 42 | franchises = (42);"), "main franchise or any membership")
             assertTrue(query.contains("limit 30"))
             respond("""[
                 {"id":1,"name":"Safe","category":0,"themes":[{"id":1}],"external_games":[{"uid":"123","name":"Safe","external_game_source":1}]},

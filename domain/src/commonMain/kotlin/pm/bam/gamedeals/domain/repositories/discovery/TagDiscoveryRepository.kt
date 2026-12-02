@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.domain.repositories.discovery
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -14,6 +15,7 @@ import pm.bam.gamedeals.domain.models.IgdbTagDimension
 import pm.bam.gamedeals.domain.models.IgdbTagFilter
 import pm.bam.gamedeals.domain.models.TagDiscoveryResult
 import pm.bam.gamedeals.domain.models.igdbImageUrl
+import pm.bam.gamedeals.domain.repositories.cache.writeCacheBestEffort
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.igdb.IgdbRepository
 import pm.bam.gamedeals.domain.utils.millisInDay
@@ -80,17 +82,18 @@ internal class TagDiscoveryRepositoryImpl(
         if (cached.isNotEmpty() && cached.all { it.expires > now }) {
             return cached.mapNotNull { it.toIgdbTagOrNull() }
         }
-        return runCatching {
-            val fetched = igdbRepository.fetchTagVocabulary() + igdbRepository.fetchCuratedKeywords(CURATED_KEYWORD_SLUGS)
-            if (fetched.isNotEmpty()) {
-                val expires = now + IGDB_TAG_VOCABULARY_TTL_MILLIS
-                igdbTagDao.clear()
-                igdbTagDao.upsertAll(fetched.map { it.toEntry(expires) })
-            }
-            fetched
-        }.getOrElse { error ->
-            if (cached.isNotEmpty()) cached.mapNotNull { it.toIgdbTagOrNull() } else throw error
+        val fetched = try {
+            igdbRepository.fetchTagVocabulary() + igdbRepository.fetchCuratedKeywords(CURATED_KEYWORD_SLUGS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (cached.isNotEmpty()) return cached.mapNotNull { it.toIgdbTagOrNull() } else throw e
         }
+        if (fetched.isNotEmpty()) {
+            val expires = now + IGDB_TAG_VOCABULARY_TTL_MILLIS
+            writeCacheBestEffort { igdbTagDao.replaceAll(fetched.map { it.toEntry(expires) }) }
+        }
+        return fetched
     }
 
     override suspend fun discover(filter: IgdbTagFilter, offset: Int, pageSize: Int): DiscoveryPage {
@@ -111,9 +114,19 @@ internal class TagDiscoveryRepositoryImpl(
                 endReached = true
                 break
             }
-            igdbOffset += games.size
-            if (games.size < pageSize) endReached = true
-            collected += trackedResults(games)
+            val results = trackedResults(games)
+            val room = pageSize - collected.size
+            if (results.size <= room) {
+                collected += results
+                igdbOffset += games.size
+                if (games.size < pageSize) endReached = true
+            } else {
+                // A refill that finds more than the page has room for stops at the last game kept, so the page stays
+                // [pageSize] long and the next one starts with the games left out: nothing repeats, nothing is skipped.
+                val kept = results.take(room)
+                collected += kept
+                igdbOffset += games.indexOfFirst { it.id == kept.last().igdbId } + 1
+            }
         }
 
         return DiscoveryPage(results = collected, nextOffset = igdbOffset, endReached = endReached)

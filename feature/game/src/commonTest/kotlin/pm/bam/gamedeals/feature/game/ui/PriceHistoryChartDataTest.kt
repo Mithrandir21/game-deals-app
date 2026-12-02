@@ -1,10 +1,12 @@
 package pm.bam.gamedeals.feature.game.ui
 
-import pm.bam.gamedeals.domain.models.PriceHistory.PricePoint
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
+import com.patrykandpatrick.vico.compose.common.data.MutableExtraStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import pm.bam.gamedeals.domain.models.PriceHistory.PricePoint
 
 class PriceHistoryChartDataTest {
 
@@ -123,6 +125,16 @@ class PriceHistoryChartDataTest {
     }
 
     @Test
+    fun ALL_downsampling_keeps_the_price_the_all_time_low_went_back_to() {
+        // A one-day low on day 2, back to $50 on day 3, all inside one 30-day bucket. Without day 3 the
+        // step line would hold $10 until day 29.
+        val points = listOf(pt(0, 50.0), pt(2, 10.0), pt(3, 50.0), pt(29, 45.0))
+        val result = windowedPriceHistory(points, PriceHistoryRange.ALL, now)
+
+        assertTrue(result.any { it.timestampEpochMs.toEpochDay() == 3L && it.priceValue == 50.0 }, "$result")
+    }
+
+    @Test
     fun ALL_downsampling_samples_the_prevailing_price_not_the_period_low() {
         // Flat $60 history with a transient mid-bucket sale to $40 that is NOT the all-time-low
         // (a deeper $10 low sits elsewhere). The prevailing-price sampling must keep the bucket's
@@ -185,5 +197,16 @@ class PriceHistoryChartDataTest {
         val points = listOf(pt(900, 60.0), pt(950, 12.0), pt(980, 30.0))
         assertEquals(12.0, lowestPoint(points)?.priceValue)
         assertNull(lowestPoint(emptyList()))
+    }
+
+    @Test
+    fun the_chart_range_takes_in_a_regular_price_above_every_sale_price() {
+        val range = RangeIncluding(59.99)
+
+        assertTrue(range.getMaxY(minY = 5.0, maxY = 20.0, extraStore = MutableExtraStore()) >= 59.99)
+        assertEquals(
+            CartesianLayerRangeProvider.auto().getMaxY(5.0, 20.0, MutableExtraStore()),
+            RangeIncluding(null).getMaxY(5.0, 20.0, MutableExtraStore()),
+        )
     }
 }

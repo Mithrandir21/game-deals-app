@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.repositories.cache.LIBRARY_REUSE_MILLIS
 import pm.bam.gamedeals.domain.repositories.cache.RecentResult
@@ -61,6 +62,13 @@ interface WaitlistRepository {
      */
     suspend fun refreshWaitlistDisplay()
 
+    /**
+     * [refreshWaitlistDisplay], returning the snapshot it built and kept. Its rows come from the one waitlist read the
+     * refresh made, so they are that waitlist's games. Null when signed out, or when the account changed before the
+     * snapshot could be kept. Throws as [refreshWaitlistDisplay] does.
+     */
+    suspend fun rebuildWaitlistDisplay(): WaitlistDisplaySnapshot?
+
     /** Wipes the locally-cached id set + display snapshot (no remote call) — used to clear the row on logout. */
     suspend fun clearLocal()
 
@@ -105,34 +113,67 @@ internal class WaitlistRepositoryImpl(
         observeWaitlistIds().map { gameId in it }
 
     override fun observeWaitlistDisplay(): Flow<WaitlistDisplaySnapshot?> =
-        displayFlow.onStart { if (displayFlow.value == null) displayFlow.value = displayStore.get() }
+        displayFlow.onStart {
+            if (displayFlow.value != null) return@onStart
+            // Only the signed-in session's snapshot: a read that a sign-out overtakes must not bring the old one back.
+            // A Keychain that can't be read yet (iOS, before first unlock) leaves the display unread rather than failing every
+            // collector: the app-scope widget export collects this at launch, background launches included.
+            val session = try {
+                authTokenStore.currentSessionId()
+            } catch (_: StorageUnavailableException) {
+                null
+            } ?: return@onStart
+            val stored = displayStore.get() ?: return@onStart
+            authTokenStore.ifSessionCurrent(session) { displayFlow.compareAndSet(null, stored) }
+        }
 
     override suspend fun getWaitlist(): List<WaitlistEntry> {
-        if (!loggedIn()) {
+        val session = authTokenStore.currentSessionId()
+        if (session == null) {
             recentWaitlist.invalidate()
             waitlistDao.clear()
             return emptyList()
         }
-        return recentWaitlist.get {
-            accountSource.getWaitlist().also { entries -> waitlistDao.replaceAll(entries.map { it.gameId }) }
+        return recentWaitlist.get(key = session) {
+            accountSource.getWaitlist().also { entries ->
+                // A list that arrives after its account signed out is dropped, not saved for the next one.
+                authTokenStore.ifSessionCurrent(session) { waitlistDao.replaceAll(entries.map { it.gameId }) }
+            }
         }
     }
 
     override suspend fun refreshWaitlistDisplay() {
+        rebuildWaitlistDisplay()
+    }
+
+    override suspend fun rebuildWaitlistDisplay(): WaitlistDisplaySnapshot? {
+        val session = authTokenStore.currentSessionId()
         // Reuses the reconcile (clears the dao + returns empty when logged out, else replaces the id set).
         val entries = getWaitlist()
-        if (entries.isEmpty()) {
+        if (session == null || entries.isEmpty()) {
             // Logged out or an empty waitlist — wipe the display cache so cold start isn't stale.
+            val empty = WaitlistDisplaySnapshot(regionCode = currentRegion(), refreshedAtEpochMs = clock.nowMillis())
             displayStore.clear()
-            displayFlow.value = WaitlistDisplaySnapshot(regionCode = currentRegion(), refreshedAtEpochMs = clock.nowMillis())
-            return
+            displayFlow.value = empty
+            return empty.takeIf { session != null }
         }
         val region = currentRegion()
         val prices = fetchPrices(entries.map { it.gameId })
-        val items = entries.map { it.toDisplayItem(prices.byGameId[it.gameId]) }
-        val snapshot = WaitlistDisplaySnapshot(items = items, regionCode = region, refreshedAtEpochMs = clock.nowMillis(), priceFetchIncomplete = prices.incomplete)
-        displayStore.replace(snapshot)
-        displayFlow.value = snapshot
+        // A game whose price request failed keeps the price last shown for it in this region, so a passing outage (or
+        // a list served from the short reuse window while offline) doesn't blank every price on the list and empty the
+        // widget. A game whose request worked shows exactly what came back: no deal means no price.
+        val lastKnown = if (prices.failedIds.isEmpty()) emptyMap() else lastSnapshotIn(region)
+        val items = entries.map { entry ->
+            lastKnown[entry.gameId]?.takeIf { entry.gameId in prices.failedIds }?.withEntry(entry)
+                ?: entry.toDisplayItem(prices.byGameId[entry.gameId])
+        }
+        val snapshot = WaitlistDisplaySnapshot(items = items, regionCode = region, refreshedAtEpochMs = clock.nowMillis(), priceFetchIncomplete = prices.failedIds.isNotEmpty())
+        // Priced after a sign-out (or for an account that has since been replaced): not this user's waitlist any more.
+        return authTokenStore.ifSessionCurrent(session) {
+            displayStore.replace(snapshot)
+            displayFlow.value = snapshot
+            snapshot
+        }
     }
 
     override suspend fun clearLocal() {
@@ -148,22 +189,34 @@ internal class WaitlistRepositoryImpl(
     // tolerate a failed chunk (those games simply render price-less) rather than blanking the whole list.
     private suspend fun fetchPrices(gameIds: List<String>): PriceFetch {
         val prices = mutableMapOf<String, BundleGamePrice>()
-        var incomplete = false
+        val failed = mutableSetOf<String>()
         for (chunk in gameIds.chunked(PRICE_BATCH_SIZE)) {
             val fetched = try {
                 dealsSource.fetchBundleGamePrices(chunk)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Throwable) {
-                incomplete = true
+                failed += chunk
                 emptyList()
             }
             fetched.forEach { prices[it.gameId] = it }
         }
-        return PriceFetch(prices, incomplete)
+        return PriceFetch(prices, failed)
     }
 
-    private data class PriceFetch(val byGameId: Map<String, BundleGamePrice>, val incomplete: Boolean)
+    /** The items of the snapshot on screen (or saved) when it was priced for [region]; empty for any other region. */
+    private suspend fun lastSnapshotIn(region: String): Map<String, WaitlistDisplayItem> =
+        (displayFlow.value ?: displayStore.get())
+            ?.takeIf { it.regionCode == region }
+            ?.items?.associateBy { it.gameId }
+            .orEmpty()
+
+    /** This item's last known price with [entry]'s current details. */
+    private fun WaitlistDisplayItem.withEntry(entry: WaitlistEntry) =
+        copy(title = entry.title, artwork = entry.artwork, type = entry.type, mature = entry.mature, addedEpochMs = entry.addedEpochMs)
+
+    /** [failedIds] are the games whose price request failed, as opposed to ones that came back without a deal. */
+    private data class PriceFetch(val byGameId: Map<String, BundleGamePrice>, val failedIds: Set<String>)
 
     private fun WaitlistEntry.toDisplayItem(price: BundleGamePrice?): WaitlistDisplayItem =
         WaitlistDisplayItem(
@@ -185,24 +238,23 @@ internal class WaitlistRepositoryImpl(
         )
 
     override suspend fun toggleWaitlist(gameId: String): RepoUpdateResult {
-        if (!loggedIn()) return RepoUpdateResult.NOT_LOGGED_IN
+        val session = authTokenStore.currentSessionId() ?: return RepoUpdateResult.NOT_LOGGED_IN
         return runCatchingLogged(logger) {
-            // Remote-first: confirm the ITAD write before mutating Room, so the cache can't drift from remote.
+            // Remote-first: confirm the ITAD write before mutating Room, so the cache can't drift from remote. The local
+            // write is skipped if the account signed out meanwhile.
             recentWaitlist.invalidate()
             if (waitlistDao.contains(gameId)) {
                 accountSource.removeFromWaitlist(gameId)
-                waitlistDao.delete(gameId)
+                authTokenStore.ifSessionCurrent(session) { waitlistDao.delete(gameId) }
                 // Recorded only after the remote+local write succeeds, so failed toggles aren't counted. The base
                 // props (environment/app_version) are merged by the Analytics impl.
                 analytics.capture(AnalyticsEvents.WAITLIST_REMOVED, mapOf("game_id" to gameId))
             } else {
                 accountSource.addToWaitlist(gameId)
-                waitlistDao.add(WaitlistGameIdEntry(gameId))
+                authTokenStore.ifSessionCurrent(session) { waitlistDao.add(WaitlistGameIdEntry(gameId)) }
                 analytics.capture(AnalyticsEvents.WAITLIST_ADDED, mapOf("game_id" to gameId))
             }
             RepoUpdateResult.UPDATED
         }.getOrDefault(RepoUpdateResult.FAILED)
     }
-
-    private suspend fun loggedIn(): Boolean = authTokenStore.getAccessToken() != null
 }

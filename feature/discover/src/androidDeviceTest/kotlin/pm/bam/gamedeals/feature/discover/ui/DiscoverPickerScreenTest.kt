@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.discover.ui
 
 import androidx.compose.runtime.Composable
+import pm.bam.gamedeals.testing.ANY_ARG
+import pm.bam.gamedeals.testing.RecordedCalls1
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -37,7 +39,7 @@ class DiscoverPickerScreenTest {
     val composeTestRule = createComposeRule()
 
     private val viewModel: DiscoverPickerViewModel = mockk(relaxed = true)
-    private val onShowResults = mockk<(IgdbTagFilter) -> Unit>(relaxed = true)
+    private val onShowResults = RecordedCalls1<IgdbTagFilter>()
 
     private lateinit var labels: Labels
 
@@ -83,7 +85,7 @@ class DiscoverPickerScreenTest {
 
         composeTestRule.onNodeWithText(labels.showResults, substring = true).performClick()
 
-        verify(exactly = 1) { onShowResults(any()) }
+        onShowResults.assertCalled(1, ANY_ARG)
     }
 
     @Test

@@ -239,6 +239,8 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(composeBom)
     androidTestImplementation(libs.androidx.compose.junit4)
+    // Renders a Glance widget's content in a test (the sale countdown widget's text for each state).
+    androidTestImplementation(libs.androidx.glance.appwidget.testing)
     androidTestImplementation(libs.mockk.android)
     androidTestImplementation(libs.androidx.runner)
     androidTestImplementation(libs.kotlinx)
@@ -251,4 +253,41 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.compose.test)
+}
+
+// Firebase Test Lab counts every test app on every phone against its free daily quota, and each library module builds its own
+// device-test app. For lab runs (`-Pgamedeals.allDeviceTests=true`) this app's test APK also carries every library module's
+// device tests, so one run per phone covers everything. Off by default, so CI and local runs are unchanged.
+// ModuleKoinListener (androidTest) gives those tests the Koin-free start they expect.
+val allDeviceTestModules = listOf(
+    ":common", ":common:ui", ":feature:account", ":feature:bundles", ":feature:deals", ":feature:discover", ":feature:game",
+    ":feature:giveaways", ":feature:home", ":feature:onboarding", ":feature:store", ":feature:webview",
+)
+if (providers.gradleProperty("gamedeals.allDeviceTests").orNull == "true") {
+    val moduleDirs = allDeviceTestModules.map { rootProject.project(it).projectDir }
+    android.sourceSets.getByName("androidTest") {
+        moduleDirs.forEach { kotlin.srcDir(it.resolve("src/androidDeviceTest/kotlin")) }
+    }
+    dependencies {
+        allDeviceTestModules.forEach { androidTestImplementation(project(it)) }
+        androidTestImplementation(project(":testing"))
+        androidTestImplementation(libs.androidx.compose.test)
+        androidTestImplementation(libs.androidx.espresso.device)
+        // stringResource() and the generated Res classes the library tests use; the app itself doesn't apply the Compose Multiplatform plugin.
+        androidTestImplementation("org.jetbrains.compose.components:components-resources:${libs.versions.compose.multiplatform.get()}")
+    }
+    // The library tests use their module's `internal` screens and view models: make those modules friends of this compilation.
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        if (name.contains("AndroidTest")) {
+            friendPaths.from(libraries.filter { file -> moduleDirs.any { file.startsWith(it) } })
+        }
+    }
+}
+
+// Some host tests read the manifest and XML resources straight from source (shortcuts, network security config). Declaring
+// them as inputs makes an edit to those files rerun the tests instead of leaving a stale up-to-date pass.
+tasks.withType<Test>().configureEach {
+    inputs.files("src/main/AndroidManifest.xml", "src/main/res/xml", "src/debug/res/xml")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("sourceXmlReadByTests")
 }

@@ -2,7 +2,6 @@ package pm.bam.gamedeals.baselineprofile
 
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
-import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -36,7 +35,8 @@ class HomeScrollBenchmark {
         packageName = APP_PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = mode,
-        startupMode = StartupMode.COLD,
+        // No startup mode: COLD kills the app between setupBlock and the measured block, so the scroll ran with no app.
+        startupMode = null,
         iterations = 5,
         setupBlock = {
             pressHome()

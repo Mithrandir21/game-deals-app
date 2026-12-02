@@ -34,6 +34,8 @@ internal data class WinterSaleGuideState(
     val loading: Boolean = false,
     val refreshing: Boolean = false,
     val stalePrices: Boolean = false,
+    /** The last load failed with no guide to show, so the screen says so and offers a retry. */
+    val loadFailed: Boolean = false,
     /** False until the first event check returns, so the screen shows a spinner rather than "not available". */
     val eventChecked: Boolean = false,
 )
@@ -160,7 +162,7 @@ internal class WinterSaleGuideViewModel(
                 clock.nowMillis() >= checkedAt && clock.nowMillis() - checkedAt < REFRESH_MS
             } == true
             mutableState.value = mutableState.value.copy(event = event, eventChecked = true, loading = old.content == null,
-                refreshing = old.content != null, stalePrices = old.content != null && !shownPricesFresh)
+                refreshing = old.content != null, stalePrices = old.content != null && !shownPricesFresh, loadFailed = false)
             lastLoadStartedAtEpochMs = clock.nowMillis()
             val result = try { guide.load(context.country.code, context.includeAdult, event.event.saleStartEpochMillis,
                 event.phase == WinterSalePhase.OnSale) }
@@ -170,8 +172,9 @@ internal class WinterSaleGuideViewModel(
             }
             if (context != currentContext) return@launch
             if (result == null || (!result.hasCards && result.hasFailure && old.content != null && sameContext)) {
-                mutableState.value = mutableState.value.copy(content = if (sameContext) old.content else null,
-                    loading = false, refreshing = false, stalePrices = sameContext && old.content != null)
+                val kept = if (sameContext) old.content else null
+                mutableState.value = mutableState.value.copy(content = kept,
+                    loading = false, refreshing = false, stalePrices = sameContext && old.content != null, loadFailed = kept == null)
                 return@launch
             }
             if (result != null) {

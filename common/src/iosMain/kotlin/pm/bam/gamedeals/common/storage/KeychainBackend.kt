@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package pm.bam.gamedeals.common.storage
 
 import kotlinx.cinterop.BetaInteropApi
@@ -33,6 +35,8 @@ import platform.Foundation.create
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.SecItemUpdate
+import platform.Security.errSecDuplicateItem
 import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
@@ -45,100 +49,86 @@ import platform.Security.kSecMatchLimit
 import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 
 /**
  * A [KeyValueBackend] backed by the iOS Keychain (generic-password items scoped by [service]) — the
  * secure store for secrets like the ITAD auth token (#239), mirroring the Android Keystore-encrypted
- * backend. The Keychain encrypts items at rest under the device's hardware key; a missing item reads as
- * null (→ re-login for the refreshable auth token). Items are marked
+ * backend. The Keychain encrypts items at rest under the device's hardware key. Items are marked
  * `AfterFirstUnlockThisDeviceOnly` so they survive backgrounding but never sync off-device.
  *
- * NOTE: Kotlin/Native iOS target — cannot be compiled on the Linux dev box; verify with
- * `:iosApp:compileKotlinIosSimulatorArm64` on macOS (same caveat as SecureRandom.ios.kt).
+ * Only `errSecItemNotFound` reads as absent. Any other failure (e.g. `errSecInteractionNotAllowed` before first
+ * unlock) throws [StorageUnavailableException], so a token that can't be read yet is never taken for a signed-out user.
+ * A write updates the item in place, so a failed write leaves the previous value intact.
  */
-@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+@OptIn(BetaInteropApi::class)
 internal class KeychainBackend(
     private val service: String,
 ) : KeyValueBackend {
 
-    override fun readString(key: String): String? = memScoped {
-        val serviceRef = CFBridgingRetain(service)
-        val accountRef = CFBridgingRetain(key)
-        val query = cfDictionaryOf(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrService to serviceRef,
-            kSecAttrAccount to accountRef,
-            kSecReturnData to kCFBooleanTrue,
-            kSecMatchLimit to kSecMatchLimitOne,
-        )
+    override fun readString(key: String): String? = withItem(key) { item ->
         val out = alloc<CFTypeRefVar>()
-        try {
-            if (SecItemCopyMatching(query, out.ptr) != errSecSuccess) return@memScoped null
-            (CFBridgingRelease(out.value) as? NSData)
-                ?.let { NSString.create(it, NSUTF8StringEncoding) as String? }
-        } finally {
-            CFRelease(query)
-            CFBridgingRelease(serviceRef)
-            CFBridgingRelease(accountRef)
+        val status = withQuery(item + listOf(kSecReturnData to kCFBooleanTrue, kSecMatchLimit to kSecMatchLimitOne)) { SecItemCopyMatching(it, out.ptr) }
+        when (status) {
+            errSecSuccess -> (CFBridgingRelease(out.value) as? NSData)?.let { NSString.create(it, NSUTF8StringEncoding) as String? }
+            errSecItemNotFound -> null
+            else -> throw StorageUnavailableException(key, "Keychain status $status")
         }
     }
 
-    override fun writeString(key: String, value: String): Boolean = memScoped {
-        remove(key)
-        val data = value.encodeToByteArray().toNSData()
-        val serviceRef = CFBridgingRetain(service)
-        val accountRef = CFBridgingRetain(key)
-        val dataRef = CFBridgingRetain(data)
-        val query = cfDictionaryOf(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrService to serviceRef,
-            kSecAttrAccount to accountRef,
-            kSecValueData to dataRef,
-            kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        )
+    override fun writeString(key: String, value: String): Boolean = withItem(key) { item ->
+        val dataRef = CFBridgingRetain(value.encodeToByteArray().toNSData())
         try {
-            SecItemAdd(query, null) == errSecSuccess
+            val attributes = listOf(kSecValueData to dataRef, kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            when (update(item, attributes)) {
+                errSecSuccess -> true
+                errSecItemNotFound -> when (withQuery(item + attributes) { SecItemAdd(it, null) }) {
+                    errSecSuccess -> true
+                    // Another writer added it between our update and add: ours is the newer value.
+                    errSecDuplicateItem -> update(item, attributes) == errSecSuccess
+                    else -> false
+                }
+                else -> false
+            }
         } finally {
-            CFRelease(query)
-            CFBridgingRelease(serviceRef)
-            CFBridgingRelease(accountRef)
             CFBridgingRelease(dataRef)
         }
     }
 
-    override fun contains(key: String): Boolean = memScoped {
+    override fun contains(key: String): Boolean = withItem(key) { item ->
+        when (val status = withQuery(item + listOf(kSecMatchLimit to kSecMatchLimitOne)) { SecItemCopyMatching(it, null) }) {
+            errSecSuccess -> true
+            errSecItemNotFound -> false
+            else -> throw StorageUnavailableException(key, "Keychain status $status")
+        }
+    }
+
+    override fun remove(key: String): Boolean = withItem(key) { item ->
+        val status = withQuery(item) { SecItemDelete(it) }
+        status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    private fun MemScope.update(item: List<CfPair>, attributes: List<CfPair>): Int =
+        withQuery(item) { query -> withQuery(attributes) { SecItemUpdate(query, it) } }
+
+    /** Runs [block] with the attributes that identify [key]'s item, releasing the bridged strings afterwards. */
+    private inline fun <T> withItem(key: String, block: MemScope.(item: List<CfPair>) -> T): T = memScoped {
         val serviceRef = CFBridgingRetain(service)
         val accountRef = CFBridgingRetain(key)
-        val query = cfDictionaryOf(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrService to serviceRef,
-            kSecAttrAccount to accountRef,
-            kSecMatchLimit to kSecMatchLimitOne,
-        )
         try {
-            SecItemCopyMatching(query, null) == errSecSuccess
+            block(listOf(kSecClass to kSecClassGenericPassword, kSecAttrService to serviceRef, kSecAttrAccount to accountRef))
         } finally {
-            CFRelease(query)
             CFBridgingRelease(serviceRef)
             CFBridgingRelease(accountRef)
         }
     }
 
-    override fun remove(key: String): Boolean = memScoped {
-        val serviceRef = CFBridgingRetain(service)
-        val accountRef = CFBridgingRetain(key)
-        val query = cfDictionaryOf(
-            kSecClass to kSecClassGenericPassword,
-            kSecAttrService to serviceRef,
-            kSecAttrAccount to accountRef,
-        )
+    private inline fun <T> MemScope.withQuery(pairs: List<CfPair>, block: (CFDictionaryRef?) -> T): T {
+        val query = cfDictionaryOf(pairs)
         try {
-            val status = SecItemDelete(query)
-            status == errSecSuccess || status == errSecItemNotFound
+            return block(query)
         } finally {
             CFRelease(query)
-            CFBridgingRelease(serviceRef)
-            CFBridgingRelease(accountRef)
         }
     }
 
@@ -146,7 +136,7 @@ internal class KeychainBackend(
         if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.convert()) }
 
     /** Builds a (CoreFoundation, +1 retained) query dictionary from CF key/value pairs. */
-    private fun MemScope.cfDictionaryOf(vararg pairs: Pair<CFStringRef?, CFTypeRef?>): CFDictionaryRef? {
+    private fun MemScope.cfDictionaryOf(pairs: List<CfPair>): CFDictionaryRef? {
         val count = pairs.size
         val keys = allocArray<COpaquePointerVar>(count)
         val values = allocArray<COpaquePointerVar>(count)
@@ -165,3 +155,5 @@ internal class KeychainBackend(
         )
     }
 }
+
+private typealias CfPair = Pair<CFStringRef?, CFTypeRef?>

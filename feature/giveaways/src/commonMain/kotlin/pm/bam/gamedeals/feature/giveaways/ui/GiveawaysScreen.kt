@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.BottomSheetDefaults
@@ -37,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -88,6 +89,8 @@ import pm.bam.gamedeals.common.ui.a11y.politeLiveRegion
 import pm.bam.gamedeals.common.ui.adaptive.WidthSizeClass
 import pm.bam.gamedeals.common.ui.adaptive.rememberWidthSizeClass
 import pm.bam.gamedeals.common.ui.components.StoreLabel
+import pm.bam.gamedeals.common.ui.shell.TabSnackbarHost
+import pm.bam.gamedeals.common.ui.shell.shellBottomClearance
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Giveaway
@@ -135,8 +138,13 @@ internal fun GiveawaysScreen(
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
 
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    var existingParameters by rememberSaveable(stateSaver = parametersSaver) { mutableStateOf(GiveawaySearchParameters()) }
-
+    // The filters the list shows, and the sheet's edits until it closes. Both are saved; a view model created for a
+    // restored screen (after the system closed the app) starts unfiltered, so it is handed the applied filters again.
+    var appliedParameters by rememberSaveable(stateSaver = parametersSaver) { mutableStateOf(GiveawaySearchParameters()) }
+    var existingParameters by rememberSaveable(stateSaver = parametersSaver) { mutableStateOf(appliedParameters) }
+    LaunchedEffect(viewModel) {
+        if (appliedParameters != GiveawaySearchParameters()) viewModel.loadGiveaway(appliedParameters)
+    }
 
     GiveawaysScreenContent(
         data = uiState.value,
@@ -144,11 +152,15 @@ internal fun GiveawaysScreen(
         onReload = { viewModel.reloadGiveaways() },
         goToWeb = goToWeb,
         existingParameters = existingParameters,
+        appliedFilterCount = appliedParameters.activeCount,
         showFilters = showFilters,
         onShowFiltersChanged = { newShowFilters ->
             showFilters = newShowFilters
-            if (!newShowFilters) {
-                viewModel.loadGiveaway(existingParameters)
+            if (newShowFilters) {
+                existingParameters = appliedParameters
+            } else {
+                appliedParameters = existingParameters
+                viewModel.loadGiveaway(appliedParameters)
             }
         },
         onPlatformSelection = { platform, selection ->
@@ -178,6 +190,7 @@ private fun GiveawaysScreenContent(
     onReload: () -> Unit,
     goToWeb: (url: String, gameTitle: String) -> Unit,
     existingParameters: GiveawaySearchParameters,
+    appliedFilterCount: Int = existingParameters.activeCount,
     showFilters: Boolean,
     onShowFiltersChanged: (showFilters: Boolean) -> Unit,
     onPlatformSelection: (platform: GiveawayPlatform, selection: Boolean) -> Unit,
@@ -212,13 +225,13 @@ private fun GiveawaysScreenContent(
             // The app shell owns the top bar + bottom nav and insets the NavHost; this inner
             // Scaffold only hosts the snackbar, so it contributes no insets of its own.
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            snackbarHost = { TabSnackbarHost(hostState = snackbarHostState) }
         ) { innerPadding: PaddingValues ->
             Column(modifier = Modifier.padding(innerPadding)) {
                 // Filter affordance mirrors the Deals tab (the shared shell top bar is content-agnostic),
                 // keeping the same look and feel across screens.
                 FilterBar(
-                    activeCount = existingParameters.activeCount,
+                    activeCount = appliedFilterCount,
                     onClick = { onShowFiltersChanged(true) },
                     onRulesClick = { showRules = true },
                 )
@@ -237,9 +250,12 @@ private fun GiveawaysScreenContent(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = scrollState,
+                            // Room at the end for the bottom bar, which a grid too short to scroll never moves.
                             contentPadding = PaddingValues(
-                                horizontal = GameDealsCustomTheme.spacing.medium,
-                                vertical = GameDealsCustomTheme.spacing.small,
+                                start = GameDealsCustomTheme.spacing.medium,
+                                top = GameDealsCustomTheme.spacing.small,
+                                end = GameDealsCustomTheme.spacing.medium,
+                                bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                             ),
                             horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
                             verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
@@ -602,9 +618,12 @@ private fun Filters(
     onTypeSelection: (type: GiveawayType, selection: Boolean) -> Unit,
     onSortBySelection: (sortBy: GiveawaySortBy) -> Unit
 ) {
+    // Scrolls, like the Deals tab's filters: with a large display size and text the sheet is taller than the screen,
+    // and without it the sort options and the last filters can't be reached.
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(GameDealsCustomTheme.spacing.large)
             .navigationBarsPadding()
     ) {

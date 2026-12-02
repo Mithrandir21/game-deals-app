@@ -1,8 +1,8 @@
 package pm.bam.gamedeals.domain.repositories.wintersale
 
-import pm.bam.gamedeals.testing.TestingLoggingListener
 import dev.mokkery.MockMode
 import dev.mokkery.answering.returns
+import dev.mokkery.answering.throws
 import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
 import dev.mokkery.mock
@@ -16,6 +16,7 @@ import pm.bam.gamedeals.domain.models.FollowedFranchise
 import pm.bam.gamedeals.domain.models.thumbnail
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseRepository
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
+import pm.bam.gamedeals.testing.TestingLoggingListener
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -29,8 +30,22 @@ class WinterSaleSeriesRepositoryTest {
         fixture.repo.load("GB", false)
 
         assertEquals(listOf(10L, 9L, 8L), fixture.source.calls)
-        verifySuspend(exactly(60)) { fixture.games.findGameIdBySteamAppId(any(), any()) }
+        verifySuspend(exactly(60)) { fixture.games.lookUpGameIdBySteamAppId(any(), any()) }
         assertTrue(fixture.store.entries.first { it.franchiseId == 8L }.complete.not())
+    }
+
+    @Test
+    fun series_that_keep_failing_do_not_hold_back_the_ones_after_them() = runTest {
+        val fixture = fixture((1L..5L).map { followed(it) })
+        fixture.source.failIds = setOf(5L, 4L, 3L)
+
+        fixture.repo.load("GB", false)
+        assertEquals(listOf(5L, 4L, 3L), fixture.source.calls)
+
+        fixture.source.calls.clear()
+        fixture.repo.load("GB", false)
+        // The two never tried go first; the third slot goes back to the newest of the failing ones.
+        assertEquals(listOf(5L, 2L, 1L), fixture.source.calls)
     }
 
     @Test
@@ -83,7 +98,7 @@ class WinterSaleSeriesRepositoryTest {
         val result = fixture.repo.load("GB", false)
 
         assertTrue(fixture.source.calls.isEmpty())
-        verifySuspend(exactly(0)) { fixture.games.findGameIdBySteamAppId(any(), any()) }
+        verifySuspend(exactly(0)) { fixture.games.lookUpGameIdBySteamAppId(any(), any()) }
         assertFalse(result.checking)
         assertEquals((1L..10L).toSet(), fixture.store.entries.map { it.franchiseId }.toSet())
     }
@@ -114,6 +129,18 @@ class WinterSaleSeriesRepositoryTest {
     }
 
     @Test
+    fun a_failed_id_lookup_leaves_the_series_map_incomplete_so_it_is_built_again() = runTest {
+        val fixture = fixture(listOf(followed(1)))
+        fixture.source.games = mapOf(1L to listOf(WinterSaleSeriesGame(101, "Game 1", 101, false)))
+        everySuspend { fixture.games.lookUpGameIdBySteamAppId(any(), any()) } throws IllegalStateException("offline")
+
+        val section = fixture.repo.load("GB", false)
+
+        assertTrue(section.unavailable)
+        assertFalse(fixture.store.entries.single().complete, "kept as incomplete, not as a series with no games on sale")
+    }
+
+    @Test
     fun failed_franchise_keeps_its_previous_map_and_other_series_continue() = runTest {
         val fixture = fixture(listOf(followed(3), followed(2), followed(1)))
         fixture.store.entries = listOf(WinterSaleSeriesMapEntry(2, 2L, -700_000_000L, true,
@@ -138,7 +165,7 @@ class WinterSaleSeriesRepositoryTest {
         val offers = FakeOffers()
         everySuspend { followedRepo.getFollowed() } returns followed
         everySuspend { dao.get(any()) } returns null
-        everySuspend { games.findGameIdBySteamAppId(any(), any()) } returns null
+        everySuspend { games.lookUpGameIdBySteamAppId(any(), any()) } returns null
         val repo = WinterSaleSeriesRepositoryImpl(followedRepo, source, games, dao, store, offers, Clock { 10_000L }, TestingLoggingListener())
         return Fixture(repo, source, store, offers, games)
     }
@@ -149,6 +176,7 @@ class WinterSaleSeriesRepositoryTest {
     private class FakeSource : WinterSaleSeriesSource {
         var games = emptyMap<Long, List<WinterSaleSeriesGame>>()
         var failId: Long? = null
+        var failIds = emptySet<Long>()
         var delayMillis = 0L
         val calls = mutableListOf<Long>()
         private var inFlight = 0
@@ -159,7 +187,7 @@ class WinterSaleSeriesRepositoryTest {
             maxInFlight = maxOf(maxInFlight, inFlight)
             try {
                 delay(delayMillis)
-                if (franchiseId == failId) error("IGDB unavailable")
+                if (franchiseId == failId || franchiseId in failIds) error("IGDB unavailable")
                 return games[franchiseId].orEmpty()
             } finally {
                 inFlight--

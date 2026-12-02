@@ -24,7 +24,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pm.bam.gamedeals.common.ui.deal.GamePeekController
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
-import pm.bam.gamedeals.common.ui.share.DealShareTextBuilder
+import pm.bam.gamedeals.common.ui.share.DealShare
+import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.IgdbTagFilter
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
 import pm.bam.gamedeals.domain.models.TagDiscoveryResult
@@ -54,7 +55,7 @@ internal class DiscoverResultsViewModel(
     private val waitlistRepository: WaitlistRepository,
     private val collectionRepository: CollectionRepository,
     private val ignoredRepository: IgnoredRepository,
-    private val dealShareTextBuilder: DealShareTextBuilder,
+    private val dealShareBuilder: DealShareBuilder,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -121,6 +122,7 @@ internal class DiscoverResultsViewModel(
                         status = if (page.results.isEmpty()) ResultsScreenData.Status.EMPTY else ResultsScreenData.Status.DATA,
                         results = page.results.distinctBy { it.igdbId }.toImmutableList(),
                         endReached = page.endReached,
+                        loadedOffset = page.nextOffset,
                     )
                 }
             } catch (c: CancellationException) {
@@ -151,6 +153,7 @@ internal class DiscoverResultsViewModel(
                         results = (state.results + page.results).distinctBy { it.igdbId }.toImmutableList(),
                         appending = false,
                         endReached = page.endReached,
+                        loadedOffset = page.nextOffset,
                     )
                 }
             } catch (c: CancellationException) {
@@ -195,14 +198,15 @@ internal class DiscoverResultsViewModel(
 
     fun onShareClicked(data: GamePeekSheetData.Data) {
         val best = data.bestDeal ?: return
-        val text = dealShareTextBuilder.build(
+        val share = dealShareBuilder.build(
+            gameId = data.gameId,
             gameTitle = data.gameName,
-            salePriceDenominated = best.deal.priceDenominated,
+            coverUrl = data.heroArt ?: data.thumb,
             storeName = best.store.storeName,
-            dealUrl = best.deal.url,
+            deal = best.deal,
         )
         info(logger, tag = "discover_deal_shared") { "gameId=${data.gameId} store=${best.store.storeName}" }
-        events.tryEmit(DiscoverResultsUiEvent.ShareDeal(text))
+        events.tryEmit(DiscoverResultsUiEvent.ShareDeal(share))
     }
 
     data class ResultsScreenData(
@@ -210,6 +214,8 @@ internal class DiscoverResultsViewModel(
         val results: ImmutableList<TagDiscoveryResult> = persistentListOf(),
         val appending: Boolean = false,
         val endReached: Boolean = false,
+        /** How far the upstream list has been read; it moves with every page, even one that added nothing new. */
+        val loadedOffset: Int = 0,
     ) {
         enum class Status { LOADING, ERROR, EMPTY, DATA }
     }
@@ -229,7 +235,7 @@ internal class DiscoverResultsViewModel(
         data object LoadMoreError : DiscoverResultsUiEvent
         data object SignInRequired : DiscoverResultsUiEvent
         data object ActionFailed : DiscoverResultsUiEvent
-        data class ShareDeal(val text: String) : DiscoverResultsUiEvent
+        data class ShareDeal(val share: DealShare) : DiscoverResultsUiEvent
     }
 }
 

@@ -45,6 +45,7 @@ dependencies {
 // `androidDeviceTest` (or `androidTest` for `:app`) source set.
 val jacocoCoveredModulePaths = listOf(
     ":app",
+    ":common",
     ":common:ui",
     ":feature:home",
     ":feature:store",

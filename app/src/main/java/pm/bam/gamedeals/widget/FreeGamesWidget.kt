@@ -6,6 +6,8 @@ import android.text.format.DateUtils
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -48,6 +50,9 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -89,13 +94,21 @@ class FreeGamesWidget : GlanceAppWidget(), KoinComponent {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = load(context)
+        val seen = shownGiveaways().first()
+        val initial = load(context)
         provideContent {
+            // The session outlives this draw, and an update while it runs only recomposes it, so the content reloads
+            // itself when the giveaways change. What the first load already saw is skipped; its own refresh is not.
+            val state by produceState(initial) {
+                shownGiveaways().dropWhile { it == seen }.collectLatest { value = load(context) }
+            }
             GlanceTheme {
                 FreeGamesContent(state)
             }
         }
     }
+
+    private fun shownGiveaways() = giveawaysRepository.observeGiveaways(PC_GAMES_NEWEST_FIRST).distinctUntilChanged()
 
     @VisibleForTesting
     internal suspend fun load(context: Context): FreeGamesState {
@@ -175,7 +188,7 @@ private fun FreeGamesContent(state: FreeGamesState) {
     val context = LocalContext.current
     val size = LocalSize.current
     val openGiveaways = AppShortcut.Giveaways.intent(context)
-    val rows = widgetRows(size)
+    val rows = widgetRowsAtTextSize(size)
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -185,12 +198,16 @@ private fun FreeGamesContent(state: FreeGamesState) {
             .padding(12.dp)
             .clickable(actionStartActivity(openGiveaways)),
     ) {
-        WidgetHeader(R.string.widget_free_games_header, R.drawable.ic_widget_gift)
-        Spacer(GlanceModifier.height(6.dp))
-        when (state) {
-            FreeGamesState.Error -> WidgetMessage(R.string.widget_free_games_error)
-            is FreeGamesState.Loaded -> when {
-                state.games.isEmpty() -> WidgetMessage(R.string.widget_free_games_empty)
+        val message = when (state) {
+            FreeGamesState.Error -> R.string.widget_free_games_error
+            is FreeGamesState.Loaded -> R.string.widget_free_games_empty.takeIf { state.games.isEmpty() }
+        }
+        if (message != null) {
+            WidgetHeaderAndMessage(R.string.widget_free_games_header, R.drawable.ic_widget_gift, message, size)
+        } else if (state is FreeGamesState.Loaded) {
+            WidgetHeader(R.string.widget_free_games_header, R.drawable.ic_widget_gift)
+            Spacer(GlanceModifier.height(WIDGET_HEADER_GAP))
+            when {
                 rows == 1 && size.width < WIDGET_NARROW_WIDTH -> SmallGame(state.games.first())
                 // Own Column, each row padded rather than followed by a Spacer: Glance renders at most 10 children
                 // per container, and header + spacer + seven rows with spacers would silently drop the last ones.

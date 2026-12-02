@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.domain.auth
 
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -8,10 +10,12 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.Json
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.common.storage.Storage
 import pm.bam.gamedeals.domain.models.AuthState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -27,11 +31,15 @@ class AuthTokenStoreImplTest {
     /** Lets a test park a reader *after* it has taken its snapshot, to interleave a competing writer. */
     private var afterRead: (suspend () -> Unit)? = null
 
+    /** Reads throw as a locked iOS Keychain does before first unlock. */
+    private var locked = false
+
     private val storage = object : Storage {
         override suspend fun <T : Any> get(storageKey: String, deserializationStrategy: DeserializationStrategy<T>, defaultValue: T?): T =
             getNullable(storageKey, deserializationStrategy, defaultValue) ?: error("no value for $storageKey")
 
         override suspend fun <T : Any> getNullable(storageKey: String, deserializationStrategy: DeserializationStrategy<T>, defaultValue: T?): T? {
+            if (locked) throw StorageUnavailableException(storageKey, "locked")
             val value = backing[storageKey]?.let { json.decodeFromString(deserializationStrategy, it) } ?: defaultValue
             afterRead?.invoke()
             return value
@@ -148,4 +156,112 @@ class AuthTokenStoreImplTest {
         assertFalse(backing.containsKey(AUTH_TOKEN_KEY))
     }
 
+
+    @Test
+    fun a_login_that_lands_while_the_first_read_is_in_flight_is_kept() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        afterRead = { gate.await() }
+        val firstObserver = launch { store.observeAuthState().first() }
+        runCurrent() // the first read has seen no token and is parked
+
+        afterRead = null
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        gate.complete(Unit)
+        firstObserver.join()
+
+        assertIs<AuthState.LoggedIn>(store.observeAuthState().first())
+    }
+
+    @Test
+    fun a_cancelled_first_read_does_not_leave_a_signed_in_user_signed_out() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        val fresh = AuthTokenStoreImpl(storage) // a new launch: nothing read yet
+        afterRead = { CompletableDeferred<Unit>().await() } // never returns
+        val firstObserver = launch { fresh.observeAuthState().first() }
+        runCurrent()
+        firstObserver.cancel()
+        runCurrent()
+
+        afterRead = null
+        assertIs<AuthState.LoggedIn>(fresh.observeAuthState().first())
+    }
+
+    @Test
+    fun every_sign_in_starts_a_new_session_and_a_refresh_keeps_it() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "alice", scopeVersion = CURRENT_SCOPE_VERSION)
+        val alice = assertNotNull(store.currentSessionId())
+
+        assertTrue(store.saveRefreshedTokens(alice, "AT2", "RT2", expiresAtEpochMs = 5L))
+        assertEquals(alice, store.currentSessionId())
+        assertEquals("alice", store.getUsername())
+
+        store.clear()
+        assertNull(store.currentSessionId())
+        store.saveTokens("BT", "BRT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        assertNotEquals(alice, store.currentSessionId())
+    }
+
+    @Test
+    fun work_for_a_session_that_ended_is_not_committed() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "alice", scopeVersion = CURRENT_SCOPE_VERSION)
+        val alice = assertNotNull(store.currentSessionId())
+        assertEquals("written", store.ifSessionCurrent(alice) { "written" })
+
+        store.clear()
+        store.saveTokens("BT", "BRT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+
+        assertNull(store.ifSessionCurrent(alice) { "written" })
+        assertFalse(store.saveRefreshedTokens(alice, "AT2", "RT2", expiresAtEpochMs = 5L))
+        store.clearIfSession(alice)
+        assertEquals("BT", store.getAccessToken())
+    }
+
+    @Test
+    fun a_token_saved_before_sessions_existed_reads_as_one_session() = runTest {
+        backing[AUTH_TOKEN_KEY] = """{"accessToken":"AT","refreshToken":"RT","expiresAtEpochMs":0,"username":"bob","scopeVersion":1}"""
+
+        assertEquals("", AuthTokenStoreImpl(storage).currentSessionId())
+    }
+
+    @Test
+    fun a_locked_store_is_not_read_as_signed_out() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        val session = store.currentSessionId()
+        val fresh = AuthTokenStoreImpl(storage) // a launch before first unlock: nothing read yet
+        locked = true
+        val seen = mutableListOf<String?>()
+        val observer = launch { fresh.observeSessionId().collect { seen += it } }
+        runCurrent()
+
+        assertEquals(emptyList(), seen)
+        assertFailsWith<StorageUnavailableException> { fresh.currentSessionId() }
+        assertFailsWith<StorageUnavailableException> { fresh.getSession() }
+
+        locked = false
+        assertEquals("AT", fresh.getAccessToken())
+        runCurrent()
+        assertEquals(listOf(session), seen)
+        observer.cancel()
+    }
+
+    @Test
+    fun a_locked_store_does_not_sign_out() = runTest {
+        store.saveTokens("AT", "RT", expiresAtEpochMs = 0L, username = "bob", scopeVersion = CURRENT_SCOPE_VERSION)
+        val session = assertNotNull(store.currentSessionId())
+        locked = true
+
+        assertFailsWith<StorageUnavailableException> { store.clearIfSession(session) }
+        assertFailsWith<StorageUnavailableException> { store.saveRefreshedTokens(session, "AT2", "RT2", expiresAtEpochMs = 5L) }
+
+        locked = false
+        assertEquals("AT", store.getAccessToken())
+        assertIs<AuthState.LoggedIn>(store.observeAuthState().first())
+    }
+
+    @Test
+    fun a_token_that_cannot_be_decoded_still_reads_as_signed_out() = runTest {
+        backing[AUTH_TOKEN_KEY] = "not json"
+
+        assertNull(AuthTokenStoreImpl(storage).currentSessionId())
+    }
 }

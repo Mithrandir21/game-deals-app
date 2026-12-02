@@ -23,7 +23,24 @@ data class PendingNotificationAlert(
     val title: String,
     val games: List<NotificationDealGame>,
     val gameId: String? = null,
+    /** Which tray summary the alert joins and where tapping it goes. ITAD alerts carry games, followed-series ones a gameId. */
+    val kind: AlertKind = if (gameId != null) AlertKind.FOLLOWED_SERIES else AlertKind.WAITLIST,
 )
+
+/** The kinds of alert the background poll posts, one tray summary each. */
+enum class AlertKind {
+    /** ITAD's own waitlist price alerts. */
+    WAITLIST,
+
+    /** A game in a followed series went on sale. */
+    FOLLOWED_SERIES,
+
+    /** A waitlisted game turned up in a bundle (bundle watch). */
+    WAITLIST_BUNDLE,
+
+    /** A waitlisted game is being given away (bundle watch). */
+    WAITLIST_GIVEAWAY,
+}
 
 /**
  * The shared, platform-agnostic core of background notification delivery: works out which ITAD
@@ -35,7 +52,8 @@ data class PendingNotificationAlert(
  * [NotificationPresenter].
  */
 interface NotificationSync {
-    suspend fun syncAndCollectNew(): List<PendingNotificationAlert>
+    /** The new alerts; they're remembered as surfaced only when [CollectedAlerts.acknowledge] says they were posted. */
+    suspend fun syncAndCollectNew(): CollectedAlerts
 }
 
 internal class NotificationSyncImpl(
@@ -45,8 +63,8 @@ internal class NotificationSyncImpl(
     private val surfacedStore: SurfacedNotificationStore,
 ) : NotificationSync {
 
-    override suspend fun syncAndCollectNew(): List<PendingNotificationAlert> {
-        if (authTokenStore.getAccessToken() == null) return emptyList() // login gate
+    override suspend fun syncAndCollectNew(): CollectedAlerts {
+        if (authTokenStore.getAccessToken() == null) return CollectedAlerts.None // login gate
 
         val all = repository.getNotifications(force = true) // the background poll is what keeps the kept list current
         val surfaced = surfacedStore.get()
@@ -68,11 +86,14 @@ internal class NotificationSyncImpl(
             }.awaitAll().filterNotNull()
         }
 
-        // Remember everything currently on the server as "surfaced", pruning ids the server no longer
-        // returns. This bounds the set's growth and lets a removed-then-re-added notification alert again.
-        surfacedStore.replace(all.map { it.id }.toSet())
-
-        return alerts
+        // Once posted, remember everything currently on the server as "surfaced", pruning ids the server no longer
+        // returns: this bounds the set's growth and lets a removed-then-re-added notification alert again. An alert the
+        // phone didn't take stays unsurfaced so the next poll tries it again; one left out on purpose (no followed
+        // games) is surfaced, so it isn't fetched again every poll.
+        return CollectedAlerts(alerts) { delivered ->
+            val notPosted = alerts.map { it.notificationId }.toSet() - delivered.map { it.notificationId }.toSet()
+            surfacedStore.replace(all.map { it.id }.toSet() - notPosted)
+        }
     }
 
     /** The remote waitlist (also reconciling the local id set), or the last-known local set when the fetch fails. */

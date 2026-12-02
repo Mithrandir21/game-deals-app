@@ -20,6 +20,10 @@ internal class NavigationActions(private val navController: NavHostController) {
 
     fun navigateToWinterSaleForYou() { navController.navigate(Destination.WinterSaleForYou) }
 
+    fun navigateToYearInDeals() { navController.navigate(Destination.YearInDeals) }
+
+    fun navigateToDealSwipe() { navController.navigate(Destination.DealSwipe) }
+
     fun navigateToWinterSaleList(shelf: String, saleEndEpochMillis: Long) {
         navController.navigate(Destination.WinterSaleList(shelf, saleEndEpochMillis))
     }
@@ -68,6 +72,11 @@ internal class NavigationActions(private val navController: NavHostController) {
         }
     }
 
+    /** A friend's shared wishlist link. */
+    fun navigateToSharedWishlist(gameIds: List<String>) {
+        navController.navigate(Destination.SharedWishlist(gameIds.joinToString(",")))
+    }
+
     fun navigateToGame(gameId: String) {
         navController.navigate(Destination.Game(gameId)) {
             restoreState = gameId.isEmpty()
@@ -114,6 +123,8 @@ internal class NavigationActions(private val navController: NavHostController) {
      */
     fun searchDeals(query: String) {
         navigateTopLevel(Destination.Deals)
+        // Restoring the tab also restores any game page opened from it, which would cover the results.
+        navController.popBackStack(Destination.Deals, inclusive = false)
         SearchController.search(query)
     }
 

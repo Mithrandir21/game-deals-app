@@ -212,6 +212,18 @@ class WaitlistDealsWidgetLoadTest {
         coVerify(exactly = 2) { waitlistRepository.refreshWaitlistDisplay() }
     }
 
+    @Test
+    fun a_failed_refresh_for_a_newly_waitlisted_game_is_tried_again() = runTest {
+        cache(item("a"))
+        waitlistIds.value = persistentSetOf("a", "new")
+        refreshFails()
+        load()
+
+        coEvery { waitlistRepository.refreshWaitlistDisplay() } answers { snapshot.value = snapshotOf(item("a"), item("new")) }
+        assertEquals(listOf("a", "new"), load().dealIds())
+        coVerify(exactly = 2) { waitlistRepository.refreshWaitlistDisplay() }
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
     }

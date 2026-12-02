@@ -206,21 +206,24 @@ workflows:
       staged rollout).
     description: |
       Manual workflow. Production must receive the SAME artifact (identical versionCode + binary)
-      that was vetted on internal — never a rebuild, because a rebuilt AAB is a different binary and
-      Play rejects a duplicate versionCode.
+      that was vetted on internal, never a rebuild or a second upload: a rebuilt AAB is a different
+      binary, and Play refuses an upload whose versionCode it already has.
 
       Set $PROMOTE_BUILD_SLUG to the `release-android` build being promoted (the last path segment of
-      its Bitrise build URL). The fetch step pulls that build's archived AAB over the Bitrise API and
-      checks out the tag it was built from, so the Play release notes match the binary. No mapping is
-      re-uploaded — see the comment on the deploy step below. Requires a Bitrise personal access
-      token in Secrets as $BITRISE_API_TOKEN.
+      its Bitrise build URL). The first step checks that build passed and checks out the tag it was
+      built from, so the versionCode (derived from the tag, as in release-android) and the Play
+      release notes match the binary on internal. scripts/ci/play-promote.sh then points production
+      at that versionCode through the Play API, uploading nothing, after checking internal holds it;
+      running it again changes nothing. No mapping is involved: Play already holds the R8 mapping for
+      this versionCode from the internal upload. Requires a Bitrise personal access token in Secrets
+      as $BITRISE_API_TOKEN. Tests: python3 scripts/ci/test_play_promote.py (a mock Play API).
 
       Simplest path remains the Play Console "Promote release" button (Internal -> Production) with
       the staged-rollout %; this workflow is the CLI equivalent.
     steps:
     - git-clone@8: {}
     - script@1:
-        title: Fetch the promoted build's AAB
+        title: Check the promoted build and check out its tag
         inputs:
         - content: |-
             #!/usr/bin/env bash
@@ -230,62 +233,44 @@ workflows:
             : "${BITRISE_API_TOKEN:?add a Bitrise personal access token to Secrets as BITRISE_API_TOKEN}"
 
             api="https://api.bitrise.io/v0.1/apps/$BITRISE_APP_SLUG"
-            auth=(-H "Authorization: $BITRISE_API_TOKEN")
-
-            # Refuse anything but a green build: a failed run can still have archived artifacts, and
-            # those are precisely the ones that never passed internal QA.
-            build=$(curl -fsSL "${auth[@]}" "$api/builds/$PROMOTE_BUILD_SLUG")
+            build=$(curl -fsSL -H "Authorization: $BITRISE_API_TOKEN" "$api/builds/$PROMOTE_BUILD_SLUG")
             status=$(printf '%s' "$build" | jq -r '.data.status_text')
             tag=$(printf '%s' "$build" | jq -r '.data.tag // empty')
+            # Refuse anything but a green build: a failed run may never have reached internal. (Whether internal holds
+            # the versionCode is checked against Play itself before promoting.)
             if [[ "$status" != "success" ]]; then
               echo "ERROR: build $PROMOTE_BUILD_SLUG is '$status', not 'success' — refusing to promote." >&2
               exit 1
             fi
-            echo "Promoting build $PROMOTE_BUILD_SLUG (tag: ${tag:-none})"
-
-            artifacts=$(curl -fsSL "${auth[@]}" "$api/builds/$PROMOTE_BUILD_SLUG/artifacts")
-            dest="$BITRISE_SOURCE_DIR/promote-artifacts"
-            mkdir -p "$dest"
-
-            # $1 = regex matching the artifact title, $2 = local filename to save it as.
-            fetch() {
-              local slug url
-              slug=$(printf '%s' "$artifacts" | jq -r --arg p "$1" 'first(.data[] | select(.title | test($p)) | .slug) // empty')
-              if [[ -z "$slug" ]]; then
-                echo "ERROR: build $PROMOTE_BUILD_SLUG has no artifact matching /$1/." >&2
-                exit 1
-              fi
-              url=$(curl -fsSL "${auth[@]}" "$api/builds/$PROMOTE_BUILD_SLUG/artifacts/$slug" | jq -r '.data.expiring_download_url')
-              curl -fsSL "$url" -o "$dest/$2"
-              [[ -s "$dest/$2" ]] || { echo "ERROR: downloaded $2 is empty." >&2; exit 1; }
-            }
-
-            fetch '\.aab$' app-release.aab
+            # The versionCode comes from the tag, exactly as release-android derived it.
+            if [[ -z "$tag" ]]; then
+              echo "ERROR: build $PROMOTE_BUILD_SLUG has no tag, so its versionCode can't be derived." >&2
+              exit 1
+            fi
+            echo "Promoting build $PROMOTE_BUILD_SLUG (tag: $tag)"
 
             # git-clone has no tag to check out on a manually started build, so it lands on the
             # default branch. Move to the promoted tag or Play gets whatever whatsnew/ says today
             # rather than the notes that shipped with this binary.
-            if [[ -n "$tag" ]]; then
-              git -C "$BITRISE_SOURCE_DIR" fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
-              git -C "$BITRISE_SOURCE_DIR" checkout -q "refs/tags/$tag"
-            fi
-
-            envman add --key PROMOTE_AAB_PATH --value "$dest/app-release.aab"
-    - google-play-deploy@3:
-        title: Deploy to Play Store (production, 10% staged)
+            git -C "$BITRISE_SOURCE_DIR" fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
+            git -C "$BITRISE_SOURCE_DIR" checkout -q "refs/tags/$tag"
+            envman add --key BITRISE_GIT_TAG --value "$tag"
+    - bundle::derive-version: {}
+    - script@1:
+        title: Promote on Play (production, 10% staged), uploading nothing
         inputs:
-        - service_account_json_key_path: "$BITRISEIO_SERVICE_ACCOUNT_JSON_KEY_URL"
-        - package_name: "$APP_PACKAGE_NAME"
-        - app_path: "$PROMOTE_AAB_PATH"
-        - track: production
-        - status: inProgress
-        - user_fraction: '0.1'
-        # No mapping_file on purpose: Play already holds the R8 mapping bound to this bundle's
-        # versionCode from the internal upload, so re-uploading it here is redundant. It is also
-        # actively risky — release-android archives two mapping files (only the timestamped one is
-        # the $BITRISE_MAPPING_PATH that was actually deployed), and they share a pg_map_id, so
-        # picking the wrong one uploads cleanly and quietly breaks production deobfuscation.
-        - whatsnews_dir: "$BITRISE_SOURCE_DIR/whatsnew"
+        - content: |-
+            #!/usr/bin/env bash
+            set -euo pipefail
+            key="$BITRISE_SOURCE_DIR/promote-service-account.json"
+            case "$BITRISEIO_SERVICE_ACCOUNT_JSON_KEY_URL" in
+              file://*) cp "${BITRISEIO_SERVICE_ACCOUNT_JSON_KEY_URL#file://}" "$key" ;;
+              *) curl -fsSL "$BITRISEIO_SERVICE_ACCOUNT_JSON_KEY_URL" -o "$key" ;;
+            esac
+            trap 'rm -f "$key"' EXIT
+            SERVICE_ACCOUNT_JSON="$key" PACKAGE_NAME="$APP_PACKAGE_NAME" VERSION_CODE="$VERSION_CODE" \
+              USER_FRACTION=0.1 WHATSNEW_DIR="$BITRISE_SOURCE_DIR/whatsnew" \
+              bash "$BITRISE_SOURCE_DIR/scripts/ci/play-promote.sh"
     meta:
       bitrise.io:
         stack: ubuntu-resolute-26.04-bitrise-2026-android

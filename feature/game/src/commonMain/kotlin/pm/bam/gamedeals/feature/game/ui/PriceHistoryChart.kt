@@ -35,6 +35,7 @@ import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.LineCartesianLayerModel
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
@@ -98,6 +99,8 @@ internal fun PriceHistoryChart(
     val windowed = remember(allPoints, range, nowEpochMs) {
         windowedPriceHistory(allPoints, range, nowEpochMs)
     }
+    // From the full history: the sampled line can drop the point that carries the latest regular price.
+    val msrp = remember(allPoints) { latestRegular(allPoints) }
 
     Column(modifier) {
         Text(
@@ -118,6 +121,7 @@ internal fun PriceHistoryChart(
         } else {
             PriceHistoryGraph(
                 points = windowed,
+                msrp = msrp,
                 modifier = Modifier.padding(top = GameDealsCustomTheme.spacing.small),
             )
         }
@@ -147,6 +151,7 @@ private fun PriceHistoryRangeSelector(
 @Composable
 private fun PriceHistoryGraph(
     points: List<PricePoint>,
+    msrp: Double?,
     modifier: Modifier = Modifier,
 ) {
     val xs = remember(points) { points.map { it.timestampEpochMs.toEpochDay().toDouble() } }
@@ -156,7 +161,6 @@ private fun PriceHistoryGraph(
     }
     val lowX = remember(points) { lowestPoint(points)?.timestampEpochMs?.toEpochDay()?.toDouble() }
     val currentX = remember(points) { points.last().timestampEpochMs.toEpochDay().toDouble() }
-    val msrp = remember(points) { latestRegular(points) }
 
     val modelProducer = remember { CartesianChartModelProducer() }
     LaunchedEffect(xs, ys) {
@@ -180,7 +184,10 @@ private fun PriceHistoryGraph(
         pointProvider = pointProvider,
         interpolator = StepInterpolator,
     )
-    val layer = rememberLineCartesianLayer(lineProvider = LineCartesianLayer.LineProvider.series(line))
+    val layer = rememberLineCartesianLayer(
+        lineProvider = LineCartesianLayer.LineProvider.series(line),
+        rangeProvider = remember(msrp) { RangeIncluding(msrp) },
+    )
 
     val markerLabel = rememberTextComponent(
         style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -267,6 +274,24 @@ private fun PriceHistoryGraph(
 }
 
 /** Step-after interpolation: the price holds at the prior level until the next change, then jumps. */
+/**
+ * The automatic vertical range, widened to take in [y] (the regular price): it is drawn as a reference line, which
+ * the automatic range ignores, so a regular price above every sale price was drawn off the top of the chart.
+ */
+internal class RangeIncluding(private val y: Double?) : CartesianLayerRangeProvider {
+    private val auto = CartesianLayerRangeProvider.auto()
+
+    override fun getMinX(minX: Double, maxX: Double, extraStore: ExtraStore) = auto.getMinX(minX, maxX, extraStore)
+
+    override fun getMaxX(minX: Double, maxX: Double, extraStore: ExtraStore) = auto.getMaxX(minX, maxX, extraStore)
+
+    override fun getMinY(minY: Double, maxY: Double, extraStore: ExtraStore) =
+        auto.getMinY(minOf(minY, y ?: minY), maxOf(maxY, y ?: maxY), extraStore)
+
+    override fun getMaxY(minY: Double, maxY: Double, extraStore: ExtraStore) =
+        auto.getMaxY(minOf(minY, y ?: minY), maxOf(maxY, y ?: maxY), extraStore)
+}
+
 private object StepInterpolator : LineCartesianLayer.Interpolator {
     override fun interpolate(
         context: CartesianDrawingContext,

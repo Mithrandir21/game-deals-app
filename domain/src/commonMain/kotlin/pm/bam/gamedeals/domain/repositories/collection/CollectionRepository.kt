@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.repositories.cache.LIBRARY_REUSE_MILLIS
 import pm.bam.gamedeals.domain.repositories.cache.RecentResult
@@ -73,28 +74,47 @@ internal class CollectionRepositoryImpl(
         observeCollectionIds().map { gameId in it }
 
     override fun observeCollectionDisplay(): Flow<List<CollectionEntry>?> =
-        displayFlow.onStart { if (displayFlow.value == null) displayFlow.value = displayStore.get() }
+        displayFlow.onStart {
+            if (displayFlow.value != null) return@onStart
+            // Only the signed-in session's list: a read that a sign-out overtakes must not bring the old one back.
+            // A Keychain that can't be read yet (iOS, before first unlock) leaves the display unread rather than failing every
+            // collector: the app-scope widget export collects this at launch, background launches included.
+            val session = try {
+                authTokenStore.currentSessionId()
+            } catch (_: StorageUnavailableException) {
+                null
+            } ?: return@onStart
+            val stored = displayStore.get() ?: return@onStart
+            authTokenStore.ifSessionCurrent(session) { displayFlow.compareAndSet(null, stored) }
+        }
 
     override suspend fun getCollection(): List<CollectionEntry> {
-        if (!loggedIn()) {
+        val session = authTokenStore.currentSessionId()
+        if (session == null) {
             recentCollection.invalidate()
             collectionDao.clear()
             return emptyList()
         }
-        return recentCollection.get {
-            accountSource.getCollection().also { entries -> collectionDao.replaceAll(entries.map { it.gameId }) }
+        return recentCollection.get(key = session) {
+            accountSource.getCollection().also { entries ->
+                // A list that arrives after its account signed out is dropped, not saved for the next one.
+                authTokenStore.ifSessionCurrent(session) { collectionDao.replaceAll(entries.map { it.gameId }) }
+            }
         }
     }
 
     override suspend fun refreshCollectionDisplay() {
+        val session = authTokenStore.currentSessionId()
         val entries = getCollection()
-        if (entries.isEmpty()) {
+        if (session == null || entries.isEmpty()) {
             displayStore.clear()
             displayFlow.value = emptyList()
             return
         }
-        displayStore.replace(entries)
-        displayFlow.value = entries
+        authTokenStore.ifSessionCurrent(session) {
+            displayStore.replace(entries)
+            displayFlow.value = entries
+        }
     }
 
     override suspend fun clearLocal() {
@@ -105,22 +125,20 @@ internal class CollectionRepositoryImpl(
     }
 
     override suspend fun toggleCollection(gameId: String): RepoUpdateResult {
-        if (!loggedIn()) return RepoUpdateResult.NOT_LOGGED_IN
+        val session = authTokenStore.currentSessionId() ?: return RepoUpdateResult.NOT_LOGGED_IN
         return runCatchingLogged(logger) {
-            // Remote-first: confirm the ITAD write before mutating Room.
+            // Remote-first: confirm the ITAD write before mutating Room, skipped if the account signed out meanwhile.
             recentCollection.invalidate()
             if (collectionDao.contains(gameId)) {
                 accountSource.removeFromCollection(gameId)
-                collectionDao.delete(gameId)
+                authTokenStore.ifSessionCurrent(session) { collectionDao.delete(gameId) }
                 analytics.capture(AnalyticsEvents.COLLECTION_REMOVED, mapOf("game_id" to gameId))
             } else {
                 accountSource.addToCollection(gameId)
-                collectionDao.add(CollectionGameIdEntry(gameId))
+                authTokenStore.ifSessionCurrent(session) { collectionDao.add(CollectionGameIdEntry(gameId)) }
                 analytics.capture(AnalyticsEvents.COLLECTION_ADDED, mapOf("game_id" to gameId))
             }
             RepoUpdateResult.UPDATED
         }.getOrDefault(RepoUpdateResult.FAILED)
     }
-
-    private suspend fun loggedIn(): Boolean = authTokenStore.getAccessToken() != null
 }

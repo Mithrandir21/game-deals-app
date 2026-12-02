@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.ItadUser
+import pm.bam.gamedeals.domain.repositories.bundlewatch.BundleWatchSeenStore
 import pm.bam.gamedeals.domain.source.ItadAccountSource
 import pm.bam.gamedeals.domain.source.ItadLoginSource
 import pm.bam.gamedeals.logging.analytics.Analytics
@@ -38,6 +39,7 @@ internal class AccountRepositoryImpl(
     private val loginSource: ItadLoginSource,
     private val accountSource: ItadAccountSource,
     private val analytics: Analytics,
+    private val bundleWatchSeen: BundleWatchSeenStore,
 ) : AccountRepository {
 
     override fun observeAuthState(): Flow<AuthState> = authTokenStore.observeAuthState()
@@ -63,6 +65,14 @@ internal class AccountRepositoryImpl(
 
     override suspend fun logout() {
         authTokenStore.clear()
+        // The next account starts bundle watch by taking note, not by alerting against this account's matches.
+        try {
+            bundleWatchSeen.clear()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            // Best effort: signing out must not fail over this.
+        }
         analytics.capture(AnalyticsEvents.ACCOUNT_LOGOUT)
     }
 }
