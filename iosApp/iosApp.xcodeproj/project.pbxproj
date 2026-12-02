@@ -7,6 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B100000000000000000000C3 /* GameDealsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A8 /* GameDealsWidget.swift */; };
+		B100000000000000000000C4 /* WaitlistDealsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000AB /* WaitlistDealsWidget.swift */; };
+		B100000000000000000000C5 /* SaleCountdownWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BE /* SaleCountdownWidget.swift */; };
+		B100000000000000000000C6 /* SaleCountdownLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BF /* SaleCountdownLiveActivity.swift */; };
+		B100000000000000000000C7 /* SaleCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000AE /* SaleCalendar.swift */; };
+		B100000000000000000000C8 /* StubURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C0 /* StubURLProtocol.swift */; };
+		B100000000000000000000C9 /* WaitlistDealsFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C3 /* WaitlistDealsFileTests.swift */; };
+		B100000000000000000000CA /* SaleCalendarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C4 /* SaleCalendarTests.swift */; };
+		B100000000000000000000CB /* GamerPowerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C5 /* GamerPowerTests.swift */; };
+		B100000000000000000000CC /* WidgetImagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000C6 /* WidgetImagesTests.swift */; };
 		B100000000000000000000B1 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A1 /* iOSApp.swift */; };
 		B100000000000000000000B2 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A2 /* ContentView.swift */; };
 		B100000000000000000000B3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* Assets.xcassets */; };
@@ -25,6 +35,12 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A100000000000000000000C0 /* StubURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StubURLProtocol.swift; sourceTree = "<group>"; };
+		A100000000000000000000C3 /* WaitlistDealsFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitlistDealsFileTests.swift; sourceTree = "<group>"; };
+		A100000000000000000000C4 /* SaleCalendarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaleCalendarTests.swift; sourceTree = "<group>"; };
+		A100000000000000000000C5 /* GamerPowerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamerPowerTests.swift; sourceTree = "<group>"; };
+		A100000000000000000000C6 /* WidgetImagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetImagesTests.swift; sourceTree = "<group>"; };
+		A100000000000000000000C7 /* GameDealsWidgetTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GameDealsWidgetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3159A1652FC4F49100C4EE0D /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 		A100000000000000000000A1 /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		A100000000000000000000A2 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -85,6 +101,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		P100000000000000000000EB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -93,6 +116,7 @@
 			children = (
 				G100000000000000000000C2 /* iosApp */,
 				G100000000000000000000C5 /* GameDealsWidget */,
+				G100000000000000000000C6 /* GameDealsWidgetTests */,
 				G100000000000000000000C3 /* Products */,
 				3159A1652FC4F49100C4EE0D /* Secrets.xcconfig */,
 			);
@@ -119,6 +143,7 @@
 			children = (
 				A100000000000000000000A5 /* iosApp.app */,
 				A100000000000000000000AA /* GameDealsWidget.appex */,
+				A100000000000000000000C7 /* GameDealsWidgetTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -142,6 +167,18 @@
 				A100000000000000000000AD /* GameDealsWidget.entitlements */,
 			);
 			path = GameDealsWidget;
+			sourceTree = "<group>";
+		};
+		G100000000000000000000C6 /* GameDealsWidgetTests */ = {
+			isa = PBXGroup;
+			children = (
+				A100000000000000000000C0 /* StubURLProtocol.swift */,
+				A100000000000000000000C3 /* WaitlistDealsFileTests.swift */,
+				A100000000000000000000C4 /* SaleCalendarTests.swift */,
+				A100000000000000000000C5 /* GamerPowerTests.swift */,
+				A100000000000000000000C6 /* WidgetImagesTests.swift */,
+			);
+			path = GameDealsWidgetTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -188,6 +225,22 @@
 			productReference = A100000000000000000000AA /* GameDealsWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		T100000000000000000000D3 /* GameDealsWidgetTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L100000000000000000000A4 /* Build configuration list for PBXNativeTarget "GameDealsWidgetTests" */;
+			buildPhases = (
+				P100000000000000000000EA /* Sources */,
+				P100000000000000000000EB /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GameDealsWidgetTests;
+			productName = GameDealsWidgetTests;
+			productReference = A100000000000000000000C7 /* GameDealsWidgetTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -226,6 +279,7 @@
 			targets = (
 				T100000000000000000000D1 /* iosApp */,
 				T100000000000000000000D2 /* GameDealsWidget */,
+				T100000000000000000000D3 /* GameDealsWidgetTests */,
 			);
 		};
 /* End PBXProject section */
@@ -309,6 +363,23 @@
 				B100000000000000000000BC /* SaleCalendar.swift in Sources */,
 				B100000000000000000000C1 /* SaleCountdownWidget.swift in Sources */,
 				B100000000000000000000C2 /* SaleCountdownLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		P100000000000000000000EA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B100000000000000000000C3 /* GameDealsWidget.swift in Sources */,
+				B100000000000000000000C4 /* WaitlistDealsWidget.swift in Sources */,
+				B100000000000000000000C5 /* SaleCountdownWidget.swift in Sources */,
+				B100000000000000000000C6 /* SaleCountdownLiveActivity.swift in Sources */,
+				B100000000000000000000C7 /* SaleCalendar.swift in Sources */,
+				B100000000000000000000C8 /* StubURLProtocol.swift in Sources */,
+				B100000000000000000000C9 /* WaitlistDealsFileTests.swift in Sources */,
+				B100000000000000000000CA /* SaleCalendarTests.swift in Sources */,
+				B100000000000000000000CB /* GamerPowerTests.swift in Sources */,
+				B100000000000000000000CC /* WidgetImagesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -572,6 +643,34 @@
 			};
 			name = Release;
 		};
+		X100000000000000000000F7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 36N7FDX928;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = pm.bam.gamedeals.ios.widget-tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		X100000000000000000000F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 36N7FDX928;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = pm.bam.gamedeals.ios.widget-tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -598,6 +697,15 @@
 			buildConfigurations = (
 				X100000000000000000000F5 /* Debug */,
 				X100000000000000000000F6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L100000000000000000000A4 /* Build configuration list for PBXNativeTarget "GameDealsWidgetTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X100000000000000000000F7 /* Debug */,
+				X100000000000000000000F8 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
