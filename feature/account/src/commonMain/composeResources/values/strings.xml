@@ -163,8 +163,8 @@
     <string name="shared_wishlist_also_on_list">Also on their list</string>
     <string name="shared_wishlist_on_list">On their list</string>
     <string name="shared_wishlist_sign_in_title">See which games you both want</string>
-    <string name="shared_wishlist_sign_in_body">Sign in with IsThereAnyDeal and the games on both lists show first.</string>
-    <string name="shared_wishlist_sign_in">Sign in</string>
+    <string name="shared_wishlist_sign_in_body">Connect your IsThereAnyDeal account and the games on both lists show first.</string>
+    <string name="shared_wishlist_sign_in">Connect</string>
     <string name="shared_wishlist_failed">This wishlist couldn't be loaded. Check your connection and try again.</string>
     <string name="shared_wishlist_itad_busy">IsThereAnyDeal is busy right now. Try again in a minute.</string>
     <string name="shared_wishlist_retry">Try again</string>

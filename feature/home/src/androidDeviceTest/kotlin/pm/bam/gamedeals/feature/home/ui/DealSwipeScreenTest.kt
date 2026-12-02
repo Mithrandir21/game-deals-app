@@ -247,7 +247,7 @@ class DealSwipeScreenTest {
         assertEquals(1, retries)
 
         set(State(status = Status.SIGNED_OUT))
-        composeTestRule.onNodeWithText("Sign in").performClick()
+        composeTestRule.onNodeWithText("Connect").performClick()
         assertEquals(1, signIns)
     }
 
