@@ -1,6 +1,6 @@
 import XCTest
 
-// The JSON below is the exact text the app writes (domain/src/iosTest/.../widget/WaitlistWidgetFileTest.kt pins the same strings).
+// The JSON below is the exact text the app writes (domain/src/commonTest/.../widget/WaitlistWidgetFileTest.kt pins the same strings).
 final class WaitlistDealsFileTests: XCTestCase {
     private var file: URL!
 

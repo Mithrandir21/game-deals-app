@@ -1,14 +1,15 @@
 package pm.bam.gamedeals.domain.widget
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.WaitlistDisplayItem
 import pm.bam.gamedeals.domain.models.WaitlistDisplaySnapshot
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
-// The exact text WaitlistWidgetExport writes for the Swift widget to decode. iosApp/GameDealsWidgetTests/WaitlistDealsFileTests.swift decodes these
-// same strings, so a change here must be made there too.
+// The exact text WaitlistWidgetExport (iosMain) writes for the Swift widget to decode. iosApp/GameDealsWidgetTests/WaitlistDealsFileTests.swift
+// decodes these same strings, so a change here must be made there too. It lives in commonTest so every platform's test run, CI included, checks it.
+// The Json setup copies the export's own, which is private.
 class WaitlistWidgetFileTest {
 
     private val json = Json { encodeDefaults = true }
