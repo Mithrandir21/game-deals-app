@@ -42,6 +42,8 @@ import pm.bam.gamedeals.domain.models.RepoUpdateResult
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.models.dealQuality
 import pm.bam.gamedeals.domain.models.hero
+import pm.bam.gamedeals.domain.models.hidesGooglePlayContent
+import pm.bam.gamedeals.domain.models.withoutGooglePlayLinks
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseRepository
 import pm.bam.gamedeals.domain.repositories.franchise.FranchiseFollowSeeder
@@ -219,7 +221,7 @@ internal class GamePageViewModel(
             else SectionState.Loaded(null)
         // Bundles + links stay best-effort: a failure silently hides the section (Overview is IGDB-primary).
         val bundles = (resolvedGameId?.let { id -> fetchOrNull { gamesRepository.getBundlesForGame(id) } } ?: emptyList()).toImmutableList()
-        val websites = igdbGame?.websites?.map { it.toUi() }?.toImmutableList() ?: persistentListOf()
+        val websites = igdbGame?.shownWebsites() ?: persistentListOf()
 
         emit(
             GamePageData.Data(
@@ -357,7 +359,7 @@ internal class GamePageViewModel(
         viewModelScope.launch {
             val resolution = resolveIgdbForCurrentArgs((current.deals as? SectionState.Loaded)?.value)
             val igdbGame = (resolution.state as? SectionState.Loaded)?.value
-            val websites = igdbGame?.websites?.map { it.toUi() }?.toImmutableList() ?: persistentListOf()
+            val websites = igdbGame?.shownWebsites() ?: persistentListOf()
             val after = uiState.value as? GamePageData.Data ?: return@launch
             uiState.value = after.copy(igdb = resolution.state, websites = websites, isUncertainMatch = resolution.isUncertainMatch)
         }
@@ -513,7 +515,7 @@ internal class GamePageViewModel(
             uiState.value = if (swapped != null) {
                 base.copy(
                     igdb = SectionState.Loaded(swapped),
-                    websites = swapped.websites.map { it.toUi() }.toImmutableList(),
+                    websites = swapped.shownWebsites(),
                     showPicker = false,
                 )
             } else {
@@ -529,6 +531,10 @@ internal class GamePageViewModel(
     } catch (_: Throwable) {
         null
     }
+
+    /** The game's links; the App Store build leaves out Android store links (guideline 2.3.10). */
+    private fun IgdbGame.shownWebsites(): ImmutableList<WebsiteUiModel> =
+        (if (hidesGooglePlayContent) websites.withoutGooglePlayLinks() else websites).map { it.toUi() }.toImmutableList()
 
     private fun IgdbGame.IgdbWebsite.toUi(): WebsiteUiModel {
         val ref = faviconResolver.resolve(url)

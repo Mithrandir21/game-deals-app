@@ -67,8 +67,8 @@ class SignInJourneyTest {
         launch()
 
         compose.click(hasText("Account"))
-        compose.click(hasText("Sign in with IsThereAnyDeal"))
-        compose.waitFor(hasText("Sign out"))
+        compose.click(hasText("Connect your IsThereAnyDeal account"))
+        compose.waitFor(hasText("Disconnect"))
 
         // The sign-in itself: an authorization code exchanged with the PKCE verifier, never a bare code.
         val tokenRequest = FakeItadServer.formSentTo("/oauth/token/")
@@ -83,8 +83,8 @@ class SignInJourneyTest {
         assertEquals(listOf("Hades" to "$4.99"), widget.deals.map { it.title to it.price })
 
         Espresso.pressBack()
-        compose.click(hasText("Sign out"))
-        compose.waitFor(hasText("Sign in with IsThereAnyDeal"))
+        compose.click(hasText("Disconnect"))
+        compose.waitFor(hasText("Connect your IsThereAnyDeal account"))
 
         runBlocking {
             assertNull(koin.get<AuthTokenStore>().getAccessToken())
