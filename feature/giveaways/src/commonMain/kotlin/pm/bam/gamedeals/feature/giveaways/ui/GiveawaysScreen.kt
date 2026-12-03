@@ -2,6 +2,11 @@
 
 package pm.bam.gamedeals.feature.giveaways.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -212,6 +217,16 @@ private fun GiveawaysScreenContent(
         WidthSizeClass.COMPACT -> 2
         WidthSizeClass.MEDIUM -> 3
         WidthSizeClass.EXPANDED -> 4
+    }.let { cols ->
+        // Large text and zoom: drop columns until each card fits its button label and about a dozen characters of
+        // title on a line.
+        val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+        val spacing = GameDealsCustomTheme.spacing
+        val needed = maxOf(
+            rememberTextWidth(stringResource(Res.string.giveaway_screen_list_item_go_to_giveaway), MaterialTheme.typography.labelLarge) + CARD_BUTTON_PADDING,
+            rememberTextWidth(CARD_TITLE_SAMPLE, MaterialTheme.typography.titleMedium) * CARD_TITLE_AT,
+        ) + spacing.medium * 2
+        (cols downTo 1).firstOrNull { (screenWidth - spacing.medium * (it + 1)) / it >= needed } ?: 1
     }
     val currentOnReload by rememberUpdatedState(onReload)
 
@@ -326,26 +341,42 @@ private fun FilterBar(
     onRulesClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(GameDealsCustomTheme.spacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OutlinedButton(onClick = onClick) {
-            Icon(Icons.Filled.FilterList, contentDescription = null)
-            Text(
-                modifier = Modifier.padding(start = GameDealsCustomTheme.spacing.small),
-                text = if (activeCount > 0) stringResource(Res.string.giveaway_screen_filter_button_count, activeCount)
-                else stringResource(Res.string.giveaway_screen_filter_button),
-            )
+    val filterLabel = if (activeCount > 0) stringResource(Res.string.giveaway_screen_filter_button_count, activeCount)
+    else stringResource(Res.string.giveaway_screen_filter_button)
+    val rulesLabel = stringResource(Res.string.giveaway_rules_button)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.medium)) {
+        // Large text: when the filter button and the rules link don't fit one line, the link goes under the button.
+        val style = MaterialTheme.typography.labelLarge
+        val fits = rememberTextWidth(filterLabel, style) + rememberTextWidth(rulesLabel, style) + FILTER_BAR_CHROME <= maxWidth
+        val filter: @Composable () -> Unit = {
+            OutlinedButton(onClick = onClick) {
+                Icon(Icons.Filled.FilterList, contentDescription = null)
+                Text(modifier = Modifier.padding(start = GameDealsCustomTheme.spacing.small), text = filterLabel)
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
-        TextButton(onClick = onRulesClick) {
-            Text(stringResource(Res.string.giveaway_rules_button))
+        val rules: @Composable () -> Unit = { TextButton(onClick = onRulesClick) { Text(rulesLabel) } }
+        if (fits) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                filter()
+                Spacer(modifier = Modifier.weight(1f))
+                rules()
+            }
+        } else {
+            Column {
+                filter()
+                rules()
+            }
         }
     }
 }
+
+/** The filter button's icon and padding plus the rules link's padding (Material's buttons). */
+private val FILTER_BAR_CHROME = 120.dp
+
+/** A button's horizontal padding around its label (Material's buttons). */
+private val CARD_BUTTON_PADDING = 48.dp
+private const val CARD_TITLE_SAMPLE = "Red Dead Redemption"
+private const val CARD_TITLE_AT = 0.6f
 
 /** Centered placeholder shown when the live giveaways (or the active filters) yield no results. */
 @Composable
@@ -437,9 +468,10 @@ private fun GiveawayCard(
                 // Fixed height so this row is identical whether the card has platform chips (16dp
                 // StoreIcon), just countdown text, or no platforms at all — the last thing that made
                 // card heights wobble. Content is centred within it.
+                // At least that height; with large text it grows with the countdown instead of overlapping the title.
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(GiveawayBadgeRowHeight),
+                    .heightIn(min = GiveawayBadgeRowHeight),
                 horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.feature.deals.ui
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -627,18 +629,32 @@ private fun DealsListPane(
         if (shouldLoadMore) onLoadMore()
     }
 
+    // Large text and zoom: when the filter buttons can't share one line, the header scrolls away with the list
+    // instead of staying pinned (pinned, it covered about a third of the screen).
+    val filterLabel = if (filterActiveCount > 0) stringResource(Res.string.deals_filter_button_count, filterActiveCount)
+    else stringResource(Res.string.deals_filter_button)
+    val discoverLabel = stringResource(Res.string.deals_discover_by_tag)
+    val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val headerTight = rememberTextWidth(filterLabel, MaterialTheme.typography.labelLarge) +
+        (if (discoverEnabled) rememberTextWidth(discoverLabel, MaterialTheme.typography.labelLarge) else 0.dp) +
+        FILTER_BAR_CHROME > screenWidth
+    val showsList = !searching && data.status != DealsScreenData.Status.LOADING &&
+        !(data.status == DealsScreenData.Status.DATA && data.deals.isEmpty())
+    val headerInList = showsList && headerTight
+    val header: @Composable () -> Unit = {
+        FilterBar(
+            activeCount = filterActiveCount,
+            onClick = onShowFilters,
+            onDiscover = onDiscover,
+            showDiscover = discoverEnabled,
+        )
+        DeviceFilterRow(state = deviceFilter, hiddenCount = deviceFilter.hidden.size)
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         // The search input lives in the app-shell toolbar; show the Filter bar only in browse
         // mode (during a search the results fill the screen).
-        if (!searching) {
-            FilterBar(
-                activeCount = filterActiveCount,
-                onClick = onShowFilters,
-                onDiscover = onDiscover,
-                showDiscover = discoverEnabled,
-            )
-            DeviceFilterRow(state = deviceFilter, hiddenCount = deviceFilter.hidden.size)
-        }
+        if (!searching && !headerInList) header()
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             when {
@@ -687,6 +703,7 @@ private fun DealsListPane(
                         bottom = GameDealsCustomTheme.spacing.small + shellBottomClearance(),
                     ),
                 ) {
+                    if (headerInList) item(key = "filter-header", contentType = "filter-header") { Column { header() } }
                     // Recent + saved searches — quick re-run affordance above the browse feed (#6). Only
                     // appears once the user has history, so a fresh install isn't cluttered.
                     if (recentSearches.isNotEmpty() || savedSearches.isNotEmpty()) {
@@ -1019,6 +1036,7 @@ private fun DealCountBadge(count: Int) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterBar(
     activeCount: Int,
@@ -1027,12 +1045,14 @@ private fun FilterBar(
     showDiscover: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    // A flow row: with large text "Discover by tag" moves to a second line instead of being squeezed word by word.
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(GameDealsCustomTheme.spacing.medium),
         horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         OutlinedButton(onClick = onClick) {
             Icon(Icons.Filled.FilterList, contentDescription = null)
@@ -1492,3 +1512,6 @@ private val FILTER_SWITCH_WIDTH = 64.dp
 
 /** A filter switch's label stacks above it once it would need more than about two lines beside it. */
 private const val FILTER_LABEL_AT = 0.5f
+
+/** The filter buttons' icon, padding and gap (Material's outlined buttons). */
+private val FILTER_BAR_CHROME = 140.dp
