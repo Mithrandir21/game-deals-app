@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.feature.onboarding.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -298,31 +300,59 @@ private fun BottomControls(
     onBack: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = GameDealsCustomTheme.spacing.large, vertical = GameDealsCustomTheme.spacing.medium),
+    ) {
+    // Large text: when Back, the dots and Next don't fit, the dots give way to a short "3 / 7" (same spoken step).
+    val buttonRoom = maxOf(
+        rememberTextWidth(stringResource(Res.string.onboarding_back), MaterialTheme.typography.labelLarge),
+        rememberTextWidth(stringResource(Res.string.onboarding_next), MaterialTheme.typography.labelLarge),
+    ) + ONBOARDING_BUTTON_PADDING
+    val dotsFit = maxWidth - buttonRoom * 2 >= DOTS_WIDTH
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         // Back / Next keep a fixed footprint so the dots stay centred when a control is hidden.
         Box(modifier = Modifier.widthIn(min = 72.dp)) {
             if (currentPage > 0) {
-                TextButton(onClick = onBack) { Text(stringResource(Res.string.onboarding_back)) }
+                TextButton(onClick = onBack) { Text(stringResource(Res.string.onboarding_back), maxLines = 1, softWrap = false) }
             }
         }
 
-        PageIndicator(pageCount = pageCount, currentPage = currentPage)
+        if (dotsFit) {
+            PageIndicator(pageCount = pageCount, currentPage = currentPage)
+        } else {
+            val label = stringResource(Res.string.onboarding_page_indicator, currentPage + 1, pageCount)
+            Text(
+                text = "${currentPage + 1} / $pageCount",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = label },
+            )
+        }
 
         Box(modifier = Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.CenterEnd) {
             // Next is dropped on the sign-in page (it owns its actions) and hidden on the consent step
             // until a choice is made (Back still works, so the user is never stuck — only gated forward).
             if (currentPage < pageCount - 1 && canAdvance) {
-                TextButton(onClick = onNext) { Text(stringResource(Res.string.onboarding_next)) }
+                TextButton(onClick = onNext) { Text(stringResource(Res.string.onboarding_next), maxLines = 1, softWrap = false) }
             }
         }
     }
+    }
 }
+
+/** A text button's horizontal padding around its label (Material's text button). */
+private val ONBOARDING_BUTTON_PADDING = 24.dp
+
+/** Seven dots and their gaps, plus a little room either side. */
+private val DOTS_WIDTH = 100.dp
 
 @Composable
 internal fun PageIndicator(pageCount: Int, currentPage: Int) {

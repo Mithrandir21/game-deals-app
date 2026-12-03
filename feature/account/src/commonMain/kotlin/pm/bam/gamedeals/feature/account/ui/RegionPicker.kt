@@ -1,5 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -76,12 +79,31 @@ private fun CountryRow(country: Country, selected: Boolean, onClick: () -> Unit)
         // non-interactive visual (onClick = null) — the standard Material a11y pattern.
         RadioButton(selected = selected, onClick = null)
         Text(text = regionFlag(country), style = MaterialTheme.typography.titleMedium)
-        Text(text = country.name, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            text = country.priceNote,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            // Large text: when the name and currency don't share a line, the currency goes under the name instead of
+            // breaking ("AR / S").
+            val nameStyle = MaterialTheme.typography.bodyLarge
+            val noteStyle = MaterialTheme.typography.bodyMedium
+            val fits = rememberTextWidth(country.name, nameStyle) + rememberTextWidth(country.priceNote, noteStyle) +
+                GameDealsCustomTheme.spacing.medium <= maxWidth
+            val note: @Composable () -> Unit = {
+                Text(text = country.priceNote, style = noteStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            }
+            if (fits) {
+                androidx.compose.foundation.layout.Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+                ) {
+                    Text(text = country.name, style = nameStyle)
+                    note()
+                }
+            } else {
+                Column {
+                    Text(text = country.name, style = nameStyle)
+                    note()
+                }
+            }
+        }
     }
 }
 

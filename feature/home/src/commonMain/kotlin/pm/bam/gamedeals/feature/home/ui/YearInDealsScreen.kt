@@ -58,7 +58,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
-import pm.bam.gamedeals.common.ui.share.captureContent
+import pm.bam.gamedeals.common.ui.share.ShareCardFrame
 import pm.bam.gamedeals.common.ui.share.rememberShareCardCapture
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.domain.models.YearInDeals
@@ -180,10 +180,10 @@ private fun YearInDealsReady(year: YearInDeals, shareText: String) {
         verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        YearInDealsCard(
-            year = year,
-            modifier = Modifier.fillMaxWidth().captureContent(capture, MaterialTheme.colorScheme.background),
-        )
+        // Shared at normal text size whatever the user's size (the card on screen follows it).
+        ShareCardFrame(capture = capture, background = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) { cardModifier, _ ->
+            YearInDealsCard(year = year, modifier = cardModifier)
+        }
         if (year.fullPriceValue != null) {
             Text(
                 text = stringResource(Res.string.year_in_deals_full_price_note),
