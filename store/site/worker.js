@@ -7,6 +7,7 @@ import { handleShareRequest, isShareRoute } from "./share-routes.mjs";
 import { handleWishlistRequest, isWishlistRoute } from "./wishlist-routes.mjs";
 import { handleSignalsRequest, isSignalsRoute } from "./signals-routes.mjs";
 import { handleFlagsRequest, isFlagsRoute } from "./flags-routes.mjs";
+import { handleDeviceChecksRequest, isDeviceChecksRoute, refreshDeviceRatings } from "./device-ratings.mjs";
 
 export default {
   async fetch(request, env, ctx) {
@@ -17,6 +18,12 @@ export default {
     if (isWishlistRoute(pathname)) return handleWishlistRequest(request, env, ctx);
     if (isSignalsRoute(pathname)) return handleSignalsRequest(request, env, ctx);
     if (isFlagsRoute(pathname)) return handleFlagsRequest(request, env);
+    if (isDeviceChecksRoute(pathname)) return handleDeviceChecksRequest(request, env);
     return handleSiteRequest(request, html, JSON.stringify(winterSaleEvent), JSON.stringify(winterSaleTestEvent), JSON.stringify(sales));
+  },
+
+  // The hourly timer (wrangler.toml): Valve's device ratings for cached games, from Steam.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(refreshDeviceRatings(env));
   },
 };

@@ -16,9 +16,13 @@
 //
 // The response never waits on ITAD. Games without a row yet come back in "pending" and are fetched in the background
 // (at most MAX_REFRESH_PER_REQUEST per request); the app asks again later. Stale rows are served while they refresh.
+//
+// Each game also carries Valve's device ratings (`devices`) once the Worker's timer has fetched them from Steam; see
+// device-ratings.mjs. They are kept in their own columns, so a signals refresh never wipes them.
 
 import { ITAD } from "./share-routes.mjs";
 import { admitted, budgetFor, spend, tooManyRequests } from "./upstream-limits.mjs";
+import { servedRatings } from "./device-ratings.mjs";
 
 export const SIGNALS_PATH = "/api/signals/v1";
 export const MAX_IDS = 50;
@@ -103,7 +107,8 @@ export async function handleSignalsRequest(request, env, ctx, deps = {}) {
     // the weeks is only for the next refresh.
     if (!data.unknown) {
       const { historyBoundary, ...served } = data;
-      games[id] = served;
+      const devices = servedRatings(row.devices, data);
+      games[id] = devices ? { ...served, devices } : served;
     }
     if (now - row.updated_at >= REFRESH_AFTER_MS && !claimed) stale.push(id);
     boundaries.set(id, data.historyBoundary ?? null);
@@ -344,10 +349,10 @@ async function readCapped(response, maxBytes) {
 /** The D1 queries, kept together so the tests can run them against SQLite. */
 export function d1Store(db) {
   return {
-    /** id → { data, updated_at, claimed_at } for the rows that exist. */
+    /** id → { data, updated_at, claimed_at, devices } for the rows that exist. */
     async read(ids) {
       const placeholders = ids.map(() => "?").join(", ");
-      const { results } = await db.prepare(`SELECT id, data, updated_at, claimed_at FROM game_signals WHERE id IN (${placeholders})`)
+      const { results } = await db.prepare(`SELECT id, data, updated_at, claimed_at, devices FROM game_signals WHERE id IN (${placeholders})`)
         .bind(...ids).all();
       return new Map(results.map((row) => [row.id, row]));
     },
