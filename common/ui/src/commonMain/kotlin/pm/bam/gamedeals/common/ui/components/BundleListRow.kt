@@ -1,5 +1,9 @@
 package pm.bam.gamedeals.common.ui.components
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +57,7 @@ import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
  * how [DealListRow] consolidated the deal rows). [modifier] lets the caller add outer padding (Home wraps
  * it in section padding; the Bundles list relies on the LazyColumn's content padding).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BundleListRow(
     bundle: Bundle,
@@ -84,31 +88,38 @@ fun BundleListRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = GameDealsCustomTheme.spacing.small),
-                horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(CommonRes.string.bundle_row_game_count, bundle.gameCount),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                bundle.expiryEpochMs?.let { expiry ->
-                    Text(
-                        text = stringResource(CommonRes.string.bundle_row_expiry, formatBundleShortDate(expiry)),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            val countText = stringResource(CommonRes.string.bundle_row_game_count, bundle.gameCount)
+            val expiryText = bundle.expiryEpochMs?.let { stringResource(CommonRes.string.bundle_row_expiry, formatBundleShortDate(it)) }
+            val priceText = bundle.priceDenominated?.let { stringResource(CommonRes.string.bundle_row_from_price, it) }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = GameDealsCustomTheme.spacing.small)) {
+                // Large text: when count, end date and price don't fit one line, they wrap as whole pieces and the
+                // price takes its own line, instead of the price being squeezed a character per line.
+                val style = MaterialTheme.typography.labelLarge
+                val pieces = listOfNotNull(countText, expiryText, priceText)
+                val needed = pieces.sumOf { rememberTextWidth(it, style).value.toDouble() }.dp +
+                    GameDealsCustomTheme.spacing.medium * (pieces.size - 1)
+                val count: @Composable () -> Unit = { Text(text = countText, style = style) }
+                val expiry: @Composable () -> Unit = {
+                    expiryText?.let { Text(text = it, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                bundle.priceDenominated?.let { price ->
-                    Text(
+                if (needed <= maxWidth) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        text = stringResource(CommonRes.string.bundle_row_from_price, price),
-                        style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.End,
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        count()
+                        expiry()
+                        priceText?.let { Text(modifier = Modifier.fillMaxWidth(), text = it, style = style, textAlign = TextAlign.End) }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium)) {
+                            count()
+                            expiry()
+                        }
+                        priceText?.let { Text(modifier = Modifier.fillMaxWidth(), text = it, style = style, textAlign = TextAlign.End) }
+                    }
                 }
             }
         }

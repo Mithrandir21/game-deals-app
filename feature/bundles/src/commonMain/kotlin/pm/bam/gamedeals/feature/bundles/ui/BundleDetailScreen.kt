@@ -1,5 +1,11 @@
 package pm.bam.gamedeals.feature.bundles.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -351,23 +357,41 @@ private fun BundleDetailBody(
 
 @Composable
 private fun TierHeader(tierNumber: Int, priceDenominated: String?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = GameDealsCustomTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            modifier = Modifier.semantics { heading() },
-            text = stringResource(Res.string.bundle_detail_tier, tierNumber),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(Modifier.weight(1f))
-        priceDenominated?.let {
-            Text(
-                text = stringResource(Res.string.bundle_detail_tier_price, it),
-                style = MaterialTheme.typography.titleMedium,
-            )
+    LabelValueRow(
+        label = stringResource(Res.string.bundle_detail_tier, tierNumber),
+        value = priceDenominated?.let { stringResource(Res.string.bundle_detail_tier_price, it) },
+        style = MaterialTheme.typography.titleMedium,
+        labelModifier = Modifier.semantics { heading() },
+        modifier = Modifier.padding(top = GameDealsCustomTheme.spacing.small),
+    )
+}
+
+/**
+ * A label at the start and a value at the end of one line. Large text: when both don't fit, the value goes on its own
+ * line under the label instead of wrapping mid-number ("$131. / 17").
+ */
+@Composable
+private fun LabelValueRow(
+    label: String,
+    value: String?,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    labelModifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val fits = value == null ||
+            rememberTextWidth(label, style) + rememberTextWidth(value, style) + GameDealsCustomTheme.spacing.medium <= maxWidth
+        if (fits) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(modifier = labelModifier, text = label, style = style)
+                Spacer(Modifier.weight(1f))
+                value?.let { Text(text = it, style = style) }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(modifier = labelModifier, text = label, style = style)
+                Text(modifier = Modifier.fillMaxWidth(), text = value!!, style = style, textAlign = TextAlign.End)
+            }
         }
     }
 }
@@ -379,39 +403,48 @@ private fun BundleGameRow(
     onClick: () -> Unit,
 ) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(GameDealsCustomTheme.spacing.small),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AsyncImage(
-                model = game.artwork.thumbnail,
-                contentDescription = stringResource(Res.string.bundle_detail_game_image, game.title),
-                error = painterResource(CommonRes.drawable.videogame_thumb),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(width = 96.dp, height = 54.dp)
-                    .clip(RoundedCornerShape(GameDealsCustomTheme.spacing.extraSmall)),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = GameDealsCustomTheme.spacing.medium),
-                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
-            ) {
-                Text(
-                    text = game.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.small)) {
+            // Large text: with too little room beside the picture, the title and prices go under it.
+            val stacked = maxWidth - GAME_PICTURE_WIDTH - GameDealsCustomTheme.spacing.medium <
+                rememberTextWidth(GAME_TITLE_SAMPLE, MaterialTheme.typography.bodyLarge) * GAME_TITLE_AT
+            val picture: @Composable () -> Unit = {
+                AsyncImage(
+                    model = game.artwork.thumbnail,
+                    contentDescription = stringResource(Res.string.bundle_detail_game_image, game.title),
+                    error = painterResource(CommonRes.drawable.videogame_thumb),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(width = GAME_PICTURE_WIDTH, height = 54.dp)
+                        .clip(RoundedCornerShape(GameDealsCustomTheme.spacing.extraSmall)),
                 )
-                BundleGamePriceLines(price)
+            }
+            val texts: @Composable (Modifier) -> Unit = { textModifier ->
+                Column(modifier = textModifier, verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
+                    Text(
+                        text = game.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = if (stacked) 3 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    BundleGamePriceLines(price)
+                }
+            }
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
+                    picture()
+                    texts(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    picture()
+                    texts(Modifier.weight(1f).padding(start = GameDealsCustomTheme.spacing.medium))
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BundleGamePriceLines(price: BundleGamePrice?) {
     val bestPrice = price?.bestPriceDenominated
@@ -424,8 +457,9 @@ private fun BundleGamePriceLines(price: BundleGamePrice?) {
         return
     }
     // Price + shop, with the regular (pre-discount) price struck through beside it when discounted.
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    // A flow row, so with large text the struck regular price moves under the price instead of squeezing it.
+    FlowRow(
+        itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
     ) {
         Text(
@@ -493,11 +527,7 @@ private fun OverallValueCard(summary: BundleValueSummary) {
 
 @Composable
 private fun ValueLine(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.weight(1f))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium)
-    }
+    LabelValueRow(label = label, value = value, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -604,3 +634,7 @@ private fun BundleDetailScreenPreview() {
         )
     }
 }
+
+private val GAME_PICTURE_WIDTH = 96.dp
+private const val GAME_TITLE_SAMPLE = "Red Dead Redemption"
+private const val GAME_TITLE_AT = 0.6f

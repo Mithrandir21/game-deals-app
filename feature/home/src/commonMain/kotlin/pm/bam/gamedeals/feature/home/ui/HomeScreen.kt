@@ -2,6 +2,10 @@
 
 package pm.bam.gamedeals.feature.home.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -389,6 +393,11 @@ private fun HomeFeed(
         WidthSizeClass.COMPACT -> 2
         WidthSizeClass.MEDIUM -> 3
         WidthSizeClass.EXPANDED -> 4
+    }.let { cols ->
+        // Large text and zoom: drop columns until each featured tile has room for about a dozen characters of title.
+        val feedWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+        val titleRoom = rememberTextWidth(HERO_TITLE_SAMPLE, MaterialTheme.typography.bodyMedium) * HERO_TITLE_AT
+        (cols downTo 1).firstOrNull { (feedWidth - GameDealsCustomTheme.spacing.medium * (it + 1)) / it >= titleRoom } ?: 1
     }
     val bundleCols = when (widthClass) {
         WidthSizeClass.COMPACT -> 1
@@ -966,7 +975,7 @@ internal fun SectionHeader(
     actionText: String? = null,
     onActionClick: (() -> Unit)? = null,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(
@@ -975,32 +984,58 @@ internal fun SectionHeader(
                 top = GameDealsCustomTheme.spacing.large,
                 bottom = GameDealsCustomTheme.spacing.medium,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Slim teal accent bar anchoring the section title — adds ITAD identity while keeping the
-        // title itself high-contrast onSurface text.
-        Box(
-            modifier = Modifier
-                .padding(end = GameDealsCustomTheme.spacing.medium)
-                .height(22.dp)
-                .width(4.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+        // Large text: when the link leaves the title too little room, the link goes on its own line under it.
+        val hasAction = actionText != null && onActionClick != null
+        val actionRoom = if (hasAction) rememberTextWidth(actionText!!, MaterialTheme.typography.labelLarge) + SECTION_ACTION_PADDING else 0.dp
+        val stacked = hasAction && maxWidth - SECTION_BAR_WIDTH - actionRoom < rememberTextWidth(text, MaterialTheme.typography.headlineSmall).coerceAtMost(
+            rememberTextWidth(SECTION_TITLE_SAMPLE, MaterialTheme.typography.headlineSmall),
         )
-        Text(
-            text = text,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (actionText != null && onActionClick != null) {
-            TextButton(onClick = onActionClick) {
-                Text(text = actionText)
+        val title: @Composable (Modifier) -> Unit = { titleModifier ->
+            Row(modifier = titleModifier, verticalAlignment = Alignment.CenterVertically) {
+                // Slim teal accent bar anchoring the section title — adds ITAD identity while keeping the
+                // title itself high-contrast onSurface text.
+                Box(
+                    modifier = Modifier
+                        .padding(end = GameDealsCustomTheme.spacing.medium)
+                        .height(22.dp)
+                        .width(4.dp)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                )
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        val action: @Composable () -> Unit = {
+            if (actionText != null && onActionClick != null) {
+                TextButton(onClick = onActionClick) { Text(text = actionText) }
+            }
+        }
+        if (stacked) {
+            Column {
+                title(Modifier.fillMaxWidth())
+                action()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                title(Modifier.weight(1f))
+                action()
             }
         }
     }
 }
+
+private val SECTION_BAR_WIDTH = 12.dp
+
+/** A text button's horizontal padding around its label (Material's text button). */
+private val SECTION_ACTION_PADDING = 24.dp
+private const val SECTION_TITLE_SAMPLE = "Featured"
+private const val HERO_TITLE_SAMPLE = "Red Dead Redemption"
+private const val HERO_TITLE_AT = 0.6f
 
 @Composable
 private fun HomeBundleRow(
