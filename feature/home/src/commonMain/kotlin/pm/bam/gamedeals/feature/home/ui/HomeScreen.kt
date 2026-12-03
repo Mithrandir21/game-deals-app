@@ -87,6 +87,7 @@ import pm.bam.gamedeals.common.navigation.SignInPromptController
 import pm.bam.gamedeals.common.ui.adaptive.WidthSizeClass
 import pm.bam.gamedeals.common.ui.adaptive.rememberWidthSizeClass
 import pm.bam.gamedeals.common.ui.home.StatCard
+import pm.bam.gamedeals.common.ui.home.StatCardRow
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Bundle
@@ -434,28 +435,32 @@ private fun HomeFeed(
             accountStats?.let { stats ->
                 val top = nextTopCardGap()
                 item(contentType = CONTENT_TYPE_STAT_ROW) {
-                    Row(
+                    val waitlisted = stringResource(Res.string.home_screen_stat_waitlisted)
+                    val collected = stringResource(Res.string.home_screen_stat_collected)
+                    StatCardRow(
+                        labels = listOf(waitlisted, collected),
                         modifier = Modifier
                             .fillMaxWidth()
                             // On wide screens two weighted cards would stretch to enormous widths; cap the row so
                             // they stay a sensible size, left-aligned. Compact keeps the full-width phone layout.
                             .then(if (widthClass != WidthSizeClass.COMPACT) Modifier.widthIn(max = 480.dp) else Modifier)
                             .padding(start = GameDealsCustomTheme.spacing.medium, top = top, end = GameDealsCustomTheme.spacing.medium),
-                        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
-                    ) {
+                    ) { cardModifier, iconAbove ->
                         StatCard(
-                            label = stringResource(Res.string.home_screen_stat_waitlisted),
+                            label = waitlisted,
                             value = stats.waitlistedCount.toString(),
                             icon = Icons.Filled.Bookmark,
                             onClick = onViewWaitlist,
-                            modifier = Modifier.weight(1f),
+                            modifier = cardModifier,
+                            iconAbove = iconAbove,
                         )
                         StatCard(
-                            label = stringResource(Res.string.home_screen_stat_collected),
+                            label = collected,
                             value = stats.collectedCount.toString(),
                             icon = Icons.Filled.LibraryAddCheck,
                             onClick = onViewCollection,
-                            modifier = Modifier.weight(1f),
+                            modifier = cardModifier,
+                            iconAbove = iconAbove,
                         )
                     }
                 }

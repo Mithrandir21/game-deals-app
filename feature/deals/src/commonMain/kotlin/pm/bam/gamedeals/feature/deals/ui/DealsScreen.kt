@@ -1,5 +1,8 @@
 package pm.bam.gamedeals.feature.deals.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -1278,16 +1281,27 @@ private fun FilterToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().wrapContentHeight(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = label, modifier = Modifier.weight(1f))
-        Switch(
-            modifier = Modifier.semantics { contentDescription = description },
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
+        // Large text: with too little room beside the switch, the switch goes under the label.
+        val stacked = maxWidth - FILTER_SWITCH_WIDTH < rememberTextWidth(label, LocalTextStyle.current) * FILTER_LABEL_AT
+        val switch: @Composable () -> Unit = {
+            Switch(
+                modifier = Modifier.semantics { contentDescription = description },
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+            )
+        }
+        if (stacked) {
+            Column {
+                Text(text = label)
+                switch()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = label, modifier = Modifier.weight(1f))
+                switch()
+            }
+        }
     }
 }
 
@@ -1474,3 +1488,7 @@ private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
     if (picking) MyDevicesSheet(onDismiss = { picking = false })
 }
 
+private val FILTER_SWITCH_WIDTH = 64.dp
+
+/** A filter switch's label stacks above it once it would need more than about two lines beside it. */
+private const val FILTER_LABEL_AT = 0.5f

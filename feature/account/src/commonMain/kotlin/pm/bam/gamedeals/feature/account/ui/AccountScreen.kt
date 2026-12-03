@@ -1,5 +1,8 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.components.SwitchListItem
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +55,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.ui.home.StatCard
+import pm.bam.gamedeals.common.ui.home.StatCardRow
 import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
 import pm.bam.gamedeals.common.ui.platform.rememberNotificationPermissionGranted
 import pm.bam.gamedeals.common.ui.platform.rememberNotificationPermissionRequester
@@ -372,20 +376,24 @@ private fun LoggedInContent(
 
         item { SectionHeader(stringResource(Res.string.account_section_library)) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium)) {
+            val waitlisted = stringResource(Res.string.account_stat_waitlisted)
+            val collected = stringResource(Res.string.account_stat_collected)
+            StatCardRow(labels = listOf(waitlisted, collected)) { cardModifier, iconAbove ->
                 StatCard(
-                    label = stringResource(Res.string.account_stat_waitlisted),
+                    label = waitlisted,
                     value = data.waitlistCount.toString(),
                     icon = Icons.Filled.Bookmark,
                     onClick = onOpenWaitlist,
-                    modifier = Modifier.weight(1f),
+                    modifier = cardModifier,
+                    iconAbove = iconAbove,
                 )
                 StatCard(
-                    label = stringResource(Res.string.account_stat_collected),
+                    label = collected,
                     value = data.collectionCount.toString(),
                     icon = Icons.Filled.LibraryAddCheck,
                     onClick = onOpenCollection,
-                    modifier = Modifier.weight(1f),
+                    modifier = cardModifier,
+                    iconAbove = iconAbove,
                 )
             }
         }
@@ -429,30 +437,52 @@ private fun LoggedInContent(
 
 @Composable
 private fun ProfileHeader(username: String, onLogout: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.AccountCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(48.dp),
-        )
-        Text(
-            // A login that outlived a failed profile fetch has no name to show — "Signed in as " with a
-            // blank tail reads as a bug. AccountRepository.refreshUsernameIfMissing backfills it later.
-            text = if (username.isBlank()) stringResource(Res.string.account_signed_in)
-            else stringResource(Res.string.account_signed_in_as, username),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = GameDealsCustomTheme.spacing.medium)
-                .semantics { heading() },
-        )
-        OutlinedButton(onClick = onLogout) { Text(stringResource(Res.string.account_sign_out)) }
+    // A login that outlived a failed profile fetch has no name to show — "Signed in as " with a
+    // blank tail reads as a bug. AccountRepository.refreshUsernameIfMissing backfills it later.
+    val text = if (username.isBlank()) stringResource(Res.string.account_signed_in) else stringResource(Res.string.account_signed_in_as, username)
+    val signOut = stringResource(Res.string.account_sign_out)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // Large text: with less than a short phrase's room beside the button, the button goes under the name.
+        val buttonRoom = rememberTextWidth(signOut, MaterialTheme.typography.labelLarge) + HEADER_BUTTON_PADDING
+        val stacked = maxWidth - HEADER_ICON - GameDealsCustomTheme.spacing.medium - buttonRoom <
+            rememberTextWidth(HEADER_TEXT_SAMPLE, MaterialTheme.typography.titleMedium)
+        val name: @Composable (Modifier) -> Unit = { nameModifier ->
+            Row(modifier = nameModifier, verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.AccountCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(HEADER_ICON),
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = GameDealsCustomTheme.spacing.medium)
+                        .semantics { heading() },
+                )
+            }
+        }
+        if (stacked) {
+            Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
+                name(Modifier.fillMaxWidth())
+                OutlinedButton(onClick = onLogout) { Text(signOut) }
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                name(Modifier.weight(1f))
+                OutlinedButton(onClick = onLogout) { Text(signOut) }
+            }
+        }
     }
 }
+
+private val HEADER_ICON = 48.dp
+
+/** A button's horizontal padding around its label (Material's outlined button). */
+private val HEADER_BUTTON_PADDING = 48.dp
+private const val HEADER_TEXT_SAMPLE = "Connected as"
 
 @Composable
 private fun ReconnectBanner(loggingIn: Boolean, onReconnect: () -> Unit) {
@@ -524,9 +554,9 @@ private fun NotificationDeliveryRow(
 
     val blocked = backgroundAlertsBlocked(optedIn = enabled, permissionGranted = permissionGranted, permissionDenied = permissionDenied)
 
-    ListItem(
-        headlineContent = { Text(stringResource(Res.string.account_row_notification_delivery)) },
-        supportingContent = {
+    SwitchListItem(
+        headline = { Text(stringResource(Res.string.account_row_notification_delivery)) },
+        supporting = {
             if (blocked) {
                 // The in-app prompt won't reappear once blocked, so offer a direct jump to OS settings.
                 Column {
@@ -542,7 +572,7 @@ private fun NotificationDeliveryRow(
                 Text(stringResource(Res.string.account_row_notification_delivery_desc))
             }
         },
-        trailingContent = {
+        switch = {
             Switch(
                 checked = backgroundAlertsActive(optedIn = enabled, permissionGranted = permissionGranted),
                 onCheckedChange = { checked ->
@@ -568,10 +598,10 @@ private fun NotificationDeliveryRow(
 @Composable
 private fun MatureContentRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val switchCd = stringResource(Res.string.account_row_mature_switch_description)
-    ListItem(
-        headlineContent = { Text(stringResource(Res.string.account_row_mature)) },
-        supportingContent = { Text(stringResource(Res.string.account_row_mature_desc)) },
-        trailingContent = {
+    SwitchListItem(
+        headline = { Text(stringResource(Res.string.account_row_mature)) },
+        supporting = { Text(stringResource(Res.string.account_row_mature_desc)) },
+        switch = {
             Switch(
                 modifier = Modifier.semantics { contentDescription = switchCd },
                 checked = checked,

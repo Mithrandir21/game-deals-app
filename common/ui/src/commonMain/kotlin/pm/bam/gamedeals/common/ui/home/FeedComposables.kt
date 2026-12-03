@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.common.ui.home
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,26 +46,24 @@ fun StatCard(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    /** Large text: the icon sits above the number instead of beside it (see [StatCardRow]). */
+    iconAbove: Boolean = false,
 ) {
     val cardModifier = modifier
         .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }
         .semantics(mergeDescendants = true) { contentDescription = "$value $label" }
     Card(modifier = cardModifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(GameDealsCustomTheme.spacing.medium),
-            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val iconView: @Composable () -> Unit = {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null, // decorative; the merged node carries the spoken text
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(GameDealsCustomTheme.spacing.rowThumbnailHeight),
+                    modifier = Modifier.size(if (iconAbove) STAT_ICON_ABOVE else GameDealsCustomTheme.spacing.rowThumbnailHeight),
                 )
             }
+        }
+        val texts: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
                 Text(text = value, style = MaterialTheme.typography.headlineMedium)
                 Text(
@@ -73,5 +73,61 @@ fun StatCard(
                 )
             }
         }
+        if (iconAbove) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.medium),
+                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+            ) {
+                iconView()
+                texts()
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(GameDealsCustomTheme.spacing.medium),
+                horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                iconView()
+                texts()
+            }
+        }
     }
 }
+
+/**
+ * [StatCard]s side by side, with large text falling back in steps so no label breaks mid-word: first the icon moves
+ * above the number, then each card takes a full-width line of its own. [content] emits the cards with the given
+ * modifier and icon placement.
+ */
+@Composable
+fun StatCardRow(
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    content: @Composable (cardModifier: Modifier, iconAbove: Boolean) -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val spacing = GameDealsCustomTheme.spacing
+        val count = labels.size.coerceAtLeast(1)
+        val cardWidth = (maxWidth - spacing.medium * (count - 1)) / count
+        val textRoom = maxOf(
+            labels.maxOfOrNull { rememberTextWidth(it, MaterialTheme.typography.labelMedium) } ?: 0.dp,
+            rememberTextWidth(STAT_VALUE_SAMPLE, MaterialTheme.typography.headlineMedium),
+        ) + spacing.medium * 2
+        when {
+            cardWidth >= textRoom + spacing.rowThumbnailHeight + spacing.medium -> Row(horizontalArrangement = Arrangement.spacedBy(spacing.medium)) {
+                content(Modifier.weight(1f), false)
+            }
+            cardWidth >= textRoom -> Row(horizontalArrangement = Arrangement.spacedBy(spacing.medium)) {
+                content(Modifier.weight(1f), true)
+            }
+            else -> Column(verticalArrangement = Arrangement.spacedBy(spacing.medium)) {
+                content(Modifier.fillMaxWidth(), false)
+            }
+        }
+    }
+}
+
+private val STAT_ICON_ABOVE = 32.dp
+private const val STAT_VALUE_SAMPLE = "999"
