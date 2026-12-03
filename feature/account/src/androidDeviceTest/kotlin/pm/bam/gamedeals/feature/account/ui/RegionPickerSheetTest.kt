@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import pm.bam.gamedeals.testing.RecordedCalls0
 import pm.bam.gamedeals.testing.RecordedCalls1
@@ -46,18 +53,28 @@ class RegionPickerSheetTest {
 
     private lateinit var title: String
 
-    private fun setContent(selectedId: String? = UK.id) {
+    private fun setContent(selectedId: String? = UK.id, largeText: Boolean = false) {
         composeTestRule.setContent {
             title = stringResource(Res.string.account_region_picker_title)
             GameDealsTheme {
-                RegionPickerSheet(
-                    countries = persistentListOf(CANADA, UK, US, REST_OF_WORLD),
-                    selectedId = selectedId,
-                    onSelect = onSelect,
-                    onDismiss = onDismiss,
-                )
+                LargeText(largeText) {
+                    RegionPickerSheet(
+                        countries = persistentListOf(CANADA, UK, US, REST_OF_WORLD),
+                        selectedId = selectedId,
+                        onSelect = onSelect,
+                        onDismiss = onDismiss,
+                    )
+                }
             }
         }
+    }
+
+    @Test
+    fun at_200_percent_text_every_region_and_currency_fits() {
+        setContent(largeText = true)
+
+        composeTestRule.onNodeWithText("GBP").assertIsDisplayed()
+        composeTestRule.assertTextFits()
     }
 
     @Test
@@ -124,4 +141,11 @@ class RegionPickerSheetTest {
         val UK = Country("GB", "United Kingdom", "GBP")
         val CANADA = Country("CA", "Canada", "CAD")
     }
+}
+
+/** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
+@Composable
+private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
 }

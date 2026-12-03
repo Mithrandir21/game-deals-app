@@ -20,7 +20,7 @@ val LARGE_TEXT_WIDTH = 277.dp
 /**
  * Fails when any text on screen is squeezed: a line break inside a word ("Waitli-sted", "$131. / 17"), text clipped
  * at its edge, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
- * after a hyphen, a slash or a dash counts as between words.
+ * after a hyphen, a slash, a dash or an invisible break point counts as between words.
  */
 fun SemanticsNodeInteractionsProvider.assertTextFits() {
     val nodes = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
@@ -62,4 +62,5 @@ private fun SemanticsNode.textProblems(): List<String> {
     return problems
 }
 
-private const val BREAKABLE = "-/–—"
+/** Characters a line may end on inside a word: hyphens, slashes, dashes and the invisible break point (U+200B). */
+private const val BREAKABLE = "-/–—\u200B"

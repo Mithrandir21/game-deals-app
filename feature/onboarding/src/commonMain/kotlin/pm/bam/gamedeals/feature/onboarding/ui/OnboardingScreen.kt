@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.onboarding.ui
 
+import pm.bam.gamedeals.common.ui.components.BreakableText
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
@@ -293,7 +294,7 @@ private fun OnboardingContent(
 }
 
 @Composable
-private fun BottomControls(
+internal fun BottomControls(
     currentPage: Int,
     pageCount: Int,
     canAdvance: Boolean,
@@ -682,7 +683,7 @@ internal fun SignInSlide(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text(stringResource(Res.string.onboarding_signin_action))
+                    BreakableText(stringResource(Res.string.onboarding_signin_action))
                 }
             }
             Spacer(modifier = Modifier.size(GameDealsCustomTheme.spacing.small))

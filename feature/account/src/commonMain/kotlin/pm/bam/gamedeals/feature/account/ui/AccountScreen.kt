@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.components.BreakableText
 import pm.bam.gamedeals.common.ui.components.SwitchListItem
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -333,7 +334,7 @@ private fun SignInCard(loggingIn: Boolean, onLogin: () -> Unit) {
                 CircularProgressIndicator()
             } else {
                 Button(onClick = onLogin, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(Res.string.account_sign_in))
+                    BreakableText(stringResource(Res.string.account_sign_in))
                 }
             }
         }

@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.feature.onboarding.ui
 
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -52,6 +59,20 @@ class OnboardingSlidesTest {
     private lateinit var sem: Semantics
 
     // --- Notifications slide ------------------------------------------------------------------------
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_the_step_controls_fit() {
+        setContent {
+            ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                Box(Modifier.width(LARGE_TEXT_WIDTH)) {
+                    BottomControls(currentPage = 2, pageCount = 7, canAdvance = true, onBack = {}, onNext = {})
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Step 3 of 7").assertExists()
+        composeTestRule.assertTextFits()
+    }
 
     @Test
     fun notifications_undecided_forces_an_allow_or_decline_choice() {

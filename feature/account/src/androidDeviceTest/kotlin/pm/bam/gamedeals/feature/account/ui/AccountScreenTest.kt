@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.SemanticsMatcher
@@ -59,7 +66,7 @@ class AccountScreenTest {
 
     private lateinit var labels: Labels
 
-    private fun setContent() {
+    private fun setContent(largeText: Boolean = false) {
         every { viewModel.uiState } returns MutableStateFlow(
             AccountScreenData(loggedIn = false, selectedCountry = Country("US", "United States", "USD")),
         )
@@ -71,13 +78,22 @@ class AccountScreenTest {
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
-                AccountScreen(
-                    onOpenFollowedSeries = { followedSeriesOpens++ },
-                    onReplayOnboarding = { onboardingReplays++ },
-                    viewModel = viewModel,
-                )
+                LargeText(largeText) {
+                    AccountScreen(
+                        onOpenFollowedSeries = { followedSeriesOpens++ },
+                        onReplayOnboarding = { onboardingReplays++ },
+                        viewModel = viewModel,
+                    )
+                }
             }
         }
+    }
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_account_fits() {
+        setContent(largeText = true)
+
+        composeTestRule.assertTextFits()
     }
 
     @Test
@@ -180,4 +196,11 @@ class AccountScreenTest {
             stopKoin()
         }
     }
+}
+
+/** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
+@Composable
+private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
 }

@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.components.BreakableText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,7 +105,7 @@ private fun SignInPromptSheet(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    Text(stringResource(Res.string.account_sign_in))
+                    BreakableText(stringResource(Res.string.account_sign_in))
                 }
             }
             TextButton(
