@@ -63,6 +63,8 @@ internal class DeviceRatingsRepositoryImpl(
     private val cache: DeviceRatingsCache,
     private val source: DeviceChecksSource,
     private val featureFlags: FeatureFlags,
+    /** Debug builds only: made-up checks for screen reviews. */
+    private val sample: DeviceRatingsSampleMode? = null,
 ) : DeviceRatingsRepository {
 
     // Source of truth, seeded from storage on first use (null = not loaded yet).
@@ -93,7 +95,8 @@ internal class DeviceRatingsRepositoryImpl(
 
     override suspend fun knownRatings(gameIds: Collection<String>): Map<String, DeviceRatings> = cache.known(gameIds)
 
-    override suspend fun getChecks(gameId: String): DeviceChecks? = source.fetch(gameId)
+    override suspend fun getChecks(gameId: String): DeviceChecks? =
+        if (sample?.isOn() == true) sampleDeviceChecks(gameId) else source.fetch(gameId)
 
     private fun observePrefs(): Flow<DevicePrefs> = prefs.onStart { loaded() }.filterNotNull()
 

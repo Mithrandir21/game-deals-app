@@ -37,4 +37,6 @@
     <string name="debug_switches_off">Off</string>
     <string name="debug_switches_now_on">Now on</string>
     <string name="debug_switches_now_off">Now off</string>
+    <string name="debug_device_ratings_sample_row">Sample device ratings</string>
+    <string name="debug_device_ratings_sample_desc">Every game gets made-up Steam Deck and Linux ratings and checks, for reviewing those screens. Also needs the device_ratings switch on.</string>
 </resources>

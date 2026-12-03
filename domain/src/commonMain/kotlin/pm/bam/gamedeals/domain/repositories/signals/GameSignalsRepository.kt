@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.models.GameSignals
 import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsCache
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsSampleMode
+import pm.bam.gamedeals.domain.repositories.devices.sampleDeviceRatings
 import pm.bam.gamedeals.domain.source.GameSignalsSource
 import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.logging.featureflags.FeatureFlag
@@ -45,6 +47,8 @@ internal class GameSignalsRepositoryImpl(
     private val featureFlags: FeatureFlags,
     /** Keeps the device ratings that arrive with signals on disk, while the device ratings switch is on. */
     private val deviceRatingsCache: DeviceRatingsCache? = null,
+    /** Debug builds only: made-up device ratings for screen reviews. */
+    private val deviceSample: DeviceRatingsSampleMode? = null,
 ) : GameSignalsRepository {
 
     private class Cached(val signals: GameSignals, val fetchedAt: Long)
@@ -97,6 +101,9 @@ internal class GameSignalsRepositoryImpl(
         for ((id, done) in awaited) {
             done.await()
             mutex.withLock { cache[id]?.let { result[id] = it.signals } }
+        }
+        if (deviceSample?.isOn() == true) {
+            return result.mapValues { (id, signals) -> if (signals.devices == null) signals.copy(devices = sampleDeviceRatings(id)) else signals }
         }
         return result
     }

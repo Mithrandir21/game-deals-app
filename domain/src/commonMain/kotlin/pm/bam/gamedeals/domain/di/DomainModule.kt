@@ -108,6 +108,8 @@ import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepositoryImpl
 import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsCache
 import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
 import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepositoryImpl
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsSampleMode
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsSampleModeImpl
 import pm.bam.gamedeals.domain.repositories.sharedwishlist.SharedWishlistRepositoryImpl
 import pm.bam.gamedeals.domain.repositories.yearindeals.YearInDealsRepository
 import pm.bam.gamedeals.domain.repositories.yearindeals.YearInDealsRepositoryImpl
@@ -199,10 +201,11 @@ val domainModule = module {
     // Year in deals (next-versions M2): built on demand from the collection, waitlist, prices and all-time lows.
     single<YearInDealsSampleMode> { YearInDealsSampleModeImpl(get(SETTINGS_QUALIFIER), get()) }
     single<SharedWishlistRepository> { SharedWishlistRepositoryImpl(get(), get()) }
-    single<GameSignalsRepository> { GameSignalsRepositoryImpl(get(), get(), get(), get(), get()) }
+    single<GameSignalsRepository> { GameSignalsRepositoryImpl(get(), get(), get(), get(), get(), get()) }
     // Steam Deck and Linux: the user's devices and the ratings seen so far stay on the phone.
     single { DeviceRatingsCache(get(SETTINGS_QUALIFIER)) }
-    single<DeviceRatingsRepository> { DeviceRatingsRepositoryImpl(get(SETTINGS_QUALIFIER), get(), get(), get()) }
+    single<DeviceRatingsSampleMode> { DeviceRatingsSampleModeImpl(get(SETTINGS_QUALIFIER), get()) }
+    single<DeviceRatingsRepository> { DeviceRatingsRepositoryImpl(get(SETTINGS_QUALIFIER), get(), get(), get(), get()) }
     single<SaleCalendarRepository> { SaleCalendarRepositoryImpl(get(), get(SETTINGS_QUALIFIER), get(), get(), get()) }
     // Remote feature switches: the Worker's switch file, saved for offline starts; debug builds may force switches.
     single { RemoteFeatureFlags(get(), get(SETTINGS_QUALIFIER), get(), get(), get(), isDebug = get<AppInfo>().isDebug) }
