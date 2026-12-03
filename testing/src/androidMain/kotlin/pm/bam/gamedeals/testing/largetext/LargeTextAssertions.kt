@@ -36,12 +36,15 @@ private fun SemanticsNode.textProblems(): List<String> {
     val text = layout.layoutInput.text.text
     if (text.isBlank()) return emptyList()
     val problems = mutableListOf<String>()
-    if (size.width == 0 || size.height == 0) problems += "\"$text\" is squeezed to nothing"
+    // Zero height is text that's hidden on purpose (a collapsed bar); zero width with height is text squeezed away.
+    if (size.height == 0) return emptyList()
+    if (size.width == 0) problems += "\"$text\" is squeezed to nothing"
     val lastLine = layout.lineCount - 1
     // A line drawn past the text's own width is clipped (e.g. a price set not to wrap).
     for (line in 0..lastLine) {
         if (layout.isLineEllipsized(line)) continue
-        if (layout.getLineRight(line) > layout.size.width + 1f) {
+        // The line's own width (text laid out with unbounded width, as in scrolling tabs, has huge edge offsets).
+        if (layout.getLineRight(line) - layout.getLineLeft(line) > layout.size.width + 1f) {
             problems += "\"$text\" is cut at its edge"
             break
         }

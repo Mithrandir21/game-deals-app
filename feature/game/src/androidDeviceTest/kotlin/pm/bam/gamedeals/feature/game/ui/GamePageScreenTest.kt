@@ -1,6 +1,13 @@
 package pm.bam.gamedeals.feature.game.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -137,6 +144,57 @@ class GamePageScreenTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(1, layouts.single().lineCount)
         assertFalse("the name is cut short", layouts.single().hasVisualOverflow)
+    }
+
+    private fun setLargeTextContent() {
+        val store = Store(storeID = 36, storeName = "GreenManGaming", isActive = true, images = Store.StoreImages("", "", ""))
+        val deal = GameDetails.GameDeal(
+            storeID = 36, dealID = "d", priceValue = 38.99, priceDenominated = "$38.99",
+            retailPriceValue = 49.99, retailPriceDenominated = "$49.99", savings = 22,
+        )
+        every { viewModel.uiState } returns MutableStateFlow(
+            dataState(title = LONG_TITLE).copy(dealDetails = persistentListOf(StoreDealPair(store, deal)))
+        )
+        composeTestRule.setContent {
+            labels = Labels.load()
+            KoinApplication(application = { modules(module { single<Analytics> { mockk(relaxed = true) } }) }) {
+                GameDealsTheme {
+                    ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                        Box(Modifier.width(LARGE_TEXT_WIDTH).height(LARGE_TEXT_HEIGHT)) {
+                            GamePageScreen(onBack = onBack, goToWeb = { _, _ -> }, onSearchDealsByTitle = onSearchByTitle, viewModel = viewModel)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_the_page_fits() {
+        setLargeTextContent()
+
+        composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun at_200_percent_text_dragging_the_header_brings_the_tabs_into_view() {
+        // With very large text and zoom the header is taller than the screen; drags on it must still scroll.
+        setLargeTextContent()
+
+        composeTestRule.onAllNodesWithText(LONG_TITLE, useUnmergedTree = true)[1].performTouchInput { swipeUp() }
+        composeTestRule.onAllNodesWithText(LONG_TITLE, useUnmergedTree = true)[1].performTouchInput { swipeUp() }
+
+        composeTestRule.onNodeWithText("Deal").assertIsDisplayed()
+    }
+
+    @Test
+    fun at_200_percent_text_collection_and_note_move_into_the_menu() {
+        setLargeTextContent()
+
+        composeTestRule.onNodeWithContentDescription(labels.collectionAdd).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(labels.moreActions).performClick()
+        composeTestRule.onNodeWithText(labels.collectionAdd).assertIsDisplayed()
+        composeTestRule.onNodeWithText(labels.noteAdd).assertIsDisplayed()
     }
 
     @Test
@@ -316,5 +374,7 @@ class GamePageScreenTest {
 
     private companion object {
         const val TITLE = "Halo Infinite"
+const val LONG_TITLE = "Clair Obscur: Expedition 33"
+private val LARGE_TEXT_HEIGHT = 600.dp
     }
 }
