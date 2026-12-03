@@ -98,6 +98,16 @@ import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
 import pm.bam.gamedeals.common.ui.devices.DeviceChip
 import pm.bam.gamedeals.common.ui.devices.deviceChips
+import pm.bam.gamedeals.common.ui.devices.DeviceFilterState
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceRatings
+import pm.bam.gamedeals.common.ui.devices.MyDevicesSheet
+import pm.bam.gamedeals.common.ui.devices.rememberDeviceFilter
+import org.jetbrains.compose.resources.pluralStringResource
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_filter
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_hidden
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_not_loading
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_show_all
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
 import pm.bam.gamedeals.common.ui.adaptive.rememberIsWideLayout
 import pm.bam.gamedeals.common.ui.deal.GamePeekContent
@@ -594,13 +604,18 @@ private fun DealsListPane(
     // Load-more: fire once the user scrolls within LOAD_MORE_THRESHOLD rows of the end. The VM guards
     // against duplicate/exhausted calls (appending / endReached / non-Data state). Browse mode only.
     val signals = rememberGameSignals(visibleDeals.map { it.gameID })
-    val shouldLoadMore by remember(visibleDeals.size, data.deals.size, searching) {
+    // Steam Deck and Linux: with "Works on my devices" on, hide only games Valve rated Unsupported on every one of the
+    // user's devices. Games without known ratings stay, so a slow or failed ratings load never empties the list. That
+    // is rarely more than one game in ten, so a whole page is practically never hidden and paging can't run away.
+    val deviceFilter = rememberDeviceFilter(visibleDeals.map { it.gameID }, signals)
+    val listedDeals = remember(visibleDeals, deviceFilter.hidden) { visibleDeals.filter { it.gameID !in deviceFilter.hidden } }
+    val shouldLoadMore by remember(listedDeals.size, data.deals.size, searching) {
         derivedStateOf {
             if (searching) return@derivedStateOf false
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             // Also fetch more when the whole loaded page is filtered out (all ignored); the VM guards
             // against duplicate/exhausted calls (appending / endReached).
-            data.deals.isNotEmpty() && (visibleDeals.isEmpty() || lastVisible >= visibleDeals.size - LOAD_MORE_THRESHOLD)
+            data.deals.isNotEmpty() && (listedDeals.isEmpty() || lastVisible >= listedDeals.size - LOAD_MORE_THRESHOLD)
         }
     }
     // Also keyed on the rows loaded so far: a page whose games are all ignored adds nothing to the list, so the user is
@@ -619,6 +634,7 @@ private fun DealsListPane(
                 onDiscover = onDiscover,
                 showDiscover = discoverEnabled,
             )
+            DeviceFilterRow(state = deviceFilter, hiddenCount = deviceFilter.hidden.size)
         }
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -682,7 +698,7 @@ private fun DealsListPane(
                             )
                         }
                     }
-                    items(items = visibleDeals, key = { it.dealID }) { deal ->
+                    items(items = listedDeals, key = { it.dealID }) { deal ->
                         val store = storesById[deal.storeID]
                         val isWaitlisted = deal.gameID in waitlistIds
                         val isCollected = deal.gameID in collectionIds
@@ -1406,3 +1422,53 @@ private fun DealsContent_Empty_Preview() {
         )
     }
 }
+
+/**
+ * The Deals tab's "Works on my devices" switch (Steam Deck and Linux), with what it is doing: how many Unsupported
+ * games it hides (and a way to show them), or that ratings aren't loading so nothing is hidden. Hidden while the
+ * feature is off. With no devices picked yet, turning it on opens the picker first.
+ */
+@Composable
+private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
+    val feature = LocalDeviceFeature.current
+    if (!feature.enabled) return
+    val repository = LocalDeviceRatings.current
+    val scope = rememberCoroutineScope()
+    var picking by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = state.switchOn,
+            onClick = {
+                val on = !state.switchOn
+                scope.launch { repository.setOnlyWorking(on) }
+                if (on && feature.myDevices.isEmpty()) picking = true
+            },
+            label = { Text(stringResource(Res.string.deals_device_filter)) },
+        )
+        when {
+            state.ratingsMissing -> Text(
+                text = stringResource(Res.string.deals_device_not_loading),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).politeLiveRegion(),
+            )
+            state.active && hiddenCount > 0 -> {
+                Text(
+                    text = pluralStringResource(Res.plurals.deals_device_hidden, hiddenCount, hiddenCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                TextButton(onClick = { scope.launch { repository.setOnlyWorking(false) } }) {
+                    Text(stringResource(Res.string.deals_device_show_all))
+                }
+            }
+        }
+    }
+    if (picking) MyDevicesSheet(onDismiss = { picking = false })
+}
+

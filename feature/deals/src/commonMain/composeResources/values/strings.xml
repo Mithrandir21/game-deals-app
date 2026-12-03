@@ -90,4 +90,11 @@
     <string name="deals_search_result_count">%1$d deals</string>
     <string name="deals_search_result_row_description">%1$s, %2$s</string>
     <string name="deals_search_result_row_description_waitlisted">%1$s, waitlisted, %2$s</string>
+    <string name="deals_device_filter">Works on my devices</string>
+    <plurals name="deals_device_hidden">
+        <item quantity="one">%1$d Unsupported game hidden</item>
+        <item quantity="other">%1$d Unsupported games hidden</item>
+    </plurals>
+    <string name="deals_device_show_all">Show all</string>
+    <string name="deals_device_not_loading">Device ratings aren\'t loading, so all deals are shown.</string>
 </resources>

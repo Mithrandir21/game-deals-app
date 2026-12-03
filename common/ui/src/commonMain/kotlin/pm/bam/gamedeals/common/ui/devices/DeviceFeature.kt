@@ -19,7 +19,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -28,6 +30,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -233,3 +236,50 @@ fun MyDevicesSheet(onDismiss: () -> Unit) {
         }
     }
 }
+
+/** What the Deals tab's "works on my devices" switch does to a list right now. */
+@Immutable
+data class DeviceFilterState(
+    /** The switch is on (it may still do nothing without devices or while the feature is off). */
+    val switchOn: Boolean = false,
+    /** The switch is on, the feature is on and the user has devices: games are being filtered. */
+    val active: Boolean = false,
+    /** Games Valve rated Unsupported on every one of the user's devices. Only these are ever hidden. */
+    val hidden: Set<String> = emptySet(),
+    /** Filtering, but no listed game has had ratings for a while: nothing can be hidden, and the user should know. */
+    val ratingsMissing: Boolean = false,
+)
+
+/**
+ * The Deals tab's device filter for [gameIds]: hides a game only when Valve rated it Unsupported on every one of the
+ * user's devices, using the ratings in [signals] or, before they arrive, the ones this phone saw before. A game
+ * without known ratings (not rated, not loaded, failed, offline) is never hidden.
+ */
+@Composable
+fun rememberDeviceFilter(gameIds: List<String>, signals: Map<String, GameSignals>): DeviceFilterState {
+    val feature = LocalDeviceFeature.current
+    val repository = LocalDeviceRatings.current
+    val switchOn by remember(repository) { repository.observeOnlyWorking() }.collectAsState(initial = false)
+    val active = feature.enabled && switchOn && feature.myDevices.isNotEmpty()
+    val ids = remember(gameIds) { gameIds.distinct() }
+    val known by produceState(emptyMap<String, DeviceRatings>(), repository, ids, active) {
+        value = if (active && ids.isNotEmpty()) repository.knownRatings(ids) else emptyMap()
+    }
+    val hidden = remember(active, ids, signals, known, feature.myDevices) {
+        if (!active) emptySet()
+        else ids.filter { id -> (signals[id]?.devices ?: known[id])?.unsupportedOnAll(feature.myDevices) == true }.toSet()
+    }
+    val anyRated = ids.any { signals[it]?.devices != null || it in known }
+    var missing by remember { mutableStateOf(false) }
+    LaunchedEffect(active, anyRated, ids.isEmpty()) {
+        missing = false
+        if (active && !anyRated && ids.isNotEmpty()) {
+            delay(RATINGS_GRACE_MS)
+            missing = true
+        }
+    }
+    return DeviceFilterState(switchOn = switchOn, active = active, hidden = hidden, ratingsMissing = active && missing && !anyRated)
+}
+
+/** How long a filtered list may show no ratings at all before it says ratings aren't loading. */
+private const val RATINGS_GRACE_MS = 4_000L
