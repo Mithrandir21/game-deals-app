@@ -2,10 +2,17 @@ package pm.bam.gamedeals.feature.game.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,8 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -141,44 +148,36 @@ internal fun DevicesSectionContent(
     onPickDevices: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.large),
-        verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-    ) {
-        Text(
-            text = stringResource(Res.string.game_devices_title),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() },
-        )
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(GameDealsCustomTheme.spacing.medium),
-                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-            ) {
-                when (load) {
-                    is DevicesLoad.Loaded -> RatingsTable(load.ratings, checks)
-                    DevicesLoad.Loading -> Unit
-                    DevicesLoad.NotOnSteam -> Note(stringResource(Res.string.game_devices_not_on_steam))
-                    DevicesLoad.NotYet -> Note(stringResource(Res.string.game_devices_not_yet))
-                    DevicesLoad.Unavailable -> Note(stringResource(Res.string.game_devices_unavailable))
+    // Laid out like the Links card below it: the heading inside the card, the device prompt at its foot.
+    Card(modifier = modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.large)) {
+        Column(
+            modifier = Modifier.padding(GameDealsCustomTheme.spacing.large),
+            verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+        ) {
+            SectionHeader(stringResource(Res.string.game_devices_title))
+            when (load) {
+                is DevicesLoad.Loaded -> RatingsTable(load.ratings, checks)
+                DevicesLoad.Loading -> Unit
+                DevicesLoad.NotOnSteam -> Note(stringResource(Res.string.game_devices_not_on_steam))
+                DevicesLoad.NotYet -> Note(stringResource(Res.string.game_devices_not_yet))
+                DevicesLoad.Unavailable -> Note(stringResource(Res.string.game_devices_unavailable))
+            }
+            Text(
+                text = stringResource(Res.string.game_devices_source),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!answered) {
+                    Text(
+                        text = stringResource(Res.string.game_devices_prompt),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                Text(
-                    text = stringResource(Res.string.game_devices_source),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!answered) {
-                Text(
-                    text = stringResource(Res.string.game_devices_prompt),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            TextButton(onClick = onPickDevices) {
-                Text(stringResource(if (answered) Res.string.game_devices_change else Res.string.game_devices_pick))
+                TextButton(onClick = onPickDevices, contentPadding = FlushTextButtonPadding) {
+                    Text(stringResource(if (answered) Res.string.game_devices_change else Res.string.game_devices_pick))
+                }
             }
         }
     }
@@ -189,7 +188,11 @@ private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?) {
     var showChecks by rememberSaveable { mutableStateOf(false) }
     ValveDevice.entries.forEach { device ->
         val rating = ratings.ratingFor(device)
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(stringResource(device.nameRes()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(
                 text = stringResource(rating.labelRes(device)),
@@ -198,7 +201,7 @@ private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?) {
             )
         }
     }
-    Row(modifier = Modifier.fillMaxWidth()) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
         Text(stringResource(Res.string.game_devices_linux_native), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(
             text = stringResource(if (ratings.nativeLinux) Res.string.game_devices_linux_yes else Res.string.game_devices_linux_no),
@@ -209,13 +212,14 @@ private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?) {
     if (ratings.fromBaseGame) Note(stringResource(Res.string.game_devices_base_game))
     val shown = checks?.items.orEmpty().mapNotNull { check -> check.wording()?.let { check to it } }
     if (shown.isNotEmpty()) {
-        TextButton(onClick = { showChecks = !showChecks }) {
+        TextButton(onClick = { showChecks = !showChecks }, contentPadding = FlushTextButtonPadding) {
             Text(stringResource(if (showChecks) Res.string.game_devices_checks_hide else Res.string.game_devices_checks_show))
         }
         if (showChecks) {
             shown.forEach { (check, wording) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
-                    Text(text = check.mark(), style = MaterialTheme.typography.bodyMedium, color = check.color())
+                    // A fixed-size icon, so every check's text starts in the same place.
+                    Icon(imageVector = check.icon(), contentDescription = null, tint = check.color(), modifier = Modifier.size(20.dp))
                     Text(text = stringResource(wording), style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -236,12 +240,14 @@ private fun DeviceRating.color(device: ValveDevice): Color = when {
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-private fun DeviceCheck.mark(): String = when {
-    passed -> "✓"
-    failed -> "✕"
-    type == 3 -> "!"
-    else -> "•"
+private fun DeviceCheck.icon(): ImageVector = when {
+    passed -> Icons.Filled.Check
+    failed -> Icons.Filled.Close
+    else -> Icons.Outlined.Info
 }
+
+/** A text button whose label lines up with the text above it (no start padding). */
+private val FlushTextButtonPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp)
 
 @Composable
 private fun DeviceCheck.color(): Color = when {

@@ -1428,6 +1428,7 @@ private fun DealsContent_Empty_Preview() {
  * games it hides (and a way to show them), or that ratings aren't loading so nothing is hidden. Hidden while the
  * feature is off. With no devices picked yet, turning it on opens the picker first.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
     val feature = LocalDeviceFeature.current
@@ -1435,10 +1436,11 @@ private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
     val repository = LocalDeviceRatings.current
     val scope = rememberCoroutineScope()
     var picking by rememberSaveable { mutableStateOf(false) }
-    Row(
+    // A flow row: with large text the status line moves under the chip instead of being squeezed to one letter wide.
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.medium),
         horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         FilterChip(
             selected = state.switchOn,
@@ -1456,7 +1458,7 @@ private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f).politeLiveRegion(),
             )
-            state.active && hiddenCount > 0 -> {
+            state.active && hiddenCount > 0 -> Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = pluralStringResource(Res.plurals.deals_device_hidden, hiddenCount, hiddenCount),
                     style = MaterialTheme.typography.bodySmall,

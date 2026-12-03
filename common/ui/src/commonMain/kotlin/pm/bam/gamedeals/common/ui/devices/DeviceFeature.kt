@@ -1,9 +1,14 @@
 package pm.bam.gamedeals.common.ui.devices
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
@@ -30,6 +35,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -151,22 +159,35 @@ fun DeviceRating.labelRes(device: ValveDevice): StringResource = when (this) {
  * Small text chips, "Deck ✓" for Valve's top rating and "Deck ~" for Playable, one per picked device the game works on.
  * Visual only: rows add [deviceChipsContentSuffix] to their spoken description.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DeviceChipRow(chips: List<DeviceChip>, modifier: Modifier = Modifier) {
     if (chips.isEmpty()) return
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
+    // Chips wrap to a second line when the row is narrow (large text). Every chip gets the same fixed height, since
+    // "✓" comes from a fallback font with a taller line than "~".
+    val style = MaterialTheme.typography.labelSmall
+    val chipHeight = with(LocalDensity.current) { style.lineHeight.toDp() } + 2.dp
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+        verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+    ) {
         chips.forEach { chip ->
             Surface(
                 shape = MaterialTheme.shapes.extraSmall,
                 color = if (chip.top) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = if (chip.top) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.height(chipHeight),
             ) {
-                Text(
-                    text = stringResource(chip.device.chipRes()) + if (chip.top) " ✓" else " ~",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.extraSmall),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(chip.device.chipRes()) + if (chip.top) " ✓" else " ~",
+                        style = style,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.extraSmall),
+                    )
+                }
             }
         }
     }
@@ -195,9 +216,11 @@ fun MyDevicesPicker(selected: Set<ValveDevice>, onChange: (Set<ValveDevice>) -> 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .toggleable(value = checked, role = Role.Checkbox) { on -> onChange(if (on) selected + device else selected - device) }
                     .padding(vertical = GameDealsCustomTheme.spacing.extraSmall),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
             ) {
                 Checkbox(checked = checked, onCheckedChange = null)
                 Text(stringResource(device.nameRes()), style = MaterialTheme.typography.bodyLarge)
