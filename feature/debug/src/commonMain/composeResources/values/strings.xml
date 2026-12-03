@@ -39,6 +39,4 @@
     <string name="debug_switches_now_off">Now off</string>
     <string name="debug_device_ratings_sample_row">Sample device ratings</string>
     <string name="debug_device_ratings_sample_desc">Every game gets made-up Steam Deck and Linux ratings and checks, for reviewing those screens. Also needs the device_ratings switch on.</string>
-    <string name="debug_stacked_row_picture_row">Large text: picture above stacked rows</string>
-    <string name="debug_stacked_row_picture_desc">Prototype for the large-text review. When game rows stack at large text sizes, show the picture full width above the title instead of small beside it. Not saved.</string>
 </resources>

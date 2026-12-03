@@ -1,13 +1,12 @@
 package pm.bam.gamedeals.common.ui.layout
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 
 /**
@@ -25,11 +24,9 @@ fun rememberTextWidth(sample: String, style: TextStyle): Dp {
     }
 }
 
-/**
- * PROTOTYPE, debug builds only, for the large-text review: where a stacked game row puts its picture. Removed once
- * Bam picks one. Not persisted.
- */
-object StackedRowPrototype {
-    /** False: a small picture beside the title. True: a full-width picture above it. */
-    var pictureAbove: Boolean by mutableStateOf(false)
+/** Shows [content] at [fontScale] times the user's text size, for previews and screen tests of large text. */
+@Composable
+fun ProvideTextScale(fontScale: Float, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), content = content)
 }

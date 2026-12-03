@@ -22,6 +22,10 @@ kotlin {
             implementation(project(":domain"))
         }
 
+        // Large text and zoom: the shared screen-test check (assertTextFits) for every module's device tests.
+        androidMain.dependencies {
+            implementation(libs.androidx.compose.junit4)
+        }
     }
 }
 

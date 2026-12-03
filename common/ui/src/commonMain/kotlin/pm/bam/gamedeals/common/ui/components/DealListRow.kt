@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +33,6 @@ import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
 import pm.bam.gamedeals.common.ui.devices.DeviceChip
 import pm.bam.gamedeals.common.ui.devices.DeviceChipRow
 import pm.bam.gamedeals.common.ui.devices.deviceChipsContentSuffix
-import pm.bam.gamedeals.common.ui.layout.StackedRowPrototype
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
 
@@ -63,6 +61,11 @@ import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
  *
  * Accessibility mirrors [DealHeroTile]: the thumbnail + text + price form a single clickable node
  * carrying the caller's [contentDescription], extended with the badge suffixes ([gameStateContentSuffix]).
+ *
+ * Large text and zoom: when the title would get room for fewer than about a dozen characters a line, the row
+ * stacks. A smaller picture sits beside the text, the title gets the full text width, and the price and badges sit
+ * under it. The review line drops, and on the tightest rows the store's name drops too (its icon stays). Chosen in
+ * the large-text review on 2026-12-03.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -207,9 +210,8 @@ fun DealListRow(
             // Stacked: the title gets the full text width, the badges and price sit on lines under it, and details
             // drop in a fixed order (the review line first, then the store's name; its icon stays). The row's
             // spoken description is unchanged.
-            val pictureAbove = StackedRowPrototype.pictureAbove
             val smallPictureWidth = spacing.rowThumbnailWidth * SMALL_PICTURE
-            val textWidth = if (pictureAbove) maxWidth else maxWidth - smallPictureWidth - spacing.small
+            val textWidth = maxWidth - smallPictureWidth - spacing.small
             val showStoreName = textWidth >= titleRoom * STORE_NAME_AT
             val details: @Composable () -> Unit = {
                 Text(text = title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -231,17 +233,11 @@ fun DealListRow(
                 DeviceChipRow(deviceChips)
                 if (supportingText != null) SupportingText(supportingText)
             }
-            if (pictureAbove) {
-                Column(modifier = clickModifier, verticalArrangement = Arrangement.spacedBy(spacing.extraSmall)) {
-                    picture(Modifier.fillMaxWidth().aspectRatio(spacing.rowThumbnailWidth / spacing.rowThumbnailHeight))
+            // A small picture beside the text (chosen in the large-text review over a full-width picture above it).
+            Row(modifier = clickModifier, horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
+                picture(Modifier.width(smallPictureWidth).height(spacing.rowThumbnailHeight * SMALL_PICTURE))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.extraSmall)) {
                     details()
-                }
-            } else {
-                Row(modifier = clickModifier, horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
-                    picture(Modifier.width(smallPictureWidth).height(spacing.rowThumbnailHeight * SMALL_PICTURE))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.extraSmall)) {
-                        details()
-                    }
                 }
             }
         }
