@@ -247,3 +247,9 @@ val onTopDiscountContainerDark = Color(0xFF3D0A05)
 // a quieter relative of "N". The light label is a darker orange to keep 4.5:1 on the light chip.
 val allTimeLowBadgeContentLight = Color(0xFF8A4B00)
 val allTimeLowBadgeContentDark = Color(0xFFFFB95C)
+
+// Steam Deck and Linux: the "Playable" mark on game rows, beside Steam's own scheme (a green check for Verified,
+// a yellow "i" for Playable). Steam's yellow is too pale on a light surface, so the light value is a dark gold
+// (about 4.6:1 on the surface); both sit apart from the orange new-low badge.
+val playableMarkLight = Color(0xFF8C6D00)
+val playableMarkDark = Color(0xFFF2C94C)

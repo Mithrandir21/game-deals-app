@@ -31,9 +31,9 @@ class DeviceChipRowTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Deck ✓", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("SteamOS ✓", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Machine ~", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Deck", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("SteamOS", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Machine", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(
             "Hades, \$4.99, Verified on Steam Deck, Compatible on SteamOS / Linux, Playable on Steam Machine",
         ).assertIsDisplayed()

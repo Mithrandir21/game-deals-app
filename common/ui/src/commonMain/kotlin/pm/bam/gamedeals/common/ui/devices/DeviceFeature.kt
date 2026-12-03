@@ -3,17 +3,20 @@ package pm.bam.gamedeals.common.ui.devices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +37,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -64,6 +69,8 @@ import pm.bam.gamedeals.common.ui.generated.resources.device_rating_unsupported
 import pm.bam.gamedeals.common.ui.generated.resources.device_rating_verified
 import pm.bam.gamedeals.common.ui.generated.resources.device_spoken_works
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
+import pm.bam.gamedeals.common.ui.theme.playableMarkDark
+import pm.bam.gamedeals.common.ui.theme.playableMarkLight
 import pm.bam.gamedeals.domain.models.DeviceChecks
 import pm.bam.gamedeals.domain.models.DeviceRating
 import pm.bam.gamedeals.domain.models.DeviceRatings
@@ -156,38 +163,44 @@ fun DeviceRating.labelRes(device: ValveDevice): StringResource = when (this) {
 }
 
 /**
- * Small text chips, "Deck ✓" for Valve's top rating and "Deck ~" for Playable, one per picked device the game works on.
+ * Small marks, one per picked device the game works on: Steam's check and "Deck" for Valve's top rating, its "i" and
+ * "Deck" for Playable.
  * Visual only: rows add [deviceChipsContentSuffix] to their spoken description.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DeviceChipRow(chips: List<DeviceChip>, modifier: Modifier = Modifier) {
     if (chips.isEmpty()) return
-    // Chips wrap to a second line when the row is narrow (large text). Every chip gets the same fixed height, since
-    // "✓" comes from a fallback font with a taller line than "~".
+    // Steam's own marks, which Deck owners know from the store: a check for Verified (Compatible on SteamOS), an "i"
+    // for Playable, each before the device's short name. They wrap to a second line when the row is narrow, and
+    // the icon is sized in sp so it grows with the text.
     val style = MaterialTheme.typography.labelSmall
-    val chipHeight = with(LocalDensity.current) { style.lineHeight.toDp() } + 2.dp
+    val iconSize = with(LocalDensity.current) { 13.sp.toDp() }
+    val playable = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) playableMarkDark else playableMarkLight
     FlowRow(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small + GameDealsCustomTheme.spacing.extraSmall),
         verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         chips.forEach { chip ->
-            Surface(
-                shape = MaterialTheme.shapes.extraSmall,
-                color = if (chip.top) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = if (chip.top) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.height(chipHeight),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(chip.device.chipRes()) + if (chip.top) " ✓" else " ~",
-                        style = style,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.extraSmall),
-                    )
-                }
+                Icon(
+                    imageVector = if (chip.top) Icons.Filled.CheckCircle else Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = if (chip.top) MaterialTheme.colorScheme.primary else playable,
+                    modifier = Modifier.size(iconSize),
+                )
+                Text(
+                    text = stringResource(chip.device.chipRes()),
+                    style = style,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
