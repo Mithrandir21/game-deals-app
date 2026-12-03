@@ -34,6 +34,8 @@ import pm.bam.gamedeals.domain.models.RepoUpdateResult
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
 import pm.bam.gamedeals.domain.repositories.dealswipe.DealSwipeRepository
+import pm.bam.gamedeals.domain.repositories.dealswipe.SWIPE_BATCH_DEFAULT
+import pm.bam.gamedeals.domain.repositories.dealswipe.SWIPE_BATCH_LARGE
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.logging.Logger
@@ -49,7 +51,8 @@ internal const val SWIPE_DESCRIBE_AHEAD = 3
 /**
  * Deal swipe (next-versions M8): a deck of today's hottest deals for signed-in users. A right swipe adds the game to
  * the ITAD waitlist; a left swipe skips it, which only hides it from the deck for a while, on this phone. The last
- * swipe can be undone. The deck refills itself a page at a time until ITAD's hottest list runs out.
+ * swipe can be undone. The deck refills itself a page at a time and pauses after every batch of cards (10, or 20 once
+ * the user switches for good from the pause), offering the next batch, until ITAD's hottest list runs out.
  */
 internal class DealSwipeViewModel(
     private val dealSwipeRepository: DealSwipeRepository,
@@ -71,7 +74,14 @@ internal class DealSwipeViewModel(
         val addedCount: Int = 0,
         /** With [Status.FAILED]: ITAD rate-limited the app, so the message says it's busy, not that the connection is down. */
         val itadBusy: Boolean = false,
-    )
+        /** With [Status.FINISHED]: a batch of [batchSize] cards ended and [onShowMore] can deal the next one. */
+        val batchDone: Boolean = false,
+        /** How many cards a batch deals, as the user last chose on this phone. */
+        val batchSize: Int = SWIPE_BATCH_DEFAULT,
+    ) {
+        /** The size the pause offers to switch to for good. */
+        val otherBatchSize: Int get() = if (batchSize == SWIPE_BATCH_LARGE) SWIPE_BATCH_DEFAULT else SWIPE_BATCH_LARGE
+    }
 
     sealed interface Event {
         /** The waitlist add for [deal] failed; the screen offers a retry. */
@@ -107,6 +117,15 @@ internal class DealSwipeViewModel(
 
     /** Games already dealt this visit, so a page that shifted while the user swiped can't deal one twice. */
     private val dealt = mutableSetOf<String>()
+
+    /** Cards dealt in the current batch, up to the batch size. */
+    private var batchCount = 0
+
+    /** The batch size, read from the user's choice on the first load; null until then. */
+    private var batchSize: Int? = null
+
+    /** Deals fetched but not dealt yet because the batch filled up first; the next batch deals them before fetching. */
+    private val held = ArrayDeque<Deal>()
 
     private var loadJob: Job? = null
 
@@ -191,6 +210,35 @@ internal class DealSwipeViewModel(
         if (last != null && last.right && last.deal.dealID == deal.dealID) lastSwipe = LastSwipe(deal, right = true, write = retry)
     }
 
+    /** Deals the next batch after a pause. */
+    fun onShowMore() {
+        val current = mutableState.value
+        if (current.status != Status.FINISHED || !current.batchDone) return
+        batchCount = 0
+        mutableState.update { it.copy(status = Status.LOADING, batchDone = false) }
+        refill()
+    }
+
+    /** Makes the other batch size the size from now on, remembered on this phone, and deals a batch of it. */
+    fun onSwitchBatchSize() {
+        val current = mutableState.value
+        if (current.status != Status.FINISHED || !current.batchDone) return
+        val size = current.otherBatchSize
+        batchSize = size
+        mutableState.update { it.copy(batchSize = size) }
+        viewModelScope.launch {
+            try {
+                dealSwipeRepository.setBatchSize(size)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                // This visit still uses the new size; the next one starts at the old size again.
+                error(logger, failure) { "Couldn't save the swipe batch size" }
+            }
+        }
+        onShowMore()
+    }
+
     /** Tries the first page again after it failed. */
     fun onRetry() {
         if (mutableState.value.status != Status.FAILED) return
@@ -243,8 +291,10 @@ internal class DealSwipeViewModel(
         loadJob?.cancel()
         nextOffset = 0
         dealt.clear()
+        batchCount = 0
+        held.clear()
         lastSwipe = null
-        mutableState.value = State()
+        mutableState.value = State(batchSize = batchSize ?: SWIPE_BATCH_DEFAULT)
         refill()
     }
 
@@ -254,11 +304,22 @@ internal class DealSwipeViewModel(
         mutableState.value = State(status = Status.SIGNED_OUT)
     }
 
-    /** Fetches pages until the deck has more than [SWIPE_LOW_WATER] cards or ITAD's list runs out. */
+    /**
+     * Deals cards until the deck has more than [SWIPE_LOW_WATER], the batch is full or ITAD's list runs out, fetching a
+     * page whenever no fetched deals are left.
+     */
     private fun refill() {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
-            while (mutableState.value.cards.size <= SWIPE_LOW_WATER) {
+            val size = batchSize ?: dealSwipeRepository.batchSize().also { chosen ->
+                batchSize = chosen
+                mutableState.update { it.copy(batchSize = chosen) }
+            }
+            while (mutableState.value.cards.size <= SWIPE_LOW_WATER && batchCount < size) {
+                if (held.isNotEmpty()) {
+                    deal(size)
+                    continue
+                }
                 val offset = nextOffset ?: break
                 val page = try {
                     dealSwipeRepository.nextPage(offset)
@@ -273,16 +334,31 @@ internal class DealSwipeViewModel(
                     return@launch
                 }
                 nextOffset = page.nextOffset
-                val fresh = page.deals.filter { dealt.add(it.gameID) }
-                mutableState.update {
-                    val cards = (it.cards + fresh).toImmutableList()
-                    // Stay on the spinner while every game so far was one the user has, wants or skipped.
-                    it.copy(cards = cards, status = if (cards.isEmpty()) it.status else Status.READY)
-                }
+                held.addAll(page.deals)
+                deal(size)
             }
-            if (mutableState.value.cards.isEmpty() && nextOffset == null) {
-                mutableState.update { it.copy(status = Status.FINISHED) }
+            if (mutableState.value.cards.isEmpty()) {
+                val moreLeft = held.isNotEmpty() || nextOffset != null
+                if (!moreLeft) mutableState.update { it.copy(status = Status.FINISHED, batchDone = false) }
+                else if (batchCount >= size) mutableState.update { it.copy(status = Status.FINISHED, batchDone = true) }
             }
+        }
+    }
+
+    /** Moves held deals onto the deck until the batch of [size] is full, passing over games already dealt this visit. */
+    private fun deal(size: Int) {
+        val fresh = mutableListOf<Deal>()
+        while (held.isNotEmpty() && batchCount < size) {
+            val next = held.removeFirst()
+            if (dealt.add(next.gameID)) {
+                fresh += next
+                batchCount++
+            }
+        }
+        mutableState.update {
+            val cards = (it.cards + fresh).toImmutableList()
+            // Stay on the spinner while every game so far was one the user has, wants or skipped.
+            it.copy(cards = cards, status = if (cards.isEmpty()) it.status else Status.READY)
         }
     }
 }

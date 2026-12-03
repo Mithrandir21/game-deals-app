@@ -114,17 +114,21 @@ import pm.bam.gamedeals.feature.home.generated.resources.Res
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_add
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_add_failed
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_added_count
+import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_always_show
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_back
+import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_batch_done_body
+import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_batch_done_title
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_failed
-import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_itad_busy
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_finished_body
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_finished_title
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_hint
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_home_body
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_home_title
+import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_itad_busy
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_loading
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_open
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_retry
+import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_show_more
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_sign_in
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_signed_out
 import pm.bam.gamedeals.feature.home.generated.resources.deal_swipe_skip
@@ -210,6 +214,8 @@ internal fun DealSwipeScreen(
         onUndo = viewModel::onUndo,
         onRetry = viewModel::onRetry,
         onSignIn = { SignInPromptController.request() },
+        onShowMore = viewModel::onShowMore,
+        onSwitchBatchSize = viewModel::onSwitchBatchSize,
         descriptions = descriptions,
     )
 }
@@ -226,6 +232,10 @@ internal fun DealSwipeContent(
     onUndo: () -> Unit,
     onRetry: () -> Unit,
     onSignIn: () -> Unit,
+    /** Deals the next batch from the pause after one. */
+    onShowMore: () -> Unit = {},
+    /** Switches the batch size for good from the pause and deals a batch of it. */
+    onSwitchBatchSize: () -> Unit = {},
     /** Game id → a short description, for the cards that have one. */
     descriptions: ImmutableMap<String, String> = persistentMapOf(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -264,14 +274,32 @@ internal fun DealSwipeContent(
                     action = stringResource(Res.string.deal_swipe_sign_in),
                     onAction = onSignIn,
                 )
-                Status.FINISHED -> SwipeMessage(
-                    title = stringResource(Res.string.deal_swipe_finished_title),
-                    body = stringResource(Res.string.deal_swipe_finished_body),
-                    note = state.addedCount.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.deal_swipe_added_count, it, it) },
-                    action = stringResource(Res.string.deal_swipe_undo).takeIf { state.canUndo },
-                    onAction = onUndo,
-                    outlinedAction = true,
-                )
+                Status.FINISHED -> {
+                    val added = state.addedCount.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.deal_swipe_added_count, it, it) }
+                    val undo = stringResource(Res.string.deal_swipe_undo).takeIf { state.canUndo }
+                    if (state.batchDone) {
+                        SwipeMessage(
+                            title = stringResource(Res.string.deal_swipe_batch_done_title, state.batchSize),
+                            body = stringResource(Res.string.deal_swipe_batch_done_body),
+                            note = added,
+                            action = stringResource(Res.string.deal_swipe_show_more, state.batchSize),
+                            onAction = onShowMore,
+                            alternateAction = stringResource(Res.string.deal_swipe_always_show, state.otherBatchSize),
+                            onAlternateAction = onSwitchBatchSize,
+                            secondaryAction = undo,
+                            onSecondaryAction = onUndo,
+                        )
+                    } else {
+                        SwipeMessage(
+                            title = stringResource(Res.string.deal_swipe_finished_title),
+                            body = stringResource(Res.string.deal_swipe_finished_body),
+                            note = added,
+                            action = undo,
+                            onAction = onUndo,
+                            outlinedAction = true,
+                        )
+                    }
+                }
                 Status.READY -> SwipeDeck(
                     state = state,
                     stores = stores,
@@ -698,6 +726,9 @@ private fun SwipeMessage(
     onAction: () -> Unit,
     note: String? = null,
     outlinedAction: Boolean = false,
+    /** An outlined button between [action] and [secondaryAction]. */
+    alternateAction: String? = null,
+    onAlternateAction: () -> Unit = {},
     secondaryAction: String? = null,
     onSecondaryAction: () -> Unit = {},
 ) {
@@ -714,6 +745,7 @@ private fun SwipeMessage(
         action?.let {
             if (outlinedAction) OutlinedButton(onClick = onAction) { Text(it) } else Button(onClick = onAction) { Text(it) }
         }
+        alternateAction?.let { OutlinedButton(onClick = onAlternateAction) { Text(it) } }
         secondaryAction?.let { OutlinedButton(onClick = onSecondaryAction) { Text(it) } }
     }
 }

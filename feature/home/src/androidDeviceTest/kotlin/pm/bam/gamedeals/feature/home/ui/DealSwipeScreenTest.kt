@@ -64,6 +64,8 @@ class DealSwipeScreenTest {
     private var undos = 0
     private var retries = 0
     private var signIns = 0
+    private var showMores = 0
+    private var switches = 0
 
     private fun deal(gameId: String, title: String) = Deal(
         dealID = "d-$gameId", title = title, storeID = 61, gameID = gameId,
@@ -93,6 +95,8 @@ class DealSwipeScreenTest {
                     onUndo = { undos++ },
                     onRetry = { retries++ },
                     onSignIn = { signIns++ },
+                    onShowMore = { showMores++ },
+                    onSwitchBatchSize = { switches++ },
                     descriptions = descriptions.toImmutableMap(),
                 ) }
             }
@@ -217,6 +221,26 @@ class DealSwipeScreenTest {
         composeTestRule.onNodeWithText("1 game added to your waitlist").assertIsDisplayed()
         composeTestRule.onNodeWithText("Undo last swipe").performClick()
         assertEquals(1, undos)
+    }
+
+    @Test
+    fun the_end_of_a_batch_offers_the_next_one_and_keeps_undo() {
+        val set = show(State(status = Status.FINISHED, batchDone = true, canUndo = true, addedCount = 2))
+
+        composeTestRule.onNodeWithText("That's 10 deals").assertIsDisplayed()
+        composeTestRule.onNodeWithText("2 games added to your waitlist").assertIsDisplayed()
+        composeTestRule.onNodeWithText("That's all of today's hot deals").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Show 10 more").performClick()
+        assertEquals(1, showMores)
+        composeTestRule.onNodeWithText("Always show 20").performClick()
+        assertEquals(1, switches)
+        composeTestRule.onNodeWithText("Undo last swipe").performClick()
+        assertEquals(1, undos)
+
+        set(State(status = Status.FINISHED, batchDone = true, batchSize = 20))
+        composeTestRule.onNodeWithText("That's 20 deals").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Show 20 more").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Always show 10").assertIsDisplayed()
     }
 
     @Test

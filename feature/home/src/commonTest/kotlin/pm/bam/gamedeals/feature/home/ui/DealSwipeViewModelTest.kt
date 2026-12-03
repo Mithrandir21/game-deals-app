@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import pm.bam.gamedeals.common.exceptions.HttpStatusFailure
@@ -26,6 +27,8 @@ import pm.bam.gamedeals.domain.models.RepoUpdateResult
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
 import pm.bam.gamedeals.domain.repositories.dealswipe.DealSwipePage
 import pm.bam.gamedeals.domain.repositories.dealswipe.DealSwipeRepository
+import pm.bam.gamedeals.domain.repositories.dealswipe.SWIPE_BATCH_DEFAULT
+import pm.bam.gamedeals.domain.repositories.dealswipe.SWIPE_BATCH_LARGE
 import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.feature.home.ui.DealSwipeViewModel.Event
@@ -67,6 +70,9 @@ class DealSwipeViewModelTest : MainDispatcherTest() {
 
         override suspend fun skip(gameId: String) { skipped += gameId }
         override suspend fun unskip(gameId: String) { unskipped += gameId }
+        var savedBatchSize = SWIPE_BATCH_DEFAULT
+        override suspend fun batchSize() = savedBatchSize
+        override suspend fun setBatchSize(size: Int) { savedBatchSize = size }
         override suspend fun description(deal: Deal): String? {
             describedIds += deal.gameID
             return descriptionsById[deal.gameID]
@@ -111,6 +117,17 @@ class DealSwipeViewModelTest : MainDispatcherTest() {
     private fun DealSwipeViewModel.top() = state.value.cards.first()
 
     private fun DealSwipeViewModel.ids() = state.value.cards.map { it.gameID }
+
+    /** Swipes left until the deck is empty; how many cards that took. */
+    private fun TestScope.swipeAllLeft(vm: DealSwipeViewModel): Int {
+        var swiped = 0
+        while (vm.state.value.cards.isNotEmpty()) {
+            vm.onSwipeLeft(vm.top())
+            swiped++
+            advanceUntilIdle()
+        }
+        return swiped
+    }
 
     @Test
     fun the_deck_fills_from_the_first_pages_until_it_has_enough_cards() = runTest {
@@ -439,6 +456,104 @@ class DealSwipeViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
         assertEquals(Status.READY, vm.state.value.status)
         assertEquals(listOf("a"), vm.ids())
+    }
+
+    @Test
+    fun a_batch_deals_ten_cards_then_pauses_and_show_more_carries_on_where_it_stopped() = runTest {
+        deck.pages[0] = page(*Array(15) { "a$it" }, next = 50)
+        deck.pages[50] = page(*Array(15) { "b$it" }, next = null)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(SWIPE_BATCH_DEFAULT, swipeAllLeft(vm))
+        assertEquals(Status.FINISHED, vm.state.value.status)
+        assertTrue(vm.state.value.batchDone)
+        assertEquals(listOf(0), deck.asked, "nothing is fetched past the batch's last card")
+
+        vm.onShowMore()
+        advanceUntilIdle()
+        assertEquals((10..14).map { "a$it" } + (0..4).map { "b$it" }, vm.ids(), "the rest of the first page comes first")
+        assertEquals(listOf(0, 50), deck.asked)
+
+        assertEquals(SWIPE_BATCH_DEFAULT, swipeAllLeft(vm))
+        assertTrue(vm.state.value.batchDone)
+
+        vm.onShowMore()
+        advanceUntilIdle()
+        assertEquals(SWIPE_BATCH_DEFAULT, swipeAllLeft(vm))
+        assertEquals(Status.FINISHED, vm.state.value.status)
+        assertFalse(vm.state.value.batchDone, "the list ran out, so there is no next batch to offer")
+    }
+
+    @Test
+    fun undo_at_the_pause_brings_the_card_back_without_dealing_more() = runTest {
+        deck.pages[0] = page(*Array(30) { "a$it" }, next = null)
+        val vm = viewModel()
+        advanceUntilIdle()
+        swipeAllLeft(vm)
+
+        vm.onUndo()
+        advanceUntilIdle()
+        assertEquals(listOf("a9"), vm.ids())
+
+        vm.onSwipeLeft(vm.top())
+        advanceUntilIdle()
+        assertEquals(Status.FINISHED, vm.state.value.status)
+        assertTrue(vm.state.value.batchDone)
+    }
+
+    @Test
+    fun always_show_twenty_deals_twenty_from_now_on_and_the_pause_then_offers_ten() = runTest {
+        deck.pages[0] = page(*Array(50) { "a$it" }, next = null)
+        val vm = viewModel()
+        advanceUntilIdle()
+        swipeAllLeft(vm)
+        assertEquals(SWIPE_BATCH_LARGE, vm.state.value.otherBatchSize)
+
+        vm.onSwitchBatchSize()
+        advanceUntilIdle()
+
+        assertEquals(SWIPE_BATCH_LARGE, deck.savedBatchSize)
+        assertEquals((10..29).map { "a$it" }, vm.ids())
+        assertEquals(SWIPE_BATCH_LARGE, swipeAllLeft(vm))
+        assertTrue(vm.state.value.batchDone)
+        assertEquals(SWIPE_BATCH_LARGE, vm.state.value.batchSize)
+        assertEquals(SWIPE_BATCH_DEFAULT, vm.state.value.otherBatchSize, "the pause now offers the way back")
+
+        vm.onSwitchBatchSize()
+        advanceUntilIdle()
+        assertEquals(SWIPE_BATCH_DEFAULT, deck.savedBatchSize)
+        assertEquals((30..39).map { "a$it" }, vm.ids())
+    }
+
+    @Test
+    fun a_remembered_size_of_twenty_sets_the_first_batch() = runTest {
+        deck.savedBatchSize = SWIPE_BATCH_LARGE
+        deck.pages[0] = page(*Array(30) { "a$it" }, next = null)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(SWIPE_BATCH_LARGE, vm.state.value.batchSize)
+        assertEquals(SWIPE_BATCH_LARGE, swipeAllLeft(vm))
+        assertTrue(vm.state.value.batchDone)
+    }
+
+    @Test
+    fun running_out_of_hot_deals_mid_batch_ends_the_deck_instead_of_pausing() = runTest {
+        deck.pages[0] = page("a", next = null)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.onShowMore()
+        vm.onSwitchBatchSize()
+        advanceUntilIdle()
+        assertEquals(listOf("a"), vm.ids(), "show more does nothing while cards are left")
+        assertEquals(SWIPE_BATCH_DEFAULT, deck.savedBatchSize, "nor does switching the size")
+        vm.onSwipeLeft(vm.top())
+        advanceUntilIdle()
+
+        assertEquals(Status.FINISHED, vm.state.value.status)
+        assertFalse(vm.state.value.batchDone)
     }
 
     @Test
