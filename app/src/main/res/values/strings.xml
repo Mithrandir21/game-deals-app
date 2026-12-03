@@ -14,6 +14,13 @@
     <!-- One line per game inside a waitlist notification: title · -cut% · price -->
     <string name="notification_game_line">%1$s · -%2$d%% · %3$s</string>
     <string name="notification_game_line_expired">%1$s · deal expired</string>
+    <!-- Steam Deck and Linux: appended to an alert line for a game Valve rated Unsupported on the user's devices. -->
+    <string name="notification_not_for_device">" · not for %1$s"</string>
+    <string name="notification_device_deck">Deck</string>
+    <string name="notification_device_steamos">SteamOS / Linux</string>
+    <string name="notification_device_machine">Steam Machine</string>
+    <string name="notification_device_frame">Steam Frame</string>
+    <string name="notification_device_yours">your devices</string>
     <string name="notification_more_games">+%1$d more</string>
     <!-- Tray notification action buttons. -->
     <string name="notification_action_view_deals">View deals</string>

@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.notifications
 
 import android.annotation.SuppressLint
+import pm.bam.gamedeals.domain.models.ValveDevice
+import pm.bam.gamedeals.domain.repositories.notifications.devicesNotFor
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -77,7 +79,7 @@ internal class AndroidNotificationPresenter(
                 notifySummary(
                     id = WAITLIST_SUMMARY_ID,
                     title = context.getString(R.string.notification_waitlist_summary_title),
-                    lines = games.map { it.toLine() },
+                    lines = games.map { it.toLine() + waitlistAlerts.noteFor(it.gameId) },
                     fallbackText = context.getString(R.string.notification_summary_text, waitlistAlerts.size),
                     contentIntent = routeIntent(ROUTE_NOTIFICATIONS, WAITLIST_SUMMARY_ID),
                     actions = listOf(
@@ -111,7 +113,7 @@ internal class AndroidNotificationPresenter(
                 notifySummary(
                     id = BUNDLE_WATCH_BUNDLES_ID,
                     title = context.getString(R.string.notification_bundle_watch_bundles_title),
-                    lines = bundleAlerts.map { it.title }.distinct(),
+                    lines = bundleAlerts.map { it.title + bundleAlerts.noteFor(it.gameId) }.distinct(),
                     fallbackText = context.getString(R.string.notification_summary_text, bundleAlerts.size),
                     contentIntent = routeIntent(ROUTE_BUNDLES, BUNDLE_WATCH_BUNDLES_ID),
                     actions = emptyList(),
@@ -123,7 +125,7 @@ internal class AndroidNotificationPresenter(
                 notifySummary(
                     id = BUNDLE_WATCH_GIVEAWAYS_ID,
                     title = context.getString(R.string.notification_bundle_watch_giveaways_title),
-                    lines = giveawayAlerts.map { it.title }.distinct(),
+                    lines = giveawayAlerts.map { it.title + giveawayAlerts.noteFor(it.gameId) }.distinct(),
                     fallbackText = context.getString(R.string.notification_summary_text, giveawayAlerts.size),
                     contentIntent = routeIntent(ROUTE_GIVEAWAYS, BUNDLE_WATCH_GIVEAWAYS_ID),
                     actions = emptyList(),
@@ -169,6 +171,19 @@ internal class AndroidNotificationPresenter(
             }
         }
         manager.notify(id, builder.build())
+    }
+
+    /** " · not for Deck" when the poll noted [gameId] as not running on the user's devices (Steam Deck and Linux). */
+    private fun List<PendingNotificationAlert>.noteFor(gameId: String?): String {
+        val devices = devicesNotFor(gameId) ?: return ""
+        val device = when (devices.singleOrNull()) {
+            ValveDevice.SteamDeck -> context.getString(R.string.notification_device_deck)
+            ValveDevice.SteamOsLinux -> context.getString(R.string.notification_device_steamos)
+            ValveDevice.SteamMachine -> context.getString(R.string.notification_device_machine)
+            ValveDevice.SteamFrame -> context.getString(R.string.notification_device_frame)
+            null -> context.getString(R.string.notification_device_yours)
+        }
+        return context.getString(R.string.notification_not_for_device, device)
     }
 
     private fun NotificationDealGame.toLine(): String {

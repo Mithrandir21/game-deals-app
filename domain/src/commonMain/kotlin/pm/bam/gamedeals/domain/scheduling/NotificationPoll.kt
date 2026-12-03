@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.domain.scheduling
 
 import kotlinx.coroutines.CancellationException
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
+import pm.bam.gamedeals.domain.repositories.notifications.annotateDeviceNotes
 import pm.bam.gamedeals.domain.repositories.bundlewatch.BundleWatchChecker
 import pm.bam.gamedeals.domain.repositories.franchise.FollowedFranchiseChecker
 import pm.bam.gamedeals.domain.repositories.notifications.AlertKind
@@ -30,6 +32,7 @@ internal suspend fun runNotificationPoll(
     reminder: WinterSaleReminder,
     bundleWatch: BundleWatchChecker,
     featureFlags: FeatureFlags,
+    devices: DeviceRatingsRepository? = null,
 ) {
     // The poll is also how switches reach a phone whose app isn't opened; never throws.
     featureFlags.awaitRefresh()
@@ -47,7 +50,7 @@ internal suspend fun runNotificationPoll(
     val handled = if (alerts.isEmpty()) {
         AlertKind.entries.toSet()
     } else {
-        val presented = presenter.present(alerts)
+        val presented = presenter.present(annotateDeviceNotes(alerts, devices))
         if (presented.posted.isNotEmpty()) reminder.onSummaryPosted()
         presented.handled
     }

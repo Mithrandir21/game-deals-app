@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.domain.scheduling
 
 import kotlinx.coroutines.CancellationException
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,7 +50,7 @@ private object NotificationBackgroundPoll {
             optedIn = { koin.get<NotificationSettings>().isEnabled() },
             reschedule = { koin.get<NotificationScheduler>().schedule() },
             poll = {
-                runNotificationPoll(koin.get<NotificationSync>(), koin.get<FollowedFranchiseChecker>(), koin.get<NotificationPresenter>(), koin.get<WinterSaleReminder>(), koin.get<BundleWatchChecker>(), koin.get<FeatureFlags>())
+                runNotificationPoll(koin.get<NotificationSync>(), koin.get<FollowedFranchiseChecker>(), koin.get<NotificationPresenter>(), koin.get<WinterSaleReminder>(), koin.get<BundleWatchChecker>(), koin.get<FeatureFlags>(), koin.get<DeviceRatingsRepository>())
             },
             onFailure = { error(logger, it) { "Background notification poll failed." } },
         )
