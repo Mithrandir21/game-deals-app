@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.feature.home.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
@@ -585,13 +587,37 @@ private fun SwipeDealCard(
                 }
             }
         } else {
-            SwipeDealArt(deal, signals, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-            // Takes what height is left under the art, so on a short screen the description is cut, not the price.
-            Column(
-                modifier = Modifier.weight(1f, fill = false).fillMaxWidth().padding(GameDealsCustomTheme.spacing.large),
-                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-            ) {
-                SwipeDealDetails(deal, store, signals, description, compact = false)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Large text: details drop in order (description, then tags and maker, then the review) and then the
+                // art gets shorter, so the title, price and store always fit the card.
+                val density = LocalDensity.current
+                val type = MaterialTheme.typography
+                val spacing = GameDealsCustomTheme.spacing
+                fun lines(heights: List<TextUnit>) = with(density) { heights.sumOf { it.toDp().value.toDouble() }.dp }
+                val essentials = lines(listOf(type.headlineSmall.lineHeight, type.headlineSmall.lineHeight, type.headlineMedium.lineHeight, type.labelMedium.lineHeight)) +
+                    spacing.large * 2 + spacing.small * 3
+                val review = lines(listOf(type.bodyMedium.lineHeight)) + spacing.small
+                val extras = lines(listOf(type.bodyMedium.lineHeight, type.labelMedium.lineHeight)) + spacing.small * 3 + 8.dp
+                val wideArt = maxWidth * 9 / 16
+                val level = when {
+                    maxHeight == Dp.Infinity || maxHeight >= wideArt + essentials + review + extras -> SwipeDetailLevel.All
+                    maxHeight >= wideArt + essentials + review -> SwipeDetailLevel.Review
+                    maxHeight >= wideArt + essentials -> SwipeDetailLevel.Essentials
+                    else -> SwipeDetailLevel.ShortArt
+                }
+                Column {
+                    SwipeDealArt(
+                        deal, signals,
+                        Modifier.fillMaxWidth().aspectRatio(if (level == SwipeDetailLevel.ShortArt) 3f else 16f / 9f),
+                    )
+                    // Takes what height is left under the art, so on a short screen the description is cut, not the price.
+                    Column(
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth().padding(spacing.large),
+                        verticalArrangement = Arrangement.spacedBy(spacing.small),
+                    ) {
+                        SwipeDealDetails(deal, store, signals, description, compact = false, level = level)
+                    }
+                }
             }
         }
     }
@@ -630,6 +656,7 @@ private fun ColumnScope.SwipeDealDetails(
     signals: Map<String, GameSignals>,
     description: String?,
     compact: Boolean,
+    level: SwipeDetailLevel = SwipeDetailLevel.All,
 ) {
     Text(
         text = deal.title,
@@ -645,12 +672,17 @@ private fun ColumnScope.SwipeDealDetails(
         horizontalAlignment = Alignment.Start,
     )
     store?.let { StoreLabel(storeName = it.storeName, iconUrl = it.iconUrl) }
-    signals.reviewText(deal.gameID)?.let { review ->
-        Text(review, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (level == SwipeDetailLevel.All || level == SwipeDetailLevel.Review) {
+        signals.reviewText(deal.gameID)?.let { review ->
+            Text(review, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     // The sideways card has no room for even a line of description; a tap opens the game page with all of it.
-    SwipeGameDetails(signals[deal.gameID], description.takeUnless { compact })
+    if (level == SwipeDetailLevel.All) SwipeGameDetails(signals[deal.gameID], description.takeUnless { compact })
 }
+
+/** How much of a swipe card's detail fits under its art (large text drops details in this order). */
+private enum class SwipeDetailLevel { All, Review, Essentials, ShortArt }
 
 /** What the game is: "Developer · Year", up to three specific tags, and a short description. Each part only when known. */
 @OptIn(ExperimentalLayoutApi::class)
