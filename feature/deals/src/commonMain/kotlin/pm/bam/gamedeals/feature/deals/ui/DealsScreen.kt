@@ -96,6 +96,8 @@ import pm.bam.gamedeals.common.ui.shell.TabSnackbarHost
 import pm.bam.gamedeals.common.ui.shell.shellBottomClearance
 import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
+import pm.bam.gamedeals.common.ui.devices.DeviceChip
+import pm.bam.gamedeals.common.ui.devices.deviceChips
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
 import pm.bam.gamedeals.common.ui.adaptive.rememberIsWideLayout
 import pm.bam.gamedeals.common.ui.deal.GamePeekContent
@@ -706,6 +708,7 @@ private fun DealsListPane(
                             isCollected = isCollected,
                             isRare = signals.isRare(deal.gameID, deal.savings.roundToInt()),
                             reviewText = signals.reviewText(deal.gameID),
+                            deviceChips = signals.deviceChips(deal.gameID),
                         )
                     }
                     if (data.appending) {
@@ -919,6 +922,7 @@ private fun SearchResultsBody(
                         store = storesById[group.cheapestDeal.storeID],
                         isRare = signals.isRare(group.gameID, group.cheapestDeal.savings.roundToInt()),
                         reviewText = signals.reviewText(group.gameID),
+                        deviceChips = signals.deviceChips(group.gameID),
                         onGame = { onPeekGame(group.gameID, group.cheapestDeal.title, group.cheapestDeal.artwork.thumbnail) },
                     )
                 }
@@ -937,6 +941,7 @@ private fun SearchResultListItem(
     onGame: () -> Unit,
     isRare: Boolean = false,
     reviewText: String? = null,
+    deviceChips: List<DeviceChip> = emptyList(),
 ) {
     val showBadge = dealCount > 1
     // The row's spoken description names the title + cheapest price only; the separate "N deals" badge
@@ -969,6 +974,7 @@ private fun SearchResultListItem(
             isCollected = isCollected,
             isRare = isRare,
             reviewText = reviewText,
+            deviceChips = deviceChips,
         )
         if (showBadge) {
             DealCountBadge(count = dealCount)

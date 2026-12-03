@@ -55,6 +55,8 @@ import pm.bam.gamedeals.common.version.AppInfo
 import org.koin.compose.koinInject
 import pm.bam.gamedeals.common.ui.platform.LocalPlatformActions
 import pm.bam.gamedeals.common.ui.signals.LocalGameSignals
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceRatings
+import pm.bam.gamedeals.common.ui.devices.ProvideDeviceFeature
 import pm.bam.gamedeals.common.ui.platform.rememberPlatformActions
 import pm.bam.gamedeals.common.ui.shell.GameDealsAppShell
 import pm.bam.gamedeals.common.ui.shell.TopLevelDestination
@@ -363,13 +365,14 @@ private fun App() {
         CompositionLocalProvider(
             LocalPlatformActions provides rememberPlatformActions(),
             LocalGameSignals provides koinInject(),
+            LocalDeviceRatings provides koinInject(),
         ) {
             // First launch shows the onboarding carousel; thereafter Home. `null` while the (fast) Storage read
             // is in flight — render nothing rather than flashing Home and bouncing into onboarding.
             val startDestination by produceState<Destination?>(initialValue = null) {
                 value = if (settings.getOnboardingCompleted()) Destination.Home else Destination.Onboarding
             }
-            startDestination?.let { AppNavHost(startDestination = it) }
+            ProvideDeviceFeature { startDestination?.let { AppNavHost(startDestination = it) } }
 
             // Minimum-version gate. A sibling of the nav host rather than a child, so it covers every route —
             // onboarding included — and shows even while startDestination is still resolving. Mirrors MainActivity.

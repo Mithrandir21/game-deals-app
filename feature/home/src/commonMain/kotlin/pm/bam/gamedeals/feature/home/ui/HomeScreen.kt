@@ -77,6 +77,7 @@ import pm.bam.gamedeals.common.ui.signals.LocalRowSignals
 import pm.bam.gamedeals.common.ui.signals.ProvideGameSignals
 import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
+import pm.bam.gamedeals.common.ui.devices.deviceChips
 import pm.bam.gamedeals.common.ui.components.RecentlyViewedCarousel
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
@@ -866,6 +867,7 @@ private fun TrendingDealRow(
         isCollected = isCollected,
         isRare = LocalRowSignals.current.isRare(deal.gameID, deal.savings.roundToInt()),
         reviewText = LocalRowSignals.current.reviewText(deal.gameID),
+        deviceChips = LocalRowSignals.current.deviceChips(deal.gameID),
     )
 }
 
@@ -900,6 +902,7 @@ private fun RankedGameRow(
         isCollected = isCollected,
         isRare = game.priceDenominated != null && LocalRowSignals.current.isRare(game.gameId, game.cutPercent ?: 0),
         reviewText = LocalRowSignals.current.reviewText(game.gameId),
+        deviceChips = LocalRowSignals.current.deviceChips(game.gameId),
     )
 }
 

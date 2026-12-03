@@ -116,4 +116,24 @@
     <string name="deal_share_ends">Sale ends %1$s</string>
     <string name="deal_share_footer">Found with Game Deals</string>
 
+
+    <!-- Steam Deck and Linux: Valve's device ratings (common/ui devices/DeviceFeature.kt) -->
+    <string name="device_name_deck">Steam Deck</string>
+    <string name="device_name_steamos">SteamOS / Linux</string>
+    <string name="device_name_machine">Steam Machine</string>
+    <string name="device_name_frame">Steam Frame</string>
+    <string name="device_chip_deck">Deck</string>
+    <string name="device_chip_steamos">SteamOS</string>
+    <string name="device_chip_machine">Machine</string>
+    <string name="device_chip_frame">Frame</string>
+    <string name="device_rating_verified">Verified</string>
+    <string name="device_rating_playable">Playable</string>
+    <string name="device_rating_compatible">Compatible</string>
+    <string name="device_rating_unsupported">Unsupported</string>
+    <string name="device_rating_not_tested">Not rated</string>
+    <string name="device_spoken_works">%1$s on %2$s</string>
+    <string name="device_picker_title">Where do you play?</string>
+    <string name="device_picker_body">Deals show Valve\'s ratings for the devices you pick, and the Deals tab can hide games Valve says won\'t run on them. Your choice stays on this phone.</string>
+    <string name="device_picker_none">None of these</string>
+    <string name="device_picker_save">Save</string>
 </resources>

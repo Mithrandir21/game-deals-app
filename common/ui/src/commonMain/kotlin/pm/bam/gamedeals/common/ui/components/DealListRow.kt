@@ -27,6 +27,9 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
+import pm.bam.gamedeals.common.ui.devices.DeviceChip
+import pm.bam.gamedeals.common.ui.devices.DeviceChipRow
+import pm.bam.gamedeals.common.ui.devices.deviceChipsContentSuffix
 import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
 
 /**
@@ -78,6 +81,8 @@ fun DealListRow(
     isRare: Boolean = false,
     /** The crowd's review, e.g. "97% positive" (from the Worker's per-game signals); shown under the store. */
     reviewText: String? = null,
+    /** The user's devices the game works on, by Valve's ratings (see `deviceChips`); shown under the review. */
+    deviceChips: List<DeviceChip> = emptyList(),
 ) {
     // The flag badges (new-low / store-low / voucher) are visual-only on this merged node, so append
     // their spoken equivalents to the row's content description, keeping each badge and its TalkBack
@@ -89,7 +94,7 @@ fun DealListRow(
         hasVoucher = hasVoucher,
         isRare = isRare,
     ) + gameStateContentSuffix(isWaitlisted = isWaitlisted, isCollected = isCollected) +
-        (reviewText?.let { ", $it" } ?: "")
+        (reviewText?.let { ", $it" } ?: "") + deviceChipsContentSuffix(deviceChips)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -146,6 +151,7 @@ fun DealListRow(
                         maxLines = 1,
                     )
                 }
+                DeviceChipRow(deviceChips)
                 if (supportingText != null) {
                     Text(
                         text = supportingText,

@@ -175,6 +175,8 @@ internal fun AboutTab(
                 }
             }
         }
+        // Steam Deck and Linux: Valve's ratings for everyone while the feature is on.
+        data.gameId?.let { DevicesSection(gameId = it) }
         if (data.websites.isNotEmpty()) LinksSection(data.websites)
     }
 }
