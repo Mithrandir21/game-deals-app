@@ -16,6 +16,8 @@ import pm.bam.gamedeals.domain.repositories.salecalendar.SaleCalendarSource
 import pm.bam.gamedeals.remote.featureflags.FeatureFlagsHttpSource
 import pm.bam.gamedeals.remote.salecalendar.SaleCalendarHttpSource
 import pm.bam.gamedeals.remote.signals.GameSignalsHttpSource
+import pm.bam.gamedeals.remote.devices.DeviceChecksHttpSource
+import pm.bam.gamedeals.domain.source.DeviceChecksSource
 import pm.bam.gamedeals.remote.wintersale.WinterSaleEventHttpSource
 
 // The gamedeals.bam.pm Worker: the Winter Sale event document, the per-game signals, the big-sale dates and the
@@ -32,6 +34,7 @@ fun remoteModule(buildType: RemoteBuildType, winterSaleEventBaseUrl: String = WI
     }
     single<WinterSaleEventSource> { WinterSaleEventHttpSource(get(winterSaleEventClient)) }
     single<GameSignalsSource> { GameSignalsHttpSource(get(winterSaleEventClient)) }
+    single<DeviceChecksSource> { DeviceChecksHttpSource(get(winterSaleEventClient)) }
     single<SaleCalendarSource> { SaleCalendarHttpSource(get(winterSaleEventClient)) }
     single<FeatureFlagsSource> { FeatureFlagsHttpSource(get(winterSaleEventClient)) }
 }

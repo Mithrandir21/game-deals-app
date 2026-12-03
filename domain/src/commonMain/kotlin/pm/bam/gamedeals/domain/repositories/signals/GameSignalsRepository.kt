@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.models.GameSignals
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsCache
 import pm.bam.gamedeals.domain.source.GameSignalsSource
 import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.logging.featureflags.FeatureFlag
@@ -42,6 +43,8 @@ internal class GameSignalsRepositoryImpl(
     private val clock: Clock,
     private val logger: Logger,
     private val featureFlags: FeatureFlags,
+    /** Keeps the device ratings that arrive with signals on disk, while the device ratings switch is on. */
+    private val deviceRatingsCache: DeviceRatingsCache? = null,
 ) : GameSignalsRepository {
 
     private class Cached(val signals: GameSignals, val fetchedAt: Long)
@@ -122,6 +125,9 @@ internal class GameSignalsRepositoryImpl(
                     }
                     batch.pending.forEach { pendingUntil[it] = now + PENDING_RETRY_MS }
                     trim()
+                }
+                if (deviceRatingsCache != null && featureFlags.isEnabled(FeatureFlag.DeviceRatings)) {
+                    deviceRatingsCache.remember(batch.games.mapNotNull { game -> game.devices?.let { game.gameId to it } }.toMap())
                 }
             } finally {
                 // Screens waiting on this batch can go on as soon as it's done.
