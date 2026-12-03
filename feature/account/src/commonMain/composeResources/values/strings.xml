@@ -178,4 +178,7 @@
     <string name="waitlist_share_count">%1$d of %2$d picked</string>
     <string name="waitlist_share_button">Share link</string>
     <string name="waitlist_share_text">Games I'd love to get, with live prices: %1$s</string>
+    <string name="account_row_my_devices">My devices</string>
+    <string name="account_row_my_devices_not_set">Not set</string>
+    <string name="account_row_my_devices_none">None of Valve\'s devices</string>
 </resources>

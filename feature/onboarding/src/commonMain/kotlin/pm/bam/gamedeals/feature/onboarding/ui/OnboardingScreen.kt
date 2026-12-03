@@ -118,11 +118,21 @@ import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_tab_ho
 import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_tabs_title
 import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_welcome_body
 import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_welcome_title
+import androidx.compose.material.icons.filled.SportsEsports
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceRatings
+import pm.bam.gamedeals.common.ui.devices.MyDevicesPicker
+import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_body
+import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_none
+import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_title
 import pm.bam.gamedeals.feature.onboarding.ui.OnboardingViewModel.OnboardingState
 
-private const val ONBOARDING_PAGE_COUNT = 7
-private const val ONBOARDING_NOTIFICATIONS_PAGE = 5
-private const val ONBOARDING_SIGN_IN_PAGE = ONBOARDING_PAGE_COUNT - 1
+/** The carousel's pages, in order. [Devices] is only there while the Steam Deck and Linux feature is on. */
+internal enum class OnboardingPage { Welcome, Tabs, Discover, Save, Region, Devices, Notifications, SignIn }
+
+/** The pages to show; [withDevices] adds "Where do you play?" after the region step. */
+internal fun onboardingPages(withDevices: Boolean): List<OnboardingPage> =
+    OnboardingPage.entries.filter { it != OnboardingPage.Devices || withDevices }
 
 /**
  * First-run welcome carousel (one-time, replayable from the Account hub). Explains the app and walks the
@@ -199,15 +209,24 @@ private fun OnboardingContent(
     onSignIn: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { ONBOARDING_PAGE_COUNT })
+    // "Where do you play?" shows only while the Steam Deck and Linux switch is on. It is decided as the user leaves the
+    // first page (the switch file usually loads during it) and then kept, so the step can't appear or vanish later.
+    val devicesFeatureOn = LocalDeviceFeature.current.enabled
+    var withDevices by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val pages = remember(withDevices ?: devicesFeatureOn) { onboardingPages(withDevices ?: devicesFeatureOn) }
+    val notificationsPage = pages.indexOf(OnboardingPage.Notifications)
+    val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage > 0 && withDevices == null) withDevices = devicesFeatureOn
+    }
 
     // A consent step blocks *all* forward progress until decided — the Next button and the swipe gesture
     // alike. Gate on settledPage so the swipe lock only engages once the pager has fully landed on the
     // step (never mid-drag, which can strand it between pages). Back always works (it scrolls
     // programmatically), so the user is gated forward, never trapped.
     val consentGateOpen = when (pagerState.settledPage) {
-        ONBOARDING_NOTIFICATIONS_PAGE -> notificationsDecided
+        notificationsPage -> notificationsDecided
         else -> true
     }
 
@@ -223,17 +242,20 @@ private fun OnboardingContent(
                 userScrollEnabled = consentGateOpen,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
-                when (page) {
-                    0 -> WelcomeSlide()
-                    1 -> TabsSlide()
-                    2 -> DiscoverSlide()
-                    3 -> SaveSlide()
-                    4 -> RegionSlide(
+                when (pages[page]) {
+                    OnboardingPage.Welcome -> WelcomeSlide()
+                    OnboardingPage.Tabs -> TabsSlide()
+                    OnboardingPage.Discover -> DiscoverSlide()
+                    OnboardingPage.Save -> SaveSlide()
+                    OnboardingPage.Region -> RegionSlide(
                         selected = state.selectedCountry,
                         countries = countries,
                         onCountrySelected = onCountrySelected,
                     )
-                    5 -> NotificationsSlide(
+                    OnboardingPage.Devices -> DevicesSlide(
+                        onNoneOfThese = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+                    )
+                    OnboardingPage.Notifications -> NotificationsSlide(
                         decided = notificationsDecided,
                         declined = notificationsDeclined,
                         permissionGranted = notificationsPermissionGranted,
@@ -241,7 +263,7 @@ private fun OnboardingContent(
                         onDecline = onDeclineNotifications,
                         onOpenSettings = onOpenNotificationSettings,
                     )
-                    6 -> SignInSlide(
+                    OnboardingPage.SignIn -> SignInSlide(
                         loggedIn = state.loggedIn,
                         username = state.username,
                         signingIn = state.signingIn,
@@ -253,14 +275,14 @@ private fun OnboardingContent(
 
             BottomControls(
                 currentPage = pagerState.currentPage,
-                pageCount = ONBOARDING_PAGE_COUNT,
+                pageCount = pages.size,
                 canAdvance = consentGateOpen,
                 onBack = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
                 onNext = {
                     // From where the pager is heading, and never past an undecided notifications step: a second tap
                     // before the first scroll lands would otherwise skip it while the gate still reads the old page.
                     val next = (pagerState.targetPage + 1)
-                        .let { if (notificationsDecided) it else it.coerceAtMost(ONBOARDING_NOTIFICATIONS_PAGE) }
+                        .let { if (notificationsDecided) it else it.coerceAtMost(notificationsPage) }
                     scope.launch { pagerState.animateScrollToPage(next) }
                 },
             )
@@ -717,3 +739,30 @@ private fun regionalIndicator(letter: Char): String {
     val low = (0xDC00 + (offset and 0x3FF)).toChar()
     return charArrayOf(high, low).concatToString()
 }
+
+/**
+ * "Where do you play?" (Steam Deck and Linux): optional. Ticking a device saves it straight away; "None of these" saves
+ * an empty choice and moves on. Leaving it untouched keeps the question open, so the game page can still ask.
+ */
+@Composable
+private fun DevicesSlide(onNoneOfThese: () -> Unit) {
+    val repository = LocalDeviceRatings.current
+    val feature = LocalDeviceFeature.current
+    val scope = rememberCoroutineScope()
+    SlideScaffold(
+        icon = Icons.Filled.SportsEsports,
+        title = Res.string.onboarding_devices_title,
+        body = Res.string.onboarding_devices_body,
+    ) {
+        Spacer(modifier = Modifier.size(GameDealsCustomTheme.spacing.large))
+        MyDevicesPicker(
+            selected = feature.myDevices,
+            onChange = { devices -> scope.launch { repository.setMyDevices(devices) } },
+            modifier = Modifier.widthIn(max = 360.dp),
+        )
+        TextButton(onClick = { scope.launch { repository.setMyDevices(emptySet()); onNoneOfThese() } }) {
+            Text(stringResource(Res.string.onboarding_devices_none))
+        }
+    }
+}
+
