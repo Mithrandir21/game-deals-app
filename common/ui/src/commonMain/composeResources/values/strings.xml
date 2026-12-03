@@ -133,7 +133,7 @@
     <string name="device_rating_not_tested">Not rated</string>
     <string name="device_spoken_works">%1$s on %2$s</string>
     <string name="device_picker_title">Where do you play?</string>
-    <string name="device_picker_body">Deals show Valve\'s ratings for the devices you pick, and the Deals tab can hide games Valve says won\'t run on them. Your choice stays on this phone.</string>
+    <string name="device_picker_body">Deals show Valve's ratings for the devices you pick, and the Deals tab can hide games Valve says won't run on them. Your choice stays on this phone.</string>
     <string name="device_picker_none">None of these</string>
     <string name="device_picker_save">Save</string>
 </resources>

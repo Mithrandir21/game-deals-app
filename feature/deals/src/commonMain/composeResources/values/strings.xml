@@ -96,5 +96,5 @@
         <item quantity="other">%1$d Unsupported games hidden</item>
     </plurals>
     <string name="deals_device_show_all">Show all</string>
-    <string name="deals_device_not_loading">Device ratings aren\'t loading, so all deals are shown.</string>
+    <string name="deals_device_not_loading">Device ratings aren't loading, so all deals are shown.</string>
 </resources>

@@ -60,6 +60,6 @@
     <string name="onboarding_done">Done</string>
 
     <string name="onboarding_devices_title">Where do you play?</string>
-    <string name="onboarding_devices_body">Play on a Steam Deck or another Valve device? Deals will show Valve\'s ratings for it, and you can hide games it won\'t run. Your choice stays on this phone.</string>
+    <string name="onboarding_devices_body">Play on a Steam Deck or another Valve device? Deals will show Valve's ratings for it, and you can hide games it won't run. Your choice stays on this phone.</string>
     <string name="onboarding_devices_none">None of these</string>
 </resources>

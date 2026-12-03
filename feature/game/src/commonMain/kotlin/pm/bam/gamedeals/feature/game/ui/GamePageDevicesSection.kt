@@ -1,6 +1,5 @@
 package pm.bam.gamedeals.feature.game.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -153,7 +152,7 @@ internal fun DevicesSectionContent(
         )
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(GameDealsCustomTheme.spacing.medium).animateContentSize(),
+                modifier = Modifier.padding(GameDealsCustomTheme.spacing.medium),
                 verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
             ) {
                 when (load) {
