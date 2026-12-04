@@ -6,8 +6,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * Large text and zoom: the hardest setting the app is designed for. 200% text on a 360 dp phone at its largest
@@ -19,7 +21,7 @@ val LARGE_TEXT_WIDTH = 277.dp
 
 /**
  * Fails when any text on screen is squeezed: a line break inside a word ("Waitli-sted", "$131. / 17"), text clipped
- * at its edge, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
+ * at its edge, text running past the edge of the card or row that holds it, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
  * after a hyphen, a slash, a dash or an invisible break point counts as between words.
  */
 fun SemanticsNodeInteractionsProvider.assertTextFits() {
@@ -27,6 +29,16 @@ fun SemanticsNodeInteractionsProvider.assertTextFits() {
     check(nodes.isNotEmpty()) { "No text on screen" }
     val problems = nodes.flatMap { node -> node.textProblems() }
     check(problems.isEmpty()) { "Text doesn't fit:\n" + problems.joinToString("\n") }
+}
+
+/** Fails when the text [text] is shown cut short with "…" (for labels that must be read whole, such as tab names). */
+fun SemanticsNodeInteractionsProvider.assertNotShortened(text: String) {
+    val node = onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text))), useUnmergedTree = true)
+        .fetchSemanticsNodes().firstOrNull() ?: error("No text \"$text\" on screen")
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+    val layout = layouts.firstOrNull() ?: error("\"$text\" has no text layout")
+    check((0 until layout.lineCount).none { layout.isLineEllipsized(it) }) { "\"$text\" is cut short with …" }
 }
 
 private fun SemanticsNode.textProblems(): List<String> {
@@ -59,8 +71,33 @@ private fun SemanticsNode.textProblems(): List<String> {
             problems += "\"$text\" breaks inside a word: \"${text.substring(0, end)}\" / \"${text.substring(end)}\""
         }
     }
+    outsideItsContainer()?.let { problems += "\"$text\" runs past the edge of what holds it ($it)" }
     return problems
 }
+
+/**
+ * Text wider than an element that holds it, so that element cuts it off (a badge running off a card's edge). Checks
+ * each holder up to the nearest scrolling one, which may hold more than it shows. Null when the text is inside.
+ */
+private fun SemanticsNode.outsideItsContainer(): String? {
+    val left = positionInRoot.x
+    val right = left + size.width
+    var holder = parent
+    while (holder != null && !holder.scrolls()) {
+        val holderLeft = holder.positionInRoot.x
+        val holderRight = holderLeft + holder.size.width
+        if (holder.size.width > 0 && (left < holderLeft - 1f || right > holderRight + 1f)) {
+            return "${(maxOf(holderLeft - left, right - holderRight)).roundToInt()} px over"
+        }
+        holder = holder.parent
+    }
+    return null
+}
+
+private fun SemanticsNode.scrolls(): Boolean =
+    SemanticsProperties.HorizontalScrollAxisRange in config ||
+        SemanticsProperties.VerticalScrollAxisRange in config ||
+        SemanticsActions.ScrollBy in config
 
 /** Characters a line may end on inside a word: hyphens, slashes, dashes and the invisible break point (U+200B). */
 private const val BREAKABLE = "-/–—\u200B"

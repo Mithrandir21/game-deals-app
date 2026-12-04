@@ -26,6 +26,13 @@ import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.testing.largetext.assertTextFits
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.text.TextLayoutResult
+import kotlin.test.assertEquals
+import pm.bam.gamedeals.common.ui.PreviewDeal
+import pm.bam.gamedeals.testing.largetext.assertNotShortened
 
 // Large text and zoom: shared pieces stay readable at 200% text on the narrowest width, and at normal size.
 class LargeTextComponentsTest {
@@ -72,6 +79,79 @@ class LargeTextComponentsTest {
     fun a_switch_row_fits_at_200_percent_text() {
         show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) { SwitchRow() }
         composeTestRule.onNodeWithText("Background alerts").assertIsDisplayed()
+        composeTestRule.assertTextFits()
+    }
+
+    @Composable
+    private fun Shell(selected: TopLevelDestination) {
+        GameDealsAppShell(
+            selectedTab = selected,
+            showTopBar = false,
+            showBottomBar = true,
+            onSelectTab = {},
+            activeSearchQuery = null,
+            onSearchSubmit = {},
+            onSearchClosed = {},
+            showNotifications = false,
+            notificationUnreadCount = 0,
+            onOpenNotifications = {},
+            content = { Text("Content") },
+        )
+    }
+
+    // iPhone check of 1.8.0: tab names ended in "…" ("Giveaw…", "Acco…").
+    @Test
+    fun at_200_percent_text_the_current_tab_shows_its_whole_name() {
+        show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) { Shell(TopLevelDestination.GIVEAWAYS) }
+        composeTestRule.assertNotShortened("Giveaways")
+        composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun at_150_percent_text_every_shown_tab_name_is_whole() {
+        show(1.5f, 375.dp) { Shell(TopLevelDestination.ACCOUNT) }
+        composeTestRule.assertNotShortened("Account")
+        listOf("Home", "Deals", "Giveaways").forEach { name ->
+            if (composeTestRule.onAllNodesWithText(name, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
+                composeTestRule.assertNotShortened(name)
+            }
+        }
+        composeTestRule.assertTextFits()
+    }
+
+    // iPhone check of 1.8.0: "Connect your IsThereAnyDeal account" split the name as "IsThereAny" / "Deal".
+    @Test
+    fun at_200_percent_text_a_long_name_that_fits_a_line_stays_whole() {
+        val text = "Connect your IsThereAnyDeal account"
+        show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) {
+            BreakableText(text, style = MaterialTheme.typography.labelLarge)
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        val start = layout.layoutInput.text.text.indexOf("IsThereAnyDeal")
+        assertEquals(layout.getLineForOffset(start), layout.getLineForOffset(start + "IsThereAnyDeal".length - 1), "the name is split across lines")
+    }
+
+    // iPhone check of 1.8.0: on two cards side by side, the badges ran off the card's edge.
+    @Test
+    fun at_150_percent_text_a_featured_cards_badges_stay_on_the_card() {
+        show(1.5f, 168.dp) {
+            DealHeroTile(
+                deal = PreviewDeal.copy(
+                    title = "Clair Obscur: Expedition 33",
+                    salePriceDenominated = "\$3.49",
+                    normalPriceDenominated = "\$49.99",
+                    savings = 93.0,
+                    isLowestEver = true,
+                ),
+                storeName = "GreenManGaming",
+                contentDescription = "Featured deal",
+                onClick = {},
+                isRare = true,
+            )
+        }
+        composeTestRule.onNodeWithText("Rare", useUnmergedTree = true).assertExists()
         composeTestRule.assertTextFits()
     }
 

@@ -394,7 +394,8 @@ private fun HomeFeed(
         WidthSizeClass.MEDIUM -> 3
         WidthSizeClass.EXPANDED -> 4
     }.let { cols ->
-        // Large text and zoom: drop columns until each featured tile has room for about a dozen characters of title.
+        // Large text and zoom: drop columns until each featured tile has room for most of a typical title (with less,
+        // the cut and letter badges ran off the card's edge on iPhone).
         val feedWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
         val titleRoom = rememberTextWidth(HERO_TITLE_SAMPLE, MaterialTheme.typography.bodyMedium) * HERO_TITLE_AT
         (cols downTo 1).firstOrNull { (feedWidth - GameDealsCustomTheme.spacing.medium * (it + 1)) / it >= titleRoom } ?: 1
@@ -503,6 +504,8 @@ private fun HomeFeed(
                         isWaitlisted = deal.gameID in waitlistIds,
                         isCollected = deal.gameID in collectionIds,
                         isRare = LocalRowSignals.current.isRare(deal.gameID, deal.savings.roundToInt()),
+                        // Large text: a single column of cards has room to show the whole title.
+                        titleMaxLines = if (heroCols == 1) 3 else 1,
                         modifier = cellModifier,
                     )
                 }
@@ -1035,7 +1038,7 @@ private val SECTION_BAR_WIDTH = 12.dp
 private val SECTION_ACTION_PADDING = 24.dp
 private const val SECTION_TITLE_SAMPLE = "Featured"
 private const val HERO_TITLE_SAMPLE = "Red Dead Redemption"
-private const val HERO_TITLE_AT = 0.6f
+private const val HERO_TITLE_AT = 0.8f
 
 @Composable
 private fun HomeBundleRow(

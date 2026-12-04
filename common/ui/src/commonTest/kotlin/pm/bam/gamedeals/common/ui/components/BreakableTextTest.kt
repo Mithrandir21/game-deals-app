@@ -21,4 +21,14 @@ class BreakableTextTest {
         assertEquals("Green\u200BMan\u200BGames", softBreakLongWords("GreenManGames"))
         assertEquals("GreenManGam", softBreakLongWords("GreenManGam"))
     }
+
+    // A long name that fits a line of its own stays whole: "IsThereAny" / "Deal" splits only when it must.
+    @Test
+    fun a_long_word_that_fits_a_line_stays_whole() {
+        assertEquals("Connect your IsThereAnyDeal account", softBreakLongWords("Connect your IsThereAnyDeal account") { false })
+        assertEquals(
+            "Connect your Is\u200BThere\u200BAny\u200BDeal account",
+            softBreakLongWords("Connect your IsThereAnyDeal account") { it == "IsThereAnyDeal" },
+        )
+    }
 }

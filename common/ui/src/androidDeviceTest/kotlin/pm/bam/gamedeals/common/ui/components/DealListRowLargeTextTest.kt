@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -73,6 +78,19 @@ class DealListRowLargeTextTest {
     fun the_check_catches_a_word_split_mid_way() {
         composeTestRule.setContent {
             GameDealsTheme { ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(48.dp)) { Text("Waitlisted") } } }
+        }
+
+        assertFailsWith<IllegalStateException> { composeTestRule.assertTextFits() }
+    }
+
+    @Test
+    fun the_check_catches_text_running_off_its_card() {
+        composeTestRule.setContent {
+            GameDealsTheme {
+                Box(Modifier.width(48.dp).clipToBounds().semantics { contentDescription = "Card" }) {
+                    Text("Waitlisted", softWrap = false, modifier = Modifier.wrapContentWidth(align = Alignment.Start, unbounded = true))
+                }
+            }
         }
 
         assertFailsWith<IllegalStateException> { composeTestRule.assertTextFits() }

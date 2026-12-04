@@ -2,6 +2,7 @@ package pm.bam.gamedeals.common.ui.deal
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.width
@@ -134,6 +135,22 @@ class GamePeekSheetTest {
 
     @Test
     fun at_200_percent_text_on_the_narrowest_width_the_sheet_fits() {
+        showLongStoreNames(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH)
+
+        composeTestRule.onNodeWithText(labels.goToDeal).assertExists()
+        composeTestRule.assertTextFits()
+    }
+
+    // iPhone check of 1.8.0: on a wider phone the rows didn't stack, and "WinGameStore" split into "WinGameStor" / "e".
+    @Test
+    fun at_large_text_on_a_wider_phone_long_store_names_stay_whole() {
+        showLongStoreNames(fontScale = 1.8f, width = 375.dp)
+
+        composeTestRule.onNodeWithText("WinGameStore").assertExists()
+        composeTestRule.assertTextFits()
+    }
+
+    private fun showLongStoreNames(fontScale: Float, width: Dp) {
         val repository = object : GameSignalsRepository {
             override suspend fun getSignals(gameIds: Collection<String>) = emptyMap<String, GameSignals>()
         }
@@ -142,14 +159,15 @@ class GamePeekSheetTest {
             otherStores = persistentListOf(
                 StoreDealPair(store = PreviewStore.copy(storeID = 7, storeName = "GreenManGaming"), deal = otherDeal()),
                 StoreDealPair(store = PreviewStore.copy(storeID = 8, storeName = "WinGameStore"), deal = otherDeal()),
+                StoreDealPair(store = PreviewStore.copy(storeID = 9, storeName = "GamesPlanet FR"), deal = otherDeal()),
             ),
         )
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
                 CompositionLocalProvider(LocalGameSignals provides repository) {
-                    ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
-                        Box(Modifier.width(LARGE_TEXT_WIDTH).verticalScroll(rememberScrollState())) {
+                    ProvideTextScale(fontScale) {
+                        Box(Modifier.width(width).verticalScroll(rememberScrollState())) {
                             GamePeekContent(
                                 data = wide, isWaitlisted = false, isCollected = false, isIgnored = false,
                                 onShare = onShare, onToggleWaitlist = onToggleWaitlist, onToggleCollection = onToggleCollection,
@@ -160,9 +178,6 @@ class GamePeekSheetTest {
                 }
             }
         }
-
-        composeTestRule.onNodeWithText(labels.goToDeal).assertExists()
-        composeTestRule.assertTextFits()
     }
 
     @Test

@@ -1,7 +1,8 @@
 package pm.bam.gamedeals.common.ui.deal
 
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
-import androidx.compose.ui.text.style.TextOverflow
+import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
+import pm.bam.gamedeals.common.ui.components.BreakableText
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -434,10 +435,18 @@ private fun PeekBody(
             }
         }
 
-        // Large text: store rows stack once a typical store name would get too little room beside its price.
-        val storeNameRoom = rememberTextWidth(STORE_NAME_SAMPLE, LocalTextStyle.current)
-        val storePriceRoom = rememberTextWidth(PRICE_SAMPLE, LocalTextStyle.current)
-        val storesStacked = bodyWidth - GameDealsCustomTheme.spacing.large * 2 - 28.dp - storePriceRoom - GameDealsCustomTheme.spacing.medium * 3 < storeNameRoom * STORE_NAME_AT
+        // Large text: store rows stack once the longest store name here wouldn't fit on one line beside its price
+        // (a name squeezed beside the price split mid-word, "WinGameStor" / "e").
+        val storeNameRoom = rememberWidestTextWidth(data.otherStores.map { it.store.storeName }, LocalTextStyle.current)
+        val storePriceRoom = rememberWidestTextWidth(data.otherStores.map { it.deal.priceDenominated } + PRICE_SAMPLE, LocalTextStyle.current)
+        val hasLetter = data.otherStores.any { dealLowFlag(it.deal.isNewHistoricalLow, it.deal.isLowestEver, it.deal.isStoreLow) != null }
+        val letterRoom = if (hasLetter) {
+            rememberTextWidth("N", MaterialTheme.typography.labelMedium) + GameDealsCustomTheme.spacing.small * 2 + GameDealsCustomTheme.spacing.medium
+        } else {
+            0.dp
+        }
+        val storesStacked = bodyWidth - GameDealsCustomTheme.spacing.large * 2 - 28.dp - storePriceRoom - letterRoom -
+            GameDealsCustomTheme.spacing.medium * 2 < storeNameRoom
         if (data.otherStores.isNotEmpty()) {
             Text(text = stringResource(Res.string.game_peek_other_stores_label), style = MaterialTheme.typography.titleSmall)
             data.otherStores.forEach { pair ->
@@ -468,7 +477,7 @@ private fun PeekBody(
                     if (storesStacked) {
                         // Large text: the name gets the full width, the letter and price go under it.
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = pair.store.storeName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            BreakableText(text = pair.store.storeName)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium)) {
                                 LowPriceLetter(dealLowFlag(pair.deal.isNewHistoricalLow, pair.deal.isLowestEver, pair.deal.isStoreLow))
                                 Text(text = pair.deal.priceDenominated, maxLines = 1, softWrap = false)
@@ -600,11 +609,9 @@ private fun GamePeekSheet_Upcoming_Preview() {
 }
 
 private const val TITLE_SAMPLE = "Red Dead Redemption"
-private const val STORE_NAME_SAMPLE = "GreenManGaming"
 private const val PRICE_SAMPLE = "$59.99"
 /** The header is already narrow at normal size (about ten characters a line), so it stacks only below half the sample. */
 private const val HEADER_STACK_AT = 0.5f
-private const val STORE_NAME_AT = 0.7f
 private val PEEK_THUMB_WIDTH = 96.dp
 private val PEEK_ACTIONS_WIDTH = 144.dp
 

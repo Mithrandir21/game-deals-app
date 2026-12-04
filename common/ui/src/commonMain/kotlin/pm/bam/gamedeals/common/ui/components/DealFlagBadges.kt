@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -155,6 +157,7 @@ fun VoucherBadge(
  * small shadow so the chips stay readable over bright art). One letter at most ([dealLowFlag]).
  * Renders nothing when there is nothing to show.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DealBadgeCluster(
     discountPercent: Int,
@@ -169,11 +172,7 @@ fun DealBadgeCluster(
     val lowFlag = dealLowFlag(isNewHistoricalLow = isNewHistoricalLow, isLowestEver = isLowestEver, isStoreLow = isStoreLow)
     if (discountPercent <= 0 && !hasVoucher && lowFlag == null && !isRare) return
     val chip = if (onArt) Modifier.shadow(elevation = 2.dp, shape = MaterialTheme.shapes.small) else Modifier
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (onArt) GameDealsCustomTheme.spacing.small else GameDealsCustomTheme.spacing.extraSmall),
-    ) {
+    val chips: @Composable () -> Unit = {
         if (isRare) RareBadge(chip)
         if (hasVoucher) VoucherBadge(chip)
         DiscountBadge(discountPercent = discountPercent, modifier = chip)
@@ -183,6 +182,21 @@ fun DealBadgeCluster(
             DealLowFlag.STORE_LOW -> StoreLowBadge(chip)
             null -> Unit
         }
+    }
+    if (onArt) {
+        // On art the chips wrap onto a second line rather than run off the card's edge (large text).
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+            verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) { chips() }
+    } else {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+        ) { chips() }
     }
 }
 
