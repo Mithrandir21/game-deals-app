@@ -1,5 +1,8 @@
 package pm.bam.gamedeals.common.ui.components
 
+import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import pm.bam.gamedeals.common.ui.layout.scaledMaxLines
 import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -92,13 +95,22 @@ fun RecentlyViewedCarousel(
                 Text(stringResource(CommonRes.string.recently_viewed_clear))
             }
         }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = GameDealsCustomTheme.spacing.large),
-            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
-        ) {
-            items(games, key = { it.gameId }) { game ->
-                RecentlyViewedTile(game = game, onOpen = { onOpen(game) }, onRemove = { pendingRemoval = game })
+        // Large text: tiles widen until the longest word in their titles fits a line, so captions never split a word
+        // ("PRAGMA" / "TA" on iPhone); at most most of the screen. Unchanged at normal size.
+        val widestWord = rememberWidestTextWidth(
+            remember(games) { games.flatMap { it.title.split(' ') }.distinct() },
+            MaterialTheme.typography.bodySmall,
+        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val tileWidth = maxOf(TILE_WIDTH, widestWord).coerceAtMost(maxWidth * MAX_TILE_SHARE)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = GameDealsCustomTheme.spacing.large),
+                horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+            ) {
+                items(games, key = { it.gameId }) { game ->
+                    RecentlyViewedTile(game = game, width = tileWidth, onOpen = { onOpen(game) }, onRemove = { pendingRemoval = game })
+                }
             }
         }
     }
@@ -124,12 +136,12 @@ fun RecentlyViewedCarousel(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentlyViewedTile(game: RecentlyViewedGame, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun RecentlyViewedTile(game: RecentlyViewedGame, width: Dp, onOpen: () -> Unit, onRemove: () -> Unit) {
     val openCd = stringResource(CommonRes.string.recently_viewed_open_cd, game.title)
     val removeCd = stringResource(CommonRes.string.recently_viewed_remove_cd, game.title)
     Column(
         modifier = Modifier
-            .width(110.dp)
+            .width(width)
             // Tap opens the game; long-press removes this one entry from the history.
             .combinedClickable(
                 role = Role.Button,
@@ -172,3 +184,9 @@ private fun RecentlyViewedTile(game: RecentlyViewedGame, onOpen: () -> Unit, onR
 
 // Portrait cover ratio (matches typical boxart); width-driven so tiles line up in the row.
 private const val GAME_COVER_ASPECT_RATIO = 3f / 4f
+
+/** A tile's width at normal text size. */
+private val TILE_WIDTH = 110.dp
+
+/** The most of the screen's width a tile may take when large text widens it. */
+private const val MAX_TILE_SHARE = 0.6f
