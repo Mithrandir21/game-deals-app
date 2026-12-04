@@ -4,6 +4,7 @@ import pm.bam.gamedeals.testing.largetext.assertTextFits
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import pm.bam.gamedeals.common.ui.layout.ProvideWindowWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
@@ -202,5 +203,7 @@ class AccountScreenTest {
 @Composable
 private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
     if (!on) return content()
-    ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
+    ProvideWindowWidth(LARGE_TEXT_WIDTH) {
+        ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
+    }
 }

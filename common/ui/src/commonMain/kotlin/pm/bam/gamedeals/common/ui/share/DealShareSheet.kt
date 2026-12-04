@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.share
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,7 +145,7 @@ fun DealShareSheet(sharer: DealSharer) {
 
     // Open fully, so the Share button shows without dragging; the column scrolls on short screens.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = { sharer.pending = null }, sheetState = sheetState, containerColor = sheetColor) {
+    ModalBottomSheet(onDismissRequest = { sharer.pending = null }, sheetState = sheetState, containerColor = sheetColor) { KeepAppTextScale {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -199,7 +200,7 @@ fun DealShareSheet(sharer: DealSharer) {
                 )
             }
         }
-    }
+    }}
 }
 
 /**

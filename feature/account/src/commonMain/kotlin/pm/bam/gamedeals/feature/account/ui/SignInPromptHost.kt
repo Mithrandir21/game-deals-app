@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import pm.bam.gamedeals.common.ui.components.BreakableText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -72,7 +74,7 @@ private fun SignInPromptSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    ) { KeepAppTextScale {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -105,7 +107,7 @@ private fun SignInPromptSheet(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    BreakableText(stringResource(Res.string.account_sign_in))
+                    BreakableText(stringResource(Res.string.account_sign_in), textAlign = TextAlign.Center)
                 }
             }
             TextButton(
@@ -116,5 +118,5 @@ private fun SignInPromptSheet(
                 Text(stringResource(Res.string.account_signin_prompt_dismiss))
             }
         }
-    }
+    }}
 }

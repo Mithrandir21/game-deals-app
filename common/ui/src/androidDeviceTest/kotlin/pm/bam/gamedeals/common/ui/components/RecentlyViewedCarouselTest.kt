@@ -1,5 +1,10 @@
 package pm.bam.gamedeals.common.ui.components
 
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
@@ -58,6 +63,37 @@ class RecentlyViewedCarouselTest {
 
         composeTestRule.onNodeWithText("Clear").assertIsDisplayed()
         composeTestRule.assertTextFits()
+    }
+
+    // iPhone spot-check of 1.8.1: at large text the 110 dp tiles split caption words ("PRAGMA" / "TA", "Expeditio" /
+    // "n"). The caption is hidden from screen readers (the tile reads the title), so the check measures each word
+    // against the tiles' shared width instead.
+    @Test
+    fun at200PercentTextEveryCaptionWordFitsItsTile() {
+        val games = listOf(
+            RecentlyViewedGame(gameId = "1", title = "Clair Obscur: Expedition 33", boxart = null),
+            RecentlyViewedGame(gameId = "2", title = "PRAGMATA", boxart = null),
+            RecentlyViewedGame(gameId = "3", title = "Antiquities", boxart = null),
+        )
+        lateinit var measurer: TextMeasurer
+        lateinit var captionStyle: TextStyle
+        composeTestRule.setContent {
+            GameDealsTheme {
+                ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                    measurer = rememberTextMeasurer()
+                    captionStyle = MaterialTheme.typography.bodySmall
+                    Box(Modifier.width(LARGE_TEXT_WIDTH)) {
+                        RecentlyViewedCarousel(games = persistentListOf(*games.toTypedArray()), onOpen = {}, onRemove = {}, onClearAll = {})
+                    }
+                }
+            }
+        }
+
+        val tileWidth = composeTestRule.onNodeWithContentDescription(games.first().title, substring = true).fetchSemanticsNode().size.width
+        games.flatMap { it.title.split(' ') }.forEach { word ->
+            val wordWidth = measurer.measure(word, captionStyle, maxLines = 1, softWrap = false).size.width
+            assertTrue("\"$word\" ($wordWidth px) doesn't fit a $tileWidth px tile", wordWidth <= tileWidth)
+        }
     }
 
     @Test

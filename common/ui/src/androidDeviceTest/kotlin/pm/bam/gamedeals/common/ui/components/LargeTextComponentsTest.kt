@@ -26,6 +26,14 @@ import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.testing.largetext.assertTextFits
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.text.TextLayoutResult
+import kotlin.test.assertEquals
+import pm.bam.gamedeals.testing.largetext.assertNotShortened
 
 // Large text and zoom: shared pieces stay readable at 200% text on the narrowest width, and at normal size.
 class LargeTextComponentsTest {
@@ -72,6 +80,67 @@ class LargeTextComponentsTest {
     fun a_switch_row_fits_at_200_percent_text() {
         show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) { SwitchRow() }
         composeTestRule.onNodeWithText("Background alerts").assertIsDisplayed()
+        composeTestRule.assertTextFits()
+    }
+
+    @Composable
+    private fun Shell(selected: TopLevelDestination) {
+        GameDealsAppShell(
+            selectedTab = selected,
+            showTopBar = false,
+            showBottomBar = true,
+            onSelectTab = {},
+            activeSearchQuery = null,
+            onSearchSubmit = {},
+            onSearchClosed = {},
+            showNotifications = false,
+            notificationUnreadCount = 0,
+            onOpenNotifications = {},
+            content = { Text("Content") },
+        )
+    }
+
+    // iPhone check of 1.8.0: tab names ended in "…" ("Giveaw…", "Acco…").
+    @Test
+    fun at_200_percent_text_the_current_tab_shows_its_whole_name() {
+        show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) { Shell(TopLevelDestination.GIVEAWAYS) }
+        composeTestRule.assertNotShortened("Giveaways")
+        composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun at_150_percent_text_every_shown_tab_name_is_whole() {
+        show(1.5f, 375.dp) { Shell(TopLevelDestination.ACCOUNT) }
+        composeTestRule.assertNotShortened("Account")
+        listOf("Home", "Deals", "Giveaways").forEach { name ->
+            if (composeTestRule.onAllNodesWithText(name, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
+                composeTestRule.assertNotShortened(name)
+            }
+        }
+        composeTestRule.assertTextFits()
+    }
+
+    // iPhone check of 1.8.0: "Connect your IsThereAnyDeal account" split the name as "IsThereAny" / "Deal".
+    @Test
+    fun at_200_percent_text_a_long_name_that_fits_a_line_stays_whole() {
+        val text = "Connect your IsThereAnyDeal account"
+        show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) {
+            BreakableText(text, style = MaterialTheme.typography.labelLarge)
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNode(hasText(text) or hasContentDescription(text)).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        // The drawn name, with any break points added inside it.
+        val name = Regex("Is\u200B?There\u200B?Any\u200B?Deal").find(layout.layoutInput.text.text)!!.range
+        assertEquals(layout.getLineForOffset(name.first), layout.getLineForOffset(name.last), "the name is split across lines")
+    }
+
+    // iPhone re-check of 1.8.1: the game page's store cards cut names with "…" ("GreenManGa…") at large text.
+    @Test
+    fun at_200_percent_text_a_fitted_name_is_never_cut_short() {
+        show(LARGE_TEXT_FONT_SCALE, 120.dp) { FitText("GreenManGaming") }
+        composeTestRule.assertNotShortened("GreenManGaming")
         composeTestRule.assertTextFits()
     }
 

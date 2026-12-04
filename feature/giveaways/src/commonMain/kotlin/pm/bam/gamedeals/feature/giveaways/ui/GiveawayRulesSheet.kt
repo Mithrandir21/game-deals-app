@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.giveaways.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,9 +69,9 @@ internal fun GiveawayRulesSheet(
             onDismissRequest = { onDismiss() },
             sheetState = modalBottomSheetState,
             dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
+        ) { KeepAppTextScale {
             GiveawayRulesContent()
-        }
+        }}
     }
 }
 

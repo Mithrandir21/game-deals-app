@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.bundles.ui
 
+import pm.bam.gamedeals.common.ui.layout.scaledMaxLines
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.TextStyle
@@ -72,6 +73,7 @@ import pm.bam.gamedeals.logging.analytics.AnalyticsEvents
 import pm.bam.gamedeals.common.ui.SingleEventEffect
 import pm.bam.gamedeals.common.ui.a11y.politeLiveRegion
 import pm.bam.gamedeals.common.ui.components.DealBadgeCluster
+import pm.bam.gamedeals.common.ui.components.BreakableText
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
@@ -404,9 +406,12 @@ private fun BundleGameRow(
 ) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.small)) {
-            // Large text: with too little room beside the picture, the title and prices go under it.
-            val stacked = maxWidth - GAME_PICTURE_WIDTH - GameDealsCustomTheme.spacing.medium <
-                rememberTextWidth(GAME_TITLE_SAMPLE, MaterialTheme.typography.bodyLarge) * GAME_TITLE_AT
+            // Large text: with too little room beside the picture for a typical title, or for the shop's name on a line
+            // of its own, the title and prices go under it (on iPhone the name split as "Green" / "ManGaming").
+            val besideRoom = maxWidth - GAME_PICTURE_WIDTH - GameDealsCustomTheme.spacing.medium
+            val shopRoom = rememberTextWidth(price?.bestShopName.orEmpty(), MaterialTheme.typography.bodyMedium)
+            val stacked = besideRoom < rememberTextWidth(GAME_TITLE_SAMPLE, MaterialTheme.typography.bodyLarge) * GAME_TITLE_AT ||
+                besideRoom < shopRoom
             val picture: @Composable () -> Unit = {
                 AsyncImage(
                     model = game.artwork.thumbnail,
@@ -423,7 +428,7 @@ private fun BundleGameRow(
                     Text(
                         text = game.title,
                         style = MaterialTheme.typography.bodyLarge,
-                        maxLines = if (stacked) 3 else 2,
+                        maxLines = scaledMaxLines(if (stacked) 3 else 2),
                         overflow = TextOverflow.Ellipsis,
                     )
                     BundleGamePriceLines(price)
@@ -462,7 +467,8 @@ private fun BundleGamePriceLines(price: BundleGamePrice?) {
         itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
     ) {
-        Text(
+        // Keeps the shop's name whole: with large text on iPhone it split as "GreenManGamin" / "g".
+        BreakableText(
             text = price.bestShopName?.let { stringResource(Res.string.bundle_detail_price_at, bestPrice, it) } ?: bestPrice,
             style = MaterialTheme.typography.bodyMedium,
         )

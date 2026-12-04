@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.deals.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
@@ -1105,7 +1106,7 @@ private fun DealsFilterSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
+    ) { KeepAppTextScale {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1277,7 +1278,7 @@ private fun DealsFilterSheet(
                 onCheckedChange = onSetDrmFree,
             )
         }
-    }
+    }}
 }
 
 @Composable

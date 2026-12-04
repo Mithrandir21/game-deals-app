@@ -38,6 +38,27 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIViewController
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplication
+import platform.UIKit.UIContentSizeCategoryAccessibilityExtraExtraExtraLarge
+import platform.UIKit.UIContentSizeCategoryAccessibilityExtraExtraLarge
+import platform.UIKit.UIContentSizeCategoryAccessibilityExtraLarge
+import platform.UIKit.UIContentSizeCategoryAccessibilityLarge
+import platform.UIKit.UIContentSizeCategoryAccessibilityMedium
+import platform.UIKit.UIContentSizeCategoryDidChangeNotification
+import platform.UIKit.UIContentSizeCategoryExtraExtraExtraLarge
+import platform.UIKit.UIContentSizeCategoryExtraExtraLarge
+import platform.UIKit.UIContentSizeCategoryExtraLarge
+import platform.UIKit.UIContentSizeCategoryExtraSmall
+import platform.UIKit.UIContentSizeCategoryMedium
+import platform.UIKit.UIContentSizeCategorySmall
+import pm.bam.gamedeals.common.ui.layout.IosTextSize
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import pm.bam.gamedeals.common.ui.layout.LocalAppTextScale
 import pm.bam.gamedeals.common.di.commonIosModule
 import pm.bam.gamedeals.common.di.commonModule
 import pm.bam.gamedeals.common.imaging.appCoilLogger
@@ -362,6 +383,7 @@ private fun App() {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
     GameDealsTheme(darkTheme = darkTheme) {
+        ProvideIosTextSize {
         CompositionLocalProvider(
             LocalPlatformActions provides rememberPlatformActions(),
             LocalGameSignals provides koinInject(),
@@ -379,7 +401,43 @@ private fun App() {
             AppUpdateHost()
             RefreshFeatureSwitchesOnStart()
         }
+        }
     }
+}
+
+/**
+ * Large text: shows the app's text at iPhone's own sizes (see [IosTextSize]), and follows a change to the setting
+ * while the app is open. The framework's default grew text only about 1.5 times at AX2, and only after a relaunch.
+ */
+@Composable
+private fun ProvideIosTextSize(content: @Composable () -> Unit) {
+    var category by remember { mutableStateOf(UIApplication.sharedApplication.preferredContentSizeCategory) }
+    DisposableEffect(Unit) {
+        val observer = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = UIContentSizeCategoryDidChangeNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ -> category = UIApplication.sharedApplication.preferredContentSizeCategory }
+        onDispose { NSNotificationCenter.defaultCenter.removeObserver(observer) }
+    }
+    val scale = iosTextSizeOf(category).fontScale
+    // Sheets, dialogs and menus open in a layer of their own that takes the system's scale back; they re-apply this.
+    CompositionLocalProvider(LocalAppTextScale provides scale) { ProvideTextScale(scale, content) }
+}
+
+private fun iosTextSizeOf(category: String?): IosTextSize = when (category) {
+    UIContentSizeCategoryExtraSmall -> IosTextSize.ExtraSmall
+    UIContentSizeCategorySmall -> IosTextSize.Small
+    UIContentSizeCategoryMedium -> IosTextSize.Medium
+    UIContentSizeCategoryExtraLarge -> IosTextSize.ExtraLarge
+    UIContentSizeCategoryExtraExtraLarge -> IosTextSize.ExtraExtraLarge
+    UIContentSizeCategoryExtraExtraExtraLarge -> IosTextSize.ExtraExtraExtraLarge
+    UIContentSizeCategoryAccessibilityMedium -> IosTextSize.AccessibilityMedium
+    UIContentSizeCategoryAccessibilityLarge -> IosTextSize.AccessibilityLarge
+    UIContentSizeCategoryAccessibilityExtraLarge -> IosTextSize.AccessibilityExtraLarge
+    UIContentSizeCategoryAccessibilityExtraExtraLarge -> IosTextSize.AccessibilityExtraExtraLarge
+    UIContentSizeCategoryAccessibilityExtraExtraExtraLarge -> IosTextSize.AccessibilityExtraExtraExtraLarge
+    else -> IosTextSize.Large
 }
 
 @Composable

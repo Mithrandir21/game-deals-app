@@ -1,13 +1,20 @@
 package pm.bam.gamedeals.common.ui.layout
 
+import kotlin.math.ceil
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 
 /**
  * Large text and zoom: the width [sample] takes in [style] at the user's current text size. Components compare it
@@ -24,9 +31,60 @@ fun rememberTextWidth(sample: String, style: TextStyle): Dp {
     }
 }
 
-/** Shows [content] at [fontScale] times the user's text size, for previews and screen tests of large text. */
+/**
+ * [lines] at normal text size, growing with the user's text size so about as much of a title still shows (two lines
+ * become four at 200%). For titles capped at a few lines, which large text otherwise cut short with "…".
+ */
+@Composable
+fun scaledMaxLines(lines: Int): Int = ceil(lines * LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt()
+
+/** The width the widest of [samples] takes in [style] at the user's current text size; zero for none. */
+@Composable
+fun rememberWidestTextWidth(samples: List<String>, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 8)
+    val density = LocalDensity.current
+    return remember(samples, style, density) {
+        with(density) {
+            samples.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }?.toDp() ?: 0.dp
+        }
+    }
+}
+
+/** Shows [content] with text at [fontScale] (replacing the user's text size): previews, tests, and iPhone's own sizes. */
 @Composable
 fun ProvideTextScale(fontScale: Float, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), content = content)
+}
+
+/**
+ * Shows [content] as if the window were [width] wide, for previews and screen tests of large text and zoom: screens
+ * that size themselves from the window (rather than their own box) then lay out as on the narrowest phone.
+ */
+@Composable
+fun ProvideWindowWidth(width: Dp, content: @Composable () -> Unit) {
+    val window = LocalWindowInfo.current
+    val widthPx = with(LocalDensity.current) { width.roundToPx() }
+    val narrow = remember(window, widthPx, width) {
+        object : WindowInfo {
+            override val isWindowFocused: Boolean get() = window.isWindowFocused
+            override val containerSize: IntSize get() = IntSize(widthPx, window.containerSize.height)
+            override val containerDpSize: DpSize get() = DpSize(width, window.containerDpSize.height)
+        }
+    }
+    CompositionLocalProvider(LocalWindowInfo provides narrow, content = content)
+}
+
+/** The text scale the app sets itself (iPhone, see [IosTextSize]), or null where the platform's own applies (Android). */
+val LocalAppTextScale = compositionLocalOf<Float?> { null }
+
+/**
+ * Re-applies the app's own text scale ([LocalAppTextScale]) inside a bottom sheet, dialog or menu. On iPhone those
+ * open in a layer of their own that takes the system's scale back (about 1.5x at AX2 instead of the app's 2x), and
+ * don't follow a change while open. Does nothing on Android.
+ */
+@Composable
+fun KeepAppTextScale(content: @Composable () -> Unit) {
+    val scale = LocalAppTextScale.current
+    if (scale == null) content() else ProvideTextScale(scale, content)
 }

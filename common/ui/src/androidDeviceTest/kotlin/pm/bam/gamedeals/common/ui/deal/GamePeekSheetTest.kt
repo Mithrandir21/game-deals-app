@@ -2,6 +2,14 @@ package pm.bam.gamedeals.common.ui.deal
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import kotlin.test.assertEquals
+import pm.bam.gamedeals.common.ui.layout.LocalAppTextScale
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.width
@@ -103,6 +111,7 @@ class GamePeekSheetTest {
         data: GamePeekSheetData,
         snackbarHostState: SnackbarHostState? = null,
         signals: Map<String, GameSignals> = emptyMap(),
+        appTextScale: Float? = null,
     ) {
         val repository = object : GameSignalsRepository {
             override suspend fun getSignals(gameIds: Collection<String>) = signals.filterKeys { it in gameIds }
@@ -110,7 +119,7 @@ class GamePeekSheetTest {
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
-                CompositionLocalProvider(LocalGameSignals provides repository) {
+                CompositionLocalProvider(LocalGameSignals provides repository, LocalAppTextScale provides appTextScale) {
                 GamePeekSheet(
                     snackbarHostState = snackbarHostState,
                     data = data,
@@ -134,6 +143,22 @@ class GamePeekSheetTest {
 
     @Test
     fun at_200_percent_text_on_the_narrowest_width_the_sheet_fits() {
+        showLongStoreNames(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH)
+
+        composeTestRule.onNodeWithText(labels.goToDeal).assertExists()
+        composeTestRule.assertTextFits()
+    }
+
+    // iPhone check of 1.8.0: on a wider phone the rows didn't stack, and "WinGameStore" split into "WinGameStor" / "e".
+    @Test
+    fun at_large_text_on_a_wider_phone_long_store_names_stay_whole() {
+        showLongStoreNames(fontScale = 1.8f, width = 375.dp)
+
+        composeTestRule.onNodeWithText("WinGameStore").assertExists()
+        composeTestRule.assertTextFits()
+    }
+
+    private fun showLongStoreNames(fontScale: Float, width: Dp) {
         val repository = object : GameSignalsRepository {
             override suspend fun getSignals(gameIds: Collection<String>) = emptyMap<String, GameSignals>()
         }
@@ -142,14 +167,15 @@ class GamePeekSheetTest {
             otherStores = persistentListOf(
                 StoreDealPair(store = PreviewStore.copy(storeID = 7, storeName = "GreenManGaming"), deal = otherDeal()),
                 StoreDealPair(store = PreviewStore.copy(storeID = 8, storeName = "WinGameStore"), deal = otherDeal()),
+                StoreDealPair(store = PreviewStore.copy(storeID = 9, storeName = "GamesPlanet FR"), deal = otherDeal()),
             ),
         )
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
                 CompositionLocalProvider(LocalGameSignals provides repository) {
-                    ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
-                        Box(Modifier.width(LARGE_TEXT_WIDTH).verticalScroll(rememberScrollState())) {
+                    ProvideTextScale(fontScale) {
+                        Box(Modifier.width(width).verticalScroll(rememberScrollState())) {
                             GamePeekContent(
                                 data = wide, isWaitlisted = false, isCollected = false, isIgnored = false,
                                 onShare = onShare, onToggleWaitlist = onToggleWaitlist, onToggleCollection = onToggleCollection,
@@ -160,9 +186,30 @@ class GamePeekSheetTest {
                 }
             }
         }
+    }
 
-        composeTestRule.onNodeWithText(labels.goToDeal).assertExists()
+    // iPhone re-check of 1.8.1: the app sets its own text size there, and sheets opened at the system's size instead
+    // (their window brings its own). The sheet's text must use the app's size.
+    // iPhone re-check of 1.8.1: at normal size the header's best price split the store, "at Gree" / "nManGaming".
+    @Test
+    fun at_normal_size_the_headers_store_name_keeps_whole_words() {
+        setContent(dataState.copy(bestDeal = StoreDealPair(store = PreviewStore.copy(storeName = "GreenManGaming"), deal = bestDeal())))
+
+        // The name may carry break points when it can't fit a line (then its description reads it as written).
+        composeTestRule.onAllNodes(
+            hasText("GreenManGaming", substring = true) or hasContentDescription("GreenManGaming", substring = true),
+            useUnmergedTree = true,
+        ).onFirst().assertExists()
         composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun the_sheet_keeps_the_apps_own_text_size() {
+        setContent(dataState, appTextScale = 2f)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText(GAME_NAME).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertEquals(2f, layouts.single().layoutInput.density.fontScale)
     }
 
     @Test

@@ -2,6 +2,8 @@
 
 package pm.bam.gamedeals.feature.giveaways.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
+import pm.bam.gamedeals.common.ui.layout.scaledMaxLines
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -496,9 +498,10 @@ private fun GiveawayCard(
             Text(
                 text = titleText,
                 style = MaterialTheme.typography.titleMedium,
-                // Always reserve two lines so a 1-line and a 2-line title take the same vertical space.
+                // Always reserve two lines so a 1-line and a 2-line title take the same vertical space; with large
+                // text a title may take more lines rather than end in "…" sooner.
                 minLines = 2,
-                maxLines = 2,
+                maxLines = scaledMaxLines(2),
                 overflow = TextOverflow.Ellipsis,
             )
             giveaway.worthDenominated?.let {
@@ -635,9 +638,9 @@ private fun GiveawayFilters(
             onDismissRequest = { onDismiss() },
             sheetState = modalBottomSheetState,
             dragHandle = { BottomSheetDefaults.DragHandle() }
-        ) {
+        ) { KeepAppTextScale {
             Filters(existingParameters, onPlatformSelection, onTypeSelection, onSortBySelection)
-        }
+        }}
     }
 }
 

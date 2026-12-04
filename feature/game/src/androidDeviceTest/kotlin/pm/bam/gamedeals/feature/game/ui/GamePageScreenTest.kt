@@ -8,6 +8,7 @@ import pm.bam.gamedeals.testing.largetext.assertTextFits
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import pm.bam.gamedeals.common.ui.layout.ProvideWindowWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import org.jetbrains.compose.resources.stringResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -142,8 +144,12 @@ class GamePageScreenTest {
         val layouts = mutableListOf<TextLayoutResult>()
         composeTestRule.onNodeWithText("GreenManGaming", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(1, layouts.single().lineCount)
-        assertFalse("the name is cut short", layouts.single().hasVisualOverflow)
+        val layout = layouts.single()
+        assertEquals(1, layout.lineCount)
+        // Cut short = ended in "…" or drawn past its box. (The layout's own overflow flag reports a few pixels of
+        // overflow for a shrunk font even when the drawn line fits, so the drawn line is measured instead.)
+        assertFalse("the name is cut short", layout.isLineEllipsized(0))
+        assertTrue("the name is cut short", layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width + 1f)
     }
 
     private fun setLargeTextContent() {
@@ -159,9 +165,11 @@ class GamePageScreenTest {
             labels = Labels.load()
             KoinApplication(application = { modules(module { single<Analytics> { mockk(relaxed = true) } }) }) {
                 GameDealsTheme {
-                    ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
-                        Box(Modifier.width(LARGE_TEXT_WIDTH).height(LARGE_TEXT_HEIGHT)) {
-                            GamePageScreen(onBack = onBack, goToWeb = { _, _ -> }, onSearchDealsByTitle = onSearchByTitle, viewModel = viewModel)
+                    ProvideWindowWidth(LARGE_TEXT_WIDTH) {
+                        ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                            Box(Modifier.width(LARGE_TEXT_WIDTH).height(LARGE_TEXT_HEIGHT)) {
+                                GamePageScreen(onBack = onBack, goToWeb = { _, _ -> }, onSearchDealsByTitle = onSearchByTitle, viewModel = viewModel)
+                            }
                         }
                     }
                 }

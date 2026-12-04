@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -188,7 +189,7 @@ private fun MarkAllReadAction(enabled: Boolean, onMarkAllRead: () -> Unit) {
     IconButton(onClick = { expanded = true }) {
         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(Res.string.account_notifications_more_actions))
     }
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { KeepAppTextScale {
         DropdownMenuItem(
             text = { Text(stringResource(Res.string.account_notifications_mark_all_read)) },
             enabled = enabled,
@@ -197,7 +198,7 @@ private fun MarkAllReadAction(enabled: Boolean, onMarkAllRead: () -> Unit) {
                 onMarkAllRead()
             },
         )
-    }
+    }}
 }
 
 @Composable

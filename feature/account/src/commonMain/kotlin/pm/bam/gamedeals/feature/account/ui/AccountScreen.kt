@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -334,7 +335,7 @@ private fun SignInCard(loggingIn: Boolean, onLogin: () -> Unit) {
                 CircularProgressIndicator()
             } else {
                 Button(onClick = onLogin, modifier = Modifier.align(Alignment.End)) {
-                    BreakableText(stringResource(Res.string.account_sign_in))
+                    BreakableText(stringResource(Res.string.account_sign_in), textAlign = TextAlign.Center)
                 }
             }
         }

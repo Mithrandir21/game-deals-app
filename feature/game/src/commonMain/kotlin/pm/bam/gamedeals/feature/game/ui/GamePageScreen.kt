@@ -2,6 +2,7 @@
 
 package pm.bam.gamedeals.feature.game.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
@@ -108,6 +108,7 @@ import pm.bam.gamedeals.common.ui.adaptive.readableSideMargin
 import pm.bam.gamedeals.common.ui.components.DiscountBadge
 import pm.bam.gamedeals.common.ui.components.PriceBlock
 import pm.bam.gamedeals.common.ui.components.StoreIcon
+import pm.bam.gamedeals.common.ui.components.FitText
 import pm.bam.gamedeals.common.ui.share.DealShareSheet
 import pm.bam.gamedeals.common.ui.share.rememberDealSharer
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
@@ -415,7 +416,7 @@ private fun GamePageContent(
                                     contentDescription = stringResource(Res.string.game_screen_more_actions),
                                 )
                             }
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) { KeepAppTextScale {
                                 if (compactBar) {
                                     DropdownMenuItem(
                                         text = { Text(collectionLabel) },
@@ -457,7 +458,7 @@ private fun GamePageContent(
                                         if (hasIdentity) onToggleIgnore() else explainNoIdentity()
                                     },
                                 )
-                            }
+                            }}
                         }
                     },
                 )
@@ -809,16 +810,13 @@ private fun HeroBuyBox(
             val details: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
                     StoreIcon(storeName = store.storeName, iconUrl = store.iconUrl, iconSize = GameDealsCustomTheme.spacing.large, contentDescription = null)
-                    // One line, shrinking a little and then shortening if it must, never breaking the store's name
-                    // mid-word (the card's description reads it whole).
-                    val storeSize = MaterialTheme.typography.bodyMedium.fontSize
-                    Text(
+                    // One line, shrinking a little if it must; with large text it wraps, never breaking the store's name
+                    // mid-word.
+                    FitText(
                         text = storeLine,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = TextAutoSize.StepBased(minFontSize = storeSize * 0.7f, maxFontSize = storeSize),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
                 buyBox.quality?.let { BuyBoxQuality(it) }

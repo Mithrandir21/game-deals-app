@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.devices
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -253,7 +254,7 @@ fun MyDevicesSheet(onDismiss: () -> Unit) {
     val feature = LocalDeviceFeature.current
     var selected by remember { mutableStateOf(feature.myDevices) }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss) { KeepAppTextScale {
         Column(
             modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.large).padding(bottom = GameDealsCustomTheme.spacing.large),
             verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
@@ -270,7 +271,7 @@ fun MyDevicesSheet(onDismiss: () -> Unit) {
                 }
             }
         }
-    }
+    }}
 }
 
 /** What the Deals tab's "works on my devices" switch does to a list right now. */

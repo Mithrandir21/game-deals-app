@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,7 +51,7 @@ internal fun ThemePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    ) { KeepAppTextScale {
         Text(
             text = stringResource(Res.string.account_theme_picker_title),
             style = MaterialTheme.typography.titleMedium,
@@ -66,7 +67,7 @@ internal fun ThemePickerSheet(
                 onClick = { onSelect(mode) },
             )
         }
-    }
+    }}
 }
 
 @Composable

@@ -55,6 +55,9 @@ import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
  * Accessibility: the art + info form a single clickable node carrying the caller's localized
  * [contentDescription], extended with the badge suffixes ([gameStateContentSuffix]). The info below
  * the art uses the building blocks' themed colours (like [DealListRow]).
+ *
+ * The title takes one line by default, so cards side by side stay level; a single column of cards (large text) can
+ * pass a higher [titleMaxLines].
  */
 @Composable
 fun DealHeroTile(
@@ -67,6 +70,7 @@ fun DealHeroTile(
     isWaitlisted: Boolean = false,
     isCollected: Boolean = false,
     isRare: Boolean = false,
+    titleMaxLines: Int = 1,
 ) {
     // The flag badges (new-low / store-low / voucher) are visual-only on this merged node, so append
     // their spoken equivalents to the tile's content description, keeping each badge and its TalkBack
@@ -126,7 +130,7 @@ fun DealHeroTile(
                     Text(
                         text = deal.title,
                         style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
+                        maxLines = titleMaxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                     PriceBlock(

@@ -1,7 +1,9 @@
 package pm.bam.gamedeals.common.ui.shell
 
-import androidx.compose.ui.platform.LocalWindowInfo
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -218,7 +219,7 @@ fun GameDealsAppShell(
                                 DropdownMenu(
                                     expanded = overflowExpanded,
                                     onDismissRequest = { overflowExpanded = false },
-                                ) {
+                                ) { KeepAppTextScale {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(Res.string.app_shell_overflow_stores)) },
                                         onClick = {
@@ -226,7 +227,7 @@ fun GameDealsAppShell(
                                             onBrowseStores()
                                         },
                                     )
-                                }
+                                }}
                             }
                         }
                     },
@@ -234,7 +235,23 @@ fun GameDealsAppShell(
             }
         },
         bottomBar = {
-            if (showBottomBar) {
+            if (showBottomBar) BoxWithConstraints {
+                // Large text: labels shrink a little to fit their share of the bar. When even that isn't enough, only
+                // the current tab shows its label (a standard Material pattern), shrunk to fit but never below 70% of
+                // normal size; screen readers still read every tab's name. Measured here rather than left to automatic
+                // sizing, which let labels end in "…" ("Giveaw…") on iPhone.
+                val tabs = TopLevelDestination.entries
+                val labelStyle = MaterialTheme.typography.labelMedium
+                val labels = tabs.map { stringResource(it.label) }
+                val widestLabel = rememberWidestTextWidth(labels, labelStyle)
+                val selectedLabel = rememberTextWidth(selectedTab?.let { stringResource(it.label) } ?: "", labelStyle)
+                val labelRoom = (maxWidth - NAV_ITEM_SPACING * (tabs.size - 1)) / tabs.size - NAV_LABEL_PADDING
+                val showAllLabels = widestLabel * NAV_LABEL_MIN_SHRINK <= labelRoom
+                val labelScale = if (showAllLabels) {
+                    minOf(1f, labelRoom / widestLabel)
+                } else {
+                    minOf(1f, maxOf(labelRoom / selectedLabel, NAV_LABEL_MIN_SHRINK / LocalDensity.current.fontScale))
+                }
                 NavigationBar(
                     // Mirror the top bar's collapse: 0 = fully shown, +height = slid off the bottom.
                     modifier = Modifier
@@ -243,12 +260,6 @@ fun GameDealsAppShell(
                             translationY = bottomBarHeightPx * topScrollBehavior.state.collapsedFraction
                         }
                 ) {
-                    // Large text: when even the shrunk labels can't fit their share of the bar, only the current tab
-                    // shows its label (a standard Material pattern); screen readers still read every tab's name.
-                    val tabs = TopLevelDestination.entries
-                    val widestLabel = tabs.maxOf { rememberTextWidth(stringResource(it.label), MaterialTheme.typography.labelMedium) }
-                    val barWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-                    val showAllLabels = widestLabel * NAV_LABEL_MIN_SHRINK <= barWidth / tabs.size - NAV_LABEL_PADDING
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             alwaysShowLabel = showAllLabels,
@@ -260,15 +271,15 @@ fun GameDealsAppShell(
                             icon = {
                                 Icon(tab.icon, contentDescription = if (!showAllLabels && selectedTab != tab) stringResource(tab.label) else null)
                             },
-                            // One line, shrinking a little if it must: with a large display size or the largest text,
-                            // "Giveaways" and "Account" otherwise broke mid-word onto a second line.
+                            // One line, at the size worked out above: a label too long for its item broke mid-word
+                            // onto a second line ("Giveaways", "Account") or ended in "…".
                             label = {
-                                val labelSize = MaterialTheme.typography.labelMedium.fontSize
                                 Text(
                                     text = stringResource(tab.label),
+                                    style = labelStyle.copy(fontSize = labelStyle.fontSize * labelScale),
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = labelSize * 0.7f, maxFontSize = labelSize),
                                 )
                             },
                         )
@@ -406,4 +417,7 @@ fun TabSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier)
 
 /** The bar's labels shrink to this share of their size before only the current tab keeps its label. */
 private const val NAV_LABEL_MIN_SHRINK = 0.7f
-private val NAV_LABEL_PADDING = 8.dp
+/** Material's gap between bottom-bar items. */
+private val NAV_ITEM_SPACING = 8.dp
+/** A margin each side of a bottom-bar label, so it never touches the next item. */
+private val NAV_LABEL_PADDING = 4.dp

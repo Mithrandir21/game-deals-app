@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.onboarding.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import pm.bam.gamedeals.common.ui.components.BreakableText
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -683,7 +684,7 @@ internal fun SignInSlide(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
-                    BreakableText(stringResource(Res.string.onboarding_signin_action))
+                    BreakableText(stringResource(Res.string.onboarding_signin_action), textAlign = TextAlign.Center)
                 }
             }
             Spacer(modifier = Modifier.size(GameDealsCustomTheme.spacing.small))
@@ -705,7 +706,7 @@ internal fun OnboardingRegionPicker(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    ) { KeepAppTextScale {
         Text(
             text = stringResource(Res.string.onboarding_region_picker_title),
             style = MaterialTheme.typography.titleMedium,
@@ -745,7 +746,7 @@ internal fun OnboardingRegionPicker(
                 }
             }
         }
-    }
+    }}
 }
 
 /** A region's flag: Europe's id "EU" has a flag of its own, and "Rest of world" gets a globe. */
