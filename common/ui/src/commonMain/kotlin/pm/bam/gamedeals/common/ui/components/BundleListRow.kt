@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.components
 
+import pm.bam.gamedeals.common.ui.layout.scaledMaxLines
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -75,7 +76,7 @@ fun BundleListRow(
             Text(
                 text = bundle.title,
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
+                maxLines = scaledMaxLines(2),
                 overflow = TextOverflow.Ellipsis,
             )
             BundleArtStrip(

@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.components
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,18 +105,18 @@ fun RecentlyViewedCarousel(
     pendingRemoval?.let { game ->
         AlertDialog(
             onDismissRequest = { pendingRemoval = null },
-            title = { Text(stringResource(CommonRes.string.recently_viewed_remove_confirm_title)) },
-            text = { Text(stringResource(CommonRes.string.recently_viewed_remove_confirm_message, game.title)) },
-            confirmButton = {
+            title = { KeepAppTextScale { Text(stringResource(CommonRes.string.recently_viewed_remove_confirm_title)) }},
+            text = { KeepAppTextScale { Text(stringResource(CommonRes.string.recently_viewed_remove_confirm_message, game.title)) }},
+            confirmButton = { KeepAppTextScale {
                 TextButton(onClick = { onRemove(game); pendingRemoval = null }) {
                     Text(stringResource(CommonRes.string.recently_viewed_remove_confirm_action))
                 }
-            },
-            dismissButton = {
+            }},
+            dismissButton = { KeepAppTextScale {
                 TextButton(onClick = { pendingRemoval = null }) {
                     Text(stringResource(CommonRes.string.recently_viewed_remove_cancel))
                 }
-            },
+            }},
         )
     }
 }

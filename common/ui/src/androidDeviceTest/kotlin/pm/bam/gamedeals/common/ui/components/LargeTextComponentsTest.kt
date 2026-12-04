@@ -136,6 +136,14 @@ class LargeTextComponentsTest {
         assertEquals(layout.getLineForOffset(name.first), layout.getLineForOffset(name.last), "the name is split across lines")
     }
 
+    // iPhone re-check of 1.8.1: the game page's store cards cut names with "…" ("GreenManGa…") at large text.
+    @Test
+    fun at_200_percent_text_a_fitted_name_is_never_cut_short() {
+        show(LARGE_TEXT_FONT_SCALE, 120.dp) { FitText("GreenManGaming") }
+        composeTestRule.assertNotShortened("GreenManGaming")
+        composeTestRule.assertTextFits()
+    }
+
     @Test
     fun at_200_percent_text_every_tab_keeps_a_name() {
         show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) {

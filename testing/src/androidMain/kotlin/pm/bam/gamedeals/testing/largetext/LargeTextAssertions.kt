@@ -6,7 +6,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -33,7 +34,8 @@ fun SemanticsNodeInteractionsProvider.assertTextFits() {
 
 /** Fails when the text [text] is shown cut short with "…" (for labels that must be read whole, such as tab names). */
 fun SemanticsNodeInteractionsProvider.assertNotShortened(text: String) {
-    val node = onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text))), useUnmergedTree = true)
+    // By its text, or by its description where long names got break points (BreakableText).
+    val node = onAllNodes(hasText(text) or hasContentDescription(text), useUnmergedTree = true)
         .fetchSemanticsNodes().firstOrNull() ?: error("No text \"$text\" on screen")
     val layouts = mutableListOf<TextLayoutResult>()
     node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)

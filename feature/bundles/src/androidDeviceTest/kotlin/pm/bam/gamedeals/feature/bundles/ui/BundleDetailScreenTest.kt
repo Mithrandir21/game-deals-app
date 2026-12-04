@@ -96,6 +96,25 @@ class BundleDetailScreenTest {
         composeTestRule.assertTextFits()
     }
 
+    // iPhone re-check of 1.8.1: a game's best price split the shop's name, "£6.40 at GreenManGamin" / "g".
+    @Test
+    fun at_200_percent_text_a_long_shop_name_stays_whole() {
+        val price = BundleGamePrice(
+            gameId = GAME_ID,
+            bestShopName = "GreenManGaming",
+            bestPriceValue = 6.40,
+            bestPriceDenominated = "$6.40",
+            bestCutPercent = 60,
+            bestRegularDenominated = "$15.99",
+            historicalLowValue = 6.40,
+            historicalLowDenominated = "$6.40",
+        )
+        setContent(BundleDetailScreenData.Data(bundle = bundle, prices = persistentMapOf(GAME_ID to price)), largeText = true)
+
+        composeTestRule.onNodeWithText("GreenManGaming", substring = true).assertExists()
+        composeTestRule.assertTextFits()
+    }
+
     @Test
     fun dataStateRendersTitleAndGetBundleCta() {
         setContent(BundleDetailScreenData.Data(bundle = bundle))

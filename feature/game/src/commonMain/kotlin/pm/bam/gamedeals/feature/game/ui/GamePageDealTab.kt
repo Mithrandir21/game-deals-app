@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -44,12 +43,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 import pm.bam.gamedeals.common.ui.components.StoreIcon
+import pm.bam.gamedeals.common.ui.components.FitText
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Bundle
@@ -233,16 +232,9 @@ private fun StoreGameDealRow(
                 rememberTextWidth(PRICE_SAMPLE, LocalTextStyle.current) + spacing.medium * 4
             val stacked = maxWidth - spacing.large - SHARE_BUTTON - pricesRoom < nameRoom * STORE_NAME_AT
             val name: @Composable (Modifier) -> Unit = { nameModifier ->
-                // One line, shrinking a little if it must: on a Galaxy A16 at normal text size "GreenManGaming" broke
-                // mid-word onto a second line. The row's description still reads the whole name.
-                val nameSize = LocalTextStyle.current.fontSize
-                Text(
-                    modifier = nameModifier.padding(horizontal = spacing.medium),
-                    text = store.storeName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = nameSize * 0.7f, maxFontSize = nameSize),
-                )
+                // One line, shrinking a little if it must (on a Galaxy A16 at normal text size "GreenManGaming" broke
+                // mid-word onto a second line); with large text it wraps, keeping the name whole where it fits.
+                FitText(text = store.storeName, modifier = nameModifier.padding(horizontal = spacing.medium))
             }
             val prices: @Composable () -> Unit = {
                 Text(

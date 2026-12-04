@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,7 +53,7 @@ internal fun WaitlistShareSheet(
     val max = ShareLinks.MAX_WISHLIST_GAMES
     val full = picked.size >= max
     val noDeal = stringResource(Res.string.account_waitlist_no_deal)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { KeepAppTextScale {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -108,5 +109,5 @@ internal fun WaitlistShareSheet(
                 Text(stringResource(Res.string.waitlist_share_button))
             }
         }
-    }
+    }}
 }

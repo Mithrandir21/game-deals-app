@@ -1,7 +1,9 @@
 package pm.bam.gamedeals.common.ui.layout
 
+import kotlin.math.ceil
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -28,6 +30,13 @@ fun rememberTextWidth(sample: String, style: TextStyle): Dp {
         with(density) { measurer.measure(sample, style, maxLines = 1, softWrap = false).size.width.toDp() }
     }
 }
+
+/**
+ * [lines] at normal text size, growing with the user's text size so about as much of a title still shows (two lines
+ * become four at 200%). For titles capped at a few lines, which large text otherwise cut short with "…".
+ */
+@Composable
+fun scaledMaxLines(lines: Int): Int = ceil(lines * LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt()
 
 /** The width the widest of [samples] takes in [style] at the user's current text size; zero for none. */
 @Composable
@@ -64,4 +73,18 @@ fun ProvideWindowWidth(width: Dp, content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalWindowInfo provides narrow, content = content)
+}
+
+/** The text scale the app sets itself (iPhone, see [IosTextSize]), or null where the platform's own applies (Android). */
+val LocalAppTextScale = compositionLocalOf<Float?> { null }
+
+/**
+ * Re-applies the app's own text scale ([LocalAppTextScale]) inside a bottom sheet, dialog or menu. On iPhone those
+ * open in a layer of their own that takes the system's scale back (about 1.5x at AX2 instead of the app's 2x), and
+ * don't follow a change while open. Does nothing on Android.
+ */
+@Composable
+fun KeepAppTextScale(content: @Composable () -> Unit) {
+    val scale = LocalAppTextScale.current
+    if (scale == null) content() else ProvideTextScale(scale, content)
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 
@@ -20,7 +21,12 @@ import androidx.compose.ui.unit.Constraints
  * large-text test check.
  */
 @Composable
-fun BreakableText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) {
+fun BreakableText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    textAlign: TextAlign = TextAlign.Unspecified,
+) {
     BoxWithConstraints(modifier) {
         val measurer = rememberTextMeasurer(cacheSize = 4)
         val density = LocalDensity.current
@@ -30,7 +36,12 @@ fun BreakableText(text: String, modifier: Modifier = Modifier, style: TextStyle 
             else softBreakLongWords(text) { word -> measurer.measure(word, style, maxLines = 1, softWrap = false).size.width > lineWidth }
         }
         // Only when break points were added: screen readers get the name as written.
-        Text(text = shown, style = style, modifier = if (shown != text) Modifier.semantics { contentDescription = text } else Modifier)
+        Text(
+            text = shown,
+            style = style,
+            textAlign = textAlign,
+            modifier = if (shown != text) Modifier.semantics { contentDescription = text } else Modifier,
+        )
     }
 }
 

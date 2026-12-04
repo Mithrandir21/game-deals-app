@@ -2,6 +2,7 @@
 
 package pm.bam.gamedeals.feature.game.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,8 +80,8 @@ internal fun NoteEditDialog(initial: String, onDismiss: () -> Unit, onConfirm: (
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.game_screen_note_dialog_title)) },
-        text = {
+        title = { KeepAppTextScale { Text(stringResource(Res.string.game_screen_note_dialog_title)) }},
+        text = { KeepAppTextScale {
             OutlinedTextField(
                 modifier = Modifier.fillMaxWidth(),
                 value = text,
@@ -88,9 +89,9 @@ internal fun NoteEditDialog(initial: String, onDismiss: () -> Unit, onConfirm: (
                 label = { Text(stringResource(Res.string.game_screen_note_dialog_label)) },
                 placeholder = { Text(stringResource(Res.string.game_screen_note_dialog_placeholder)) },
             )
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(text, openedWith) }) { Text(stringResource(Res.string.game_screen_note_dialog_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.game_screen_note_dialog_cancel)) } },
+        }},
+        confirmButton = { KeepAppTextScale { TextButton(onClick = { onConfirm(text, openedWith) }) { Text(stringResource(Res.string.game_screen_note_dialog_save)) } }},
+        dismissButton = { KeepAppTextScale { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.game_screen_note_dialog_cancel)) } }},
     )
 }
 
@@ -103,7 +104,7 @@ internal fun CandidatePickerSheet(
     onRetry: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, dragHandle = { BottomSheetDefaults.DragHandle() }) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, dragHandle = { BottomSheetDefaults.DragHandle() }) { KeepAppTextScale {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.large, vertical = GameDealsCustomTheme.spacing.medium),
             verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
@@ -143,7 +144,7 @@ internal fun CandidatePickerSheet(
                 TextButton(onClick = onDismiss) { Text(stringResource(Res.string.game_details_title_match_picker_close)) }
             }
         }
-    }
+    }}
 }
 
 

@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -351,7 +352,7 @@ private fun <T> SortMenu(
                 contentDescription = stringResource(Res.string.account_list_sort),
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { KeepAppTextScale {
             options.forEach { (value, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },
@@ -364,7 +365,7 @@ private fun <T> SortMenu(
                     },
                 )
             }
-        }
+        }}
     }
 }
 

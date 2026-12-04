@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.appupdate.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,19 +63,19 @@ internal fun AppUpdateDialog(
             dismissOnBackPress = !blocking,
             dismissOnClickOutside = !blocking,
         ),
-        title = { Text(stringResource(Res.string.app_update_title)) },
-        text = {
+        title = { KeepAppTextScale { Text(stringResource(Res.string.app_update_title)) }},
+        text = { KeepAppTextScale {
             Text(
                 stringResource(
                     if (blocking) Res.string.app_update_body_blocking else Res.string.app_update_body_optional
                 )
             )
-        },
-        confirmButton = {
+        }},
+        confirmButton = { KeepAppTextScale {
             // Deliberately does not dismiss: the user comes back to the prompt until they have actually
             // updated, and on the blocking variant there is nothing to dismiss to.
             TextButton(onClick = onUpdate) { Text(stringResource(Res.string.app_update_action_update)) }
-        },
+        }},
         dismissButton = if (blocking) {
             null
         } else {

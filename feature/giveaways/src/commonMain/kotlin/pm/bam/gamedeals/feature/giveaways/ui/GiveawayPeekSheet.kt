@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.feature.giveaways.ui
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -75,14 +76,14 @@ internal fun GiveawayPeekSheet(
             onDismissRequest = { onDismiss() },
             sheetState = modalBottomSheetState,
             dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
+        ) { KeepAppTextScale {
             GiveawayPeekContent(
                 giveaway = giveaway,
                 endDateMillis = endDateMillis,
                 goToWeb = goToWeb,
                 onShowRules = onShowRules,
             )
-        }
+        }}
     }
 }
 

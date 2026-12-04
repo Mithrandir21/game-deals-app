@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.deal
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
 import pm.bam.gamedeals.common.ui.components.BreakableText
@@ -154,7 +155,7 @@ fun GamePeekSheet(
             onDismissRequest = { onDismiss() },
             sheetState = modalBottomSheetState,
             dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
+        ) { KeepAppTextScale {
             Box {
                 // Scrolls: with a large display size and text, the note and the other stores can be taller than the screen.
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -162,7 +163,7 @@ fun GamePeekSheet(
                 }
                 snackbarHostState?.let { SnackbarHost(hostState = it, modifier = Modifier.align(Alignment.BottomCenter)) }
             }
-        }
+        }}
     }
 }
 
@@ -225,7 +226,8 @@ fun GamePeekContent(
                 Column(modifier = titleModifier) {
                     Text(text = data.gameName, style = MaterialTheme.typography.titleMedium)
                     if (subtitle.isNotEmpty()) {
-                        Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Keeps the store's name whole: at normal size on iPhone it split as "Gree" / "nManGaming".
+                        BreakableText(text = subtitle, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
                     }
                 }
             }
@@ -255,7 +257,7 @@ fun GamePeekContent(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(imageVector = Icons.Filled.MoreVert, contentDescription = stringResource(Res.string.game_peek_more_actions))
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) { KeepAppTextScale {
                         DropdownMenuItem(
                             text = { Text(stringResource(Res.string.deal_share_label)) },
                             leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
@@ -280,7 +282,7 @@ fun GamePeekContent(
                                 onToggleIgnore(data.gameId)
                             },
                         )
-                    }
+                    }}
                 }
             }
             if (stacked) {

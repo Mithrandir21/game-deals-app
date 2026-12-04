@@ -58,6 +58,7 @@ import platform.UIKit.UIContentSizeCategoryMedium
 import platform.UIKit.UIContentSizeCategorySmall
 import pm.bam.gamedeals.common.ui.layout.IosTextSize
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import pm.bam.gamedeals.common.ui.layout.LocalAppTextScale
 import pm.bam.gamedeals.common.di.commonIosModule
 import pm.bam.gamedeals.common.di.commonModule
 import pm.bam.gamedeals.common.imaging.appCoilLogger
@@ -419,7 +420,9 @@ private fun ProvideIosTextSize(content: @Composable () -> Unit) {
         ) { _ -> category = UIApplication.sharedApplication.preferredContentSizeCategory }
         onDispose { NSNotificationCenter.defaultCenter.removeObserver(observer) }
     }
-    ProvideTextScale(iosTextSizeOf(category).fontScale, content)
+    val scale = iosTextSizeOf(category).fontScale
+    // Sheets, dialogs and menus open in a layer of their own that takes the system's scale back; they re-apply this.
+    CompositionLocalProvider(LocalAppTextScale provides scale) { ProvideTextScale(scale, content) }
 }
 
 private fun iosTextSizeOf(category: String?): IosTextSize = when (category) {

@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.shell
 
+import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -218,7 +219,7 @@ fun GameDealsAppShell(
                                 DropdownMenu(
                                     expanded = overflowExpanded,
                                     onDismissRequest = { overflowExpanded = false },
-                                ) {
+                                ) { KeepAppTextScale {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(Res.string.app_shell_overflow_stores)) },
                                         onClick = {
@@ -226,7 +227,7 @@ fun GameDealsAppShell(
                                             onBrowseStores()
                                         },
                                     )
-                                }
+                                }}
                             }
                         }
                     },

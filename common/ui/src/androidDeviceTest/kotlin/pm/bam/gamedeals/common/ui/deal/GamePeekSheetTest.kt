@@ -2,6 +2,10 @@ package pm.bam.gamedeals.common.ui.deal
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import kotlin.test.assertEquals
+import pm.bam.gamedeals.common.ui.layout.LocalAppTextScale
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -104,6 +108,7 @@ class GamePeekSheetTest {
         data: GamePeekSheetData,
         snackbarHostState: SnackbarHostState? = null,
         signals: Map<String, GameSignals> = emptyMap(),
+        appTextScale: Float? = null,
     ) {
         val repository = object : GameSignalsRepository {
             override suspend fun getSignals(gameIds: Collection<String>) = signals.filterKeys { it in gameIds }
@@ -111,7 +116,7 @@ class GamePeekSheetTest {
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
-                CompositionLocalProvider(LocalGameSignals provides repository) {
+                CompositionLocalProvider(LocalGameSignals provides repository, LocalAppTextScale provides appTextScale) {
                 GamePeekSheet(
                     snackbarHostState = snackbarHostState,
                     data = data,
@@ -178,6 +183,26 @@ class GamePeekSheetTest {
                 }
             }
         }
+    }
+
+    // iPhone re-check of 1.8.1: the app sets its own text size there, and sheets opened at the system's size instead
+    // (their window brings its own). The sheet's text must use the app's size.
+    // iPhone re-check of 1.8.1: at normal size the header's best price split the store, "at Gree" / "nManGaming".
+    @Test
+    fun at_normal_size_the_headers_store_name_keeps_whole_words() {
+        setContent(dataState.copy(bestDeal = StoreDealPair(store = PreviewStore.copy(storeName = "GreenManGaming"), deal = bestDeal())))
+
+        composeTestRule.onNodeWithText("GreenManGaming", substring = true).assertExists()
+        composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun the_sheet_keeps_the_apps_own_text_size() {
+        setContent(dataState, appTextScale = 2f)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText(GAME_NAME).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertEquals(2f, layouts.single().layoutInput.density.fontScale)
     }
 
     @Test
