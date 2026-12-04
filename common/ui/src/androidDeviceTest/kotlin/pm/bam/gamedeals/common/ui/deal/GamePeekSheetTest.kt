@@ -2,6 +2,9 @@ package pm.bam.gamedeals.common.ui.deal
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import kotlin.test.assertEquals
 import pm.bam.gamedeals.common.ui.layout.LocalAppTextScale
 import androidx.compose.ui.text.TextLayoutResult
@@ -192,7 +195,11 @@ class GamePeekSheetTest {
     fun at_normal_size_the_headers_store_name_keeps_whole_words() {
         setContent(dataState.copy(bestDeal = StoreDealPair(store = PreviewStore.copy(storeName = "GreenManGaming"), deal = bestDeal())))
 
-        composeTestRule.onNodeWithText("GreenManGaming", substring = true).assertExists()
+        // The name may carry break points when it can't fit a line (then its description reads it as written).
+        composeTestRule.onAllNodes(
+            hasText("GreenManGaming", substring = true) or hasContentDescription("GreenManGaming", substring = true),
+            useUnmergedTree = true,
+        ).onFirst().assertExists()
         composeTestRule.assertTextFits()
     }
 

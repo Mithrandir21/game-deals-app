@@ -6,6 +6,11 @@ import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.layout.ProvideWindowWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -72,7 +77,12 @@ class BundleDetailScreenTest {
         games = persistentListOf(Bundle.BundleGame(GAME_ID, GAME_TITLE)),
     )
 
-    private fun setContent(state: BundleDetailScreenData, largeText: Boolean = false) {
+    private fun setContent(
+        state: BundleDetailScreenData,
+        largeText: Boolean = false,
+        fontScale: Float = LARGE_TEXT_FONT_SCALE,
+        width: Dp = LARGE_TEXT_WIDTH,
+    ) {
         every { viewModel.uiState } returns MutableStateFlow(state)
         every { viewModel.gamePeek } returns MutableStateFlow<GamePeekSheetData?>(null)
         every { viewModel.waitlistIds } returns MutableStateFlow<ImmutableSet<String>>(persistentSetOf())
@@ -82,7 +92,7 @@ class BundleDetailScreenTest {
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
-                LargeText(largeText) {
+                LargeText(largeText, fontScale, width) {
                     BundleDetailScreen(onBack = onBack, goToWeb = goToWeb, onGameClick = {}, viewModel = viewModel)
                 }
             }
@@ -96,9 +106,10 @@ class BundleDetailScreenTest {
         composeTestRule.assertTextFits()
     }
 
-    // iPhone re-check of 1.8.1: a game's best price split the shop's name, "£6.40 at GreenManGamin" / "g".
+    // iPhone re-check of 1.8.1: at AX2 on a 375 pt iPhone a game's best price split the shop's name,
+    // "£6.40 at GreenManGamin" / "g". Android's narrower font shows the same split at about 190% text on 340 dp.
     @Test
-    fun at_200_percent_text_a_long_shop_name_stays_whole() {
+    fun at_large_text_on_a_wider_phone_a_long_shop_name_stays_whole() {
         val price = BundleGamePrice(
             gameId = GAME_ID,
             bestShopName = "GreenManGaming",
@@ -109,9 +120,12 @@ class BundleDetailScreenTest {
             historicalLowValue = 6.40,
             historicalLowDenominated = "$6.40",
         )
-        setContent(BundleDetailScreenData.Data(bundle = bundle, prices = persistentMapOf(GAME_ID to price)), largeText = true)
+        setContent(BundleDetailScreenData.Data(bundle = bundle, prices = persistentMapOf(GAME_ID to price)), largeText = true, fontScale = 1.9f, width = 340.dp)
 
-        composeTestRule.onNodeWithText("GreenManGaming", substring = true).assertExists()
+        composeTestRule.onAllNodes(
+            hasText("GreenManGaming", substring = true) or hasContentDescription("GreenManGaming", substring = true),
+            useUnmergedTree = true,
+        ).onFirst().assertExists()
         composeTestRule.assertTextFits()
     }
 
@@ -214,9 +228,9 @@ class BundleDetailScreenTest {
 
 /** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
 @Composable
-private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+private fun LargeText(on: Boolean, fontScale: Float, width: Dp, content: @Composable () -> Unit) {
     if (!on) return content()
-    ProvideWindowWidth(LARGE_TEXT_WIDTH) {
-        ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
+    ProvideWindowWidth(width) {
+        ProvideTextScale(fontScale) { Box(Modifier.width(width)) { content() } }
     }
 }

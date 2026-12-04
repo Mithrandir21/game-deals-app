@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 
@@ -28,12 +29,15 @@ fun FitText(
     BoxWithConstraints(modifier) {
         val full = rememberTextWidth(text, shown)
         when {
-            maxWidth == Dp.Infinity || full <= maxWidth -> Text(text = text, style = shown, maxLines = 1, softWrap = false)
+            // Already sized to fit. The "…" mode only guards against rounding (a plain clip reported a false overflow
+            // a few pixels wide); a test fails if "…" ever shows.
+            maxWidth == Dp.Infinity || full <= maxWidth ->
+                Text(text = text, style = shown, maxLines = 1, overflow = TextOverflow.Ellipsis)
             shown.fontSize.isSp && full * minScale <= maxWidth -> Text(
                 text = text,
                 style = shown.copy(fontSize = shown.fontSize * (maxWidth / full * FIT_MARGIN)),
                 maxLines = 1,
-                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             else -> BreakableText(text = text, style = shown)
         }
