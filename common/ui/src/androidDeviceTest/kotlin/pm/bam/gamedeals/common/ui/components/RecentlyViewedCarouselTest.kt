@@ -1,13 +1,22 @@
 package pm.bam.gamedeals.common.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.RecentlyViewedGame
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.assertTextFits
 
 /**
  * Device UI coverage for [RecentlyViewedCarousel]. The carousel takes hoisted state + lambda callbacks,
@@ -25,17 +34,30 @@ class RecentlyViewedCarouselTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private fun setContent(games: List<RecentlyViewedGame>) {
+    private fun setContent(games: List<RecentlyViewedGame>, largeText: Boolean = false) {
         composeTestRule.setContent {
             GameDealsTheme {
-                RecentlyViewedCarousel(
-                    games = persistentListOf(*games.toTypedArray()),
-                    onOpen = {},
-                    onRemove = {},
-                    onClearAll = {},
-                )
+                ProvideTextScale(if (largeText) LARGE_TEXT_FONT_SCALE else 1f) {
+                    Box(if (largeText) Modifier.width(LARGE_TEXT_WIDTH) else Modifier) {
+                        RecentlyViewedCarousel(
+                            games = persistentListOf(*games.toTypedArray()),
+                            onOpen = {},
+                            onRemove = {},
+                            onClearAll = {},
+                        )
+                    }
+                }
             }
         }
+    }
+
+    // Large text and zoom: "Clear" moved under the title instead of breaking into "Clea" and "r".
+    @Test
+    fun at200PercentTextOnTheNarrowestWidthEveryWordFits() {
+        setContent(MIXED_TITLE_GAMES, largeText = true)
+
+        composeTestRule.onNodeWithText("Clear").assertIsDisplayed()
+        composeTestRule.assertTextFits()
     }
 
     @Test

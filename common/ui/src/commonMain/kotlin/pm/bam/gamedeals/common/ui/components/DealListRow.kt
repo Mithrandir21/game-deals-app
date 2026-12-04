@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,8 +65,9 @@ import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
  *
  * Large text and zoom: when the title would get room for fewer than about a dozen characters a line, the row
  * stacks. A smaller picture sits beside the text, the title gets the full text width, and the price and badges sit
- * under it. The review line drops, and on the tightest rows the store's name drops too (its icon stays). Chosen in
- * the large-text review on 2026-12-03.
+ * under it. The review line drops, and on the tightest rows the store's name drops too (its icon stays, at the
+ * badges' height on their line). Stacked rows get more space above and below. Chosen in the large-text reviews on
+ * 2026-12-03 and 2026-12-04.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -116,7 +118,8 @@ fun DealListRow(
         val clickModifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button) { onClick() }
-            .padding(vertical = spacing.small)
+            // Stacked rows are tall and dense, so they get more room above and below to keep games apart.
+            .padding(vertical = if (stacked) spacing.medium + spacing.small else spacing.small)
             .semantics(mergeDescendants = true) { this.contentDescription = rowContentDescription }
 
         val picture: @Composable (Modifier) -> Unit = { pictureModifier ->
@@ -208,11 +211,14 @@ fun DealListRow(
             }
         } else {
             // Stacked: the title gets the full text width, the badges and price sit on lines under it, and details
-            // drop in a fixed order (the review line first, then the store's name; its icon stays). The row's
-            // spoken description is unchanged.
+            // drop in a fixed order (the review line first, then the store's name; its icon stays, beside the badges).
+            // The row's spoken description is unchanged.
             val smallPictureWidth = spacing.rowThumbnailWidth * SMALL_PICTURE
             val textWidth = maxWidth - smallPictureWidth - spacing.small
             val showStoreName = textWidth >= titleRoom * STORE_NAME_AT
+            // Without its name, the store's icon is as tall as the pills and sits on their line.
+            val pillHeight = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() } +
+                spacing.extraSmall * 2
             val details: @Composable () -> Unit = {
                 Text(text = title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 FlowRow(
@@ -222,14 +228,11 @@ fun DealListRow(
                 ) {
                     price(Alignment.Start)
                     badges()
-                }
-                if (storeName != null) {
-                    if (showStoreName) {
-                        StoreLabel(storeName = storeName, iconUrl = storeIconUrl)
-                    } else {
-                        StoreIcon(storeName = storeName, iconUrl = storeIconUrl, contentDescription = null)
+                    if (storeName != null && !showStoreName) {
+                        StoreIcon(storeName = storeName, iconUrl = storeIconUrl, iconSize = pillHeight, contentDescription = null)
                     }
                 }
+                if (storeName != null && showStoreName) StoreLabel(storeName = storeName, iconUrl = storeIconUrl)
                 DeviceChipRow(deviceChips)
                 if (supportingText != null) SupportingText(supportingText)
             }

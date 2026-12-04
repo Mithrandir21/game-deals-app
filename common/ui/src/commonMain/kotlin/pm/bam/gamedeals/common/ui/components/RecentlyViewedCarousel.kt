@@ -4,8 +4,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,7 +57,7 @@ import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
  * the header "Clear" wipes the whole history. Renders nothing when [games] is empty, so callers can place
  * it unconditionally.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun RecentlyViewedCarousel(
     games: ImmutableList<RecentlyViewedGame>,
@@ -72,12 +73,13 @@ fun RecentlyViewedCarousel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
     ) {
-        Row(
+        // Large text: when the title and "Clear" don't fit on one line, "Clear" goes on the line under the title.
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = GameDealsCustomTheme.spacing.large),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(CommonRes.string.recently_viewed_title),
