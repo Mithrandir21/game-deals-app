@@ -1,5 +1,6 @@
 package pm.bam.gamedeals.common.ui.components
 
+import pm.bam.gamedeals.common.ui.layout.scaledMaxLines
 import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -157,10 +158,10 @@ private fun RecentlyViewedTile(game: RecentlyViewedGame, onOpen: () -> Unit, onR
         Text(
             text = game.title,
             style = MaterialTheme.typography.bodySmall,
-            // Always reserve two lines so a 1-line and a 2-line title take the same vertical space —
-            // otherwise the LazyRow's height changes as tiles scroll in and out.
-            minLines = 2,
-            maxLines = 2,
+            // Always reserve the same lines so a short and a long title take the same vertical space —
+            // otherwise the LazyRow's height changes as tiles scroll in and out. More lines with large text.
+            minLines = scaledMaxLines(2),
+            maxLines = scaledMaxLines(2),
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()

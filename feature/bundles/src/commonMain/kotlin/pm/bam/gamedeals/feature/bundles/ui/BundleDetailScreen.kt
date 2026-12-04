@@ -406,9 +406,12 @@ private fun BundleGameRow(
 ) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.small)) {
-            // Large text: with too little room beside the picture, the title and prices go under it.
-            val stacked = maxWidth - GAME_PICTURE_WIDTH - GameDealsCustomTheme.spacing.medium <
-                rememberTextWidth(GAME_TITLE_SAMPLE, MaterialTheme.typography.bodyLarge) * GAME_TITLE_AT
+            // Large text: with too little room beside the picture for a typical title, or for the shop's name on a line
+            // of its own, the title and prices go under it (on iPhone the name split as "Green" / "ManGaming").
+            val besideRoom = maxWidth - GAME_PICTURE_WIDTH - GameDealsCustomTheme.spacing.medium
+            val shopRoom = rememberTextWidth(price?.bestShopName.orEmpty(), MaterialTheme.typography.bodyMedium)
+            val stacked = besideRoom < rememberTextWidth(GAME_TITLE_SAMPLE, MaterialTheme.typography.bodyLarge) * GAME_TITLE_AT ||
+                besideRoom < shopRoom
             val picture: @Composable () -> Unit = {
                 AsyncImage(
                     model = game.artwork.thumbnail,

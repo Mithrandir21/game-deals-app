@@ -6,6 +6,10 @@ import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.layout.ProvideWindowWidth
 import androidx.compose.ui.Modifier
+import kotlin.test.assertEquals
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -122,11 +126,17 @@ class BundleDetailScreenTest {
         )
         setContent(BundleDetailScreenData.Data(bundle = bundle, prices = persistentMapOf(GAME_ID to price)), largeText = true, fontScale = 1.9f, width = 340.dp)
 
-        composeTestRule.onAllNodes(
+        val node = composeTestRule.onAllNodes(
             hasText("GreenManGaming", substring = true) or hasContentDescription("GreenManGaming", substring = true),
             useUnmergedTree = true,
-        ).onFirst().assertExists()
+        ).onFirst()
         composeTestRule.assertTextFits()
+        // Third iPhone check: whole, not even "Green" / "ManGaming": the row stacks so the name gets a full line.
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val name = Regex("Green\u200B?Man\u200B?Gaming").find(layout.layoutInput.text.text)!!.range
+        assertEquals(layout.getLineForOffset(name.first), layout.getLineForOffset(name.last), "the shop's name is split across lines")
     }
 
     @Test
