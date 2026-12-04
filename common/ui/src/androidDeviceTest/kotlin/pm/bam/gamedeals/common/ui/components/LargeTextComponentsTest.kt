@@ -29,9 +29,10 @@ import pm.bam.gamedeals.testing.largetext.assertTextFits
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.assertEquals
-import pm.bam.gamedeals.common.ui.PreviewDeal
 import pm.bam.gamedeals.testing.largetext.assertNotShortened
 
 // Large text and zoom: shared pieces stay readable at 200% text on the narrowest width, and at normal size.
@@ -127,32 +128,12 @@ class LargeTextComponentsTest {
             BreakableText(text, style = MaterialTheme.typography.labelLarge)
         }
         val layouts = mutableListOf<TextLayoutResult>()
-        composeTestRule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        composeTestRule.onNode(hasText(text) or hasContentDescription(text)).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val layout = layouts.single()
-        val start = layout.layoutInput.text.text.indexOf("IsThereAnyDeal")
-        assertEquals(layout.getLineForOffset(start), layout.getLineForOffset(start + "IsThereAnyDeal".length - 1), "the name is split across lines")
-    }
-
-    // iPhone check of 1.8.0: on two cards side by side, the badges ran off the card's edge.
-    @Test
-    fun at_150_percent_text_a_featured_cards_badges_stay_on_the_card() {
-        show(1.5f, 168.dp) {
-            DealHeroTile(
-                deal = PreviewDeal.copy(
-                    title = "Clair Obscur: Expedition 33",
-                    salePriceDenominated = "\$3.49",
-                    normalPriceDenominated = "\$49.99",
-                    savings = 93.0,
-                    isLowestEver = true,
-                ),
-                storeName = "GreenManGaming",
-                contentDescription = "Featured deal",
-                onClick = {},
-                isRare = true,
-            )
-        }
-        composeTestRule.onNodeWithText("Rare", useUnmergedTree = true).assertExists()
-        composeTestRule.assertTextFits()
+        // The drawn name, with any break points added inside it.
+        val name = Regex("Is\u200B?There\u200B?Any\u200B?Deal").find(layout.layoutInput.text.text)!!.range
+        assertEquals(layout.getLineForOffset(name.first), layout.getLineForOffset(name.last), "the name is split across lines")
     }
 
     @Test

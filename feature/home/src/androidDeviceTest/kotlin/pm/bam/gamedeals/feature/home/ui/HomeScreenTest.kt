@@ -6,6 +6,13 @@ import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.layout.ProvideWindowWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.onAllNodesWithText
+import pm.bam.gamedeals.common.ui.signals.LocalGameSignals
+import pm.bam.gamedeals.domain.models.GameSignals
+import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepository
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.activity.ComponentActivity
@@ -97,10 +104,14 @@ class HomeScreenTest {
         goToWeb: (String, String) -> Unit = { _, _ -> },
         onViewDealSwipe: () -> Unit = {},
         largeText: Boolean = false,
+        fontScale: Float = LARGE_TEXT_FONT_SCALE,
+        width: Dp = LARGE_TEXT_WIDTH,
+        signals: GameSignalsRepository? = null,
     ) {
         composeTestRule.setContent {
             labels = Labels.load()
-            LargeText(largeText) {
+            CompositionLocalProvider(LocalGameSignals provides (signals ?: LocalGameSignals.current)) {
+            LargeText(largeText, fontScale, width) {
             HomeScreen(
                 goToGame = goToGame,
                 goToGameByTitle = goToGameByTitle,
@@ -114,6 +125,7 @@ class HomeScreenTest {
                 yearInDealsEntry = yearInDealsEntry,
                 onViewDealSwipe = onViewDealSwipe,
             )
+            }
             }
         }
     }
@@ -153,6 +165,35 @@ class HomeScreenTest {
         )
 
         setupCompose(largeText = true)
+
+        composeTestRule.assertTextFits()
+    }
+
+    // iPhone check of 1.8.0: at the largest text on a 375 dp phone, Home kept two featured cards a row and their badges
+    // ran off the cards' edges.
+    @Test
+    fun at_190_percent_text_on_a_wider_phone_the_featured_cards_fit() {
+        val flagged = PreviewDeal.copy(savings = 93.0, hasVoucher = true, isLowestEver = true)
+        every { viewModel.uiState } returns MutableStateFlow(
+            HomeScreenData(
+                status = HomeScreenStatus.DATA,
+                featuredHero = persistentListOf(
+                    flagged.copy(dealID = "hero-1", title = "Clair Obscur: Expedition 33", gameID = "hero-g"),
+                    flagged.copy(dealID = "hero-2", title = "Red Dead Redemption 2", gameID = "hero-h"),
+                ),
+            )
+        )
+
+        // Both deals are also Rare: the badge that pushed the row past the card's edge.
+        val rare = object : GameSignalsRepository {
+            override suspend fun getSignals(gameIds: Collection<String>) =
+                gameIds.associateWith { GameSignals(gameId = it, updatedEpochMs = 0L, weeklyMaxCut = List(60) { 10 } + 93) }
+        }
+        setupCompose(largeText = true, fontScale = 1.9f, width = 375.dp, signals = rare)
+
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule.onAllNodesWithText("Rare", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
 
         composeTestRule.assertTextFits()
     }
@@ -301,11 +342,11 @@ class HomeScreenTest {
     }
 }
 
-/** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
+/** Large text and zoom: [content] at [fontScale] text in a window [width] wide when [on], unchanged otherwise. */
 @Composable
-private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+private fun LargeText(on: Boolean, fontScale: Float, width: Dp, content: @Composable () -> Unit) {
     if (!on) return content()
-    ProvideWindowWidth(LARGE_TEXT_WIDTH) {
-        ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
+    ProvideWindowWidth(width) {
+        ProvideTextScale(fontScale) { Box(Modifier.width(width)) { content() } }
     }
 }

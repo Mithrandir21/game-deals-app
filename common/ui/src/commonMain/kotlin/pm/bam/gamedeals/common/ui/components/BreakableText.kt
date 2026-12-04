@@ -7,9 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
@@ -17,7 +16,8 @@ import androidx.compose.ui.unit.Constraints
 /**
  * Large text and zoom: [text] whose long joined-up words (such as "IsThereAnyDeal") stay whole, moving to a line of
  * their own when needed. Only a word too wide for a whole line breaks, and then between its parts ("IsThereAny" /
- * "Deal") rather than at any letter. Only what's drawn changes; screen readers and tests get [text] exactly.
+ * "Deal") rather than at any letter. Screen readers read [text] as written; the drawn text stays visible to the
+ * large-text test check.
  */
 @Composable
 fun BreakableText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) {
@@ -29,7 +29,8 @@ fun BreakableText(text: String, modifier: Modifier = Modifier, style: TextStyle 
             if (lineWidth == Constraints.Infinity) text
             else softBreakLongWords(text) { word -> measurer.measure(word, style, maxLines = 1, softWrap = false).size.width > lineWidth }
         }
-        Text(text = shown, style = style, modifier = Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
+        // Only when break points were added: screen readers get the name as written.
+        Text(text = shown, style = style, modifier = if (shown != text) Modifier.semantics { contentDescription = text } else Modifier)
     }
 }
 

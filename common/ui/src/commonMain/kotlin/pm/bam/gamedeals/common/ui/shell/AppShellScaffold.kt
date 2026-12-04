@@ -236,7 +236,7 @@ fun GameDealsAppShell(
         bottomBar = {
             if (showBottomBar) BoxWithConstraints {
                 // Large text: labels shrink a little to fit their share of the bar. When even that isn't enough, only
-                // the current tab shows its label (a standard Material pattern), shrunk if needed but never below
+                // the current tab shows its label (a standard Material pattern), shrunk to fit but never below 70% of
                 // normal size; screen readers still read every tab's name. Measured here rather than left to automatic
                 // sizing, which let labels end in "…" ("Giveaw…") on iPhone.
                 val tabs = TopLevelDestination.entries
@@ -249,7 +249,7 @@ fun GameDealsAppShell(
                 val labelScale = if (showAllLabels) {
                     minOf(1f, labelRoom / widestLabel)
                 } else {
-                    minOf(1f, maxOf(labelRoom / selectedLabel, 1f / LocalDensity.current.fontScale))
+                    minOf(1f, maxOf(labelRoom / selectedLabel, NAV_LABEL_MIN_SHRINK / LocalDensity.current.fontScale))
                 }
                 NavigationBar(
                     // Mirror the top bar's collapse: 0 = fully shown, +height = slid off the bottom.
