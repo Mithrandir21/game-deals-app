@@ -10,6 +10,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import pm.bam.gamedeals.domain.models.DeviceRating
+import pm.bam.gamedeals.domain.models.DeviceRatings
 import pm.bam.gamedeals.domain.models.GameSignals
 import pm.bam.gamedeals.domain.models.GameSignalsBatch
 import pm.bam.gamedeals.domain.source.GameSignalsSource
@@ -63,6 +65,7 @@ internal data class RemoteGameSignals(
     @SerialName("developer") val developer: String? = null,
     @SerialName("releaseYear") val releaseYear: Int? = null,
     @SerialName("steamAppId") val steamAppId: Int? = null,
+    @SerialName("devices") val devices: RemoteDeviceRatings? = null,
 ) {
     fun toDomain(gameId: String) = GameSignals(
         gameId = gameId,
@@ -80,6 +83,27 @@ internal data class RemoteGameSignals(
         developer = developer,
         releaseYear = releaseYear,
         steamAppId = steamAppId,
+        devices = devices?.toDomain(),
+    )
+}
+
+/** Valve's codes per device (0 not tested, 1 Unsupported, 2 Playable/Compatible, 3 Verified); see device-ratings.mjs. */
+@Serializable
+internal data class RemoteDeviceRatings(
+    @SerialName("deck") val deck: Int = 0,
+    @SerialName("steamOs") val steamOs: Int = 0,
+    @SerialName("machine") val machine: Int = 0,
+    @SerialName("frame") val frame: Int = 0,
+    @SerialName("linux") val linux: Boolean = false,
+    @SerialName("baseGame") val baseGame: Boolean = false,
+) {
+    fun toDomain() = DeviceRatings(
+        deck = DeviceRating.fromCode(deck),
+        steamOs = DeviceRating.fromCode(steamOs),
+        machine = DeviceRating.fromCode(machine),
+        frame = DeviceRating.fromCode(frame),
+        nativeLinux = linux,
+        fromBaseGame = baseGame,
     )
 }
 

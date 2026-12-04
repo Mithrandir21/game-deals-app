@@ -10,7 +10,8 @@
 
 export const WINDOW_MS = 5 * 60 * 1000;
 // Of ITAD's 1,000 calls per five minutes. Signals refresh at most 3 games (6 calls) per request; a page costs 1 to 11.
-export const ITAD_CALLS_PER_WINDOW = { signals: 200, pages: 150 };
+// `steam` is a separate allowance for Steam's store endpoints (device-ratings.mjs): the hourly timer uses at most 22.
+export const ITAD_CALLS_PER_WINDOW = { signals: 200, pages: 150, steam: 30 };
 
 /**
  * The shared cap, in the signals database. take() reserves [calls] from [pool]'s window and says whether it could; a

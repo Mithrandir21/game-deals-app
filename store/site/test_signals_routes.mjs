@@ -17,7 +17,7 @@ const many = (count) => Array.from({ length: count }, (_, n) => `018d937f-0000-7
 /** A D1Database stand-in over Node's SQLite, with the real schema from migrations/, so the SQL itself is tested. */
 function d1() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const migration of ["0001_game_signals.sql", "0002_itad_budget.sql"]) {
+  for (const migration of ["0001_game_signals.sql", "0002_itad_budget.sql", "0003_device_ratings.sql"]) {
     sqlite.exec(readFileSync(new URL(`./migrations/${migration}`, import.meta.url), "utf8"));
   }
   const statement = (sql, params = []) => ({
@@ -233,7 +233,8 @@ test("the database holds public game data keyed by game id, and nothing else", a
   const db = d1();
   await ask(db, [ID]);
   const columns = db.sqlite.prepare("PRAGMA table_info(game_signals)").all().map((c) => c.name);
-  assert.deepEqual(columns, ["id", "data", "updated_at", "claimed_at"]);
+  // devices/checks hold Valve's public device ratings (device-ratings.mjs).
+  assert.deepEqual(columns, ["id", "data", "updated_at", "claimed_at", "devices", "devices_at", "checks", "checks_at"]);
   const row = db.row(ID);
   assert.equal(row.updated_at, NOW);
   assert.equal(row.claimed_at, null);

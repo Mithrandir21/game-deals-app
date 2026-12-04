@@ -15,7 +15,7 @@ const ID2 = "018d937f-1ae9-734c-ba47-bd357cf07edd";
 /** A D1Database stand-in over Node's SQLite with the real migrations (as in test_signals_routes.mjs). */
 function d1() {
   const sqlite = new DatabaseSync(":memory:");
-  for (const migration of ["0001_game_signals.sql", "0002_itad_budget.sql"]) {
+  for (const migration of ["0001_game_signals.sql", "0002_itad_budget.sql", "0003_device_ratings.sql"]) {
     sqlite.exec(readFileSync(new URL(`./migrations/${migration}`, import.meta.url), "utf8"));
   }
   const statement = (sql, params = []) => ({

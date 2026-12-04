@@ -34,7 +34,7 @@ internal fun iosAlertSummaries(alerts: List<PendingNotificationAlert>): List<Ios
                 kind = AlertKind.WAITLIST,
                 identifier = "waitlist_summary",
                 title = "Waitlist price drops",
-                body = summaryBody(games.map { it.alertLine() }, fallback = "${waitlistAlerts.size} new deals"),
+                body = summaryBody(games.map { it.alertLine() + waitlistAlerts.noteFor(it.gameId) }, fallback = "${waitlistAlerts.size} new deals"),
                 route = NotificationRoute.Notifications,
                 category = WAITLIST_CATEGORY_ID,
                 analyticsKind = "waitlist",
@@ -61,7 +61,7 @@ internal fun iosAlertSummaries(alerts: List<PendingNotificationAlert>): List<Ios
                 kind = AlertKind.WAITLIST_BUNDLE,
                 identifier = "bundle_watch_bundles",
                 title = "Waitlisted games in bundles",
-                body = summaryBody(bundleAlerts.map { it.title }.distinct(), fallback = "${bundleAlerts.size} new bundles"),
+                body = summaryBody(bundleAlerts.map { it.title + bundleAlerts.noteFor(it.gameId) }.distinct(), fallback = "${bundleAlerts.size} new bundles"),
                 route = NotificationRoute.Bundles,
                 category = null,
                 analyticsKind = "bundle_watch_bundles",
@@ -73,7 +73,7 @@ internal fun iosAlertSummaries(alerts: List<PendingNotificationAlert>): List<Ios
                 kind = AlertKind.WAITLIST_GIVEAWAY,
                 identifier = "bundle_watch_giveaways",
                 title = "Waitlisted games for free",
-                body = summaryBody(giveawayAlerts.map { it.title }.distinct(), fallback = "${giveawayAlerts.size} new giveaways"),
+                body = summaryBody(giveawayAlerts.map { it.title + giveawayAlerts.noteFor(it.gameId) }.distinct(), fallback = "${giveawayAlerts.size} new giveaways"),
                 route = NotificationRoute.Giveaways,
                 category = null,
                 analyticsKind = "bundle_watch_giveaways",
@@ -95,6 +95,10 @@ private fun summaryBody(lines: List<String>, fallback: String): String = when {
     lines.size <= MAX_IOS_ALERT_LINES -> lines.joinToString("\n")
     else -> (lines.take(MAX_IOS_ALERT_LINES) + "+${lines.size - MAX_IOS_ALERT_LINES} more").joinToString("\n")
 }
+
+/** " · not for Deck" when the poll noted [gameId] as not running on the user's devices; else nothing. */
+private fun List<PendingNotificationAlert>.noteFor(gameId: String?): String =
+    devicesNotFor(gameId)?.let { " · " + deviceNoteText(it) } ?: ""
 
 private fun NotificationDealGame.alertLine(): String {
     val best = bestDeal

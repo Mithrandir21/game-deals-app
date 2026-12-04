@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.feature.home.ui
 
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.activity.ComponentActivity
 import pm.bam.gamedeals.testing.RecordedCalls0
 import androidx.compose.runtime.Composable
@@ -88,9 +95,11 @@ class HomeScreenTest {
         onViewBundle: (Int) -> Unit = {},
         goToWeb: (String, String) -> Unit = { _, _ -> },
         onViewDealSwipe: () -> Unit = {},
+        largeText: Boolean = false,
     ) {
         composeTestRule.setContent {
             labels = Labels.load()
+            LargeText(largeText) {
             HomeScreen(
                 goToGame = goToGame,
                 goToGameByTitle = goToGameByTitle,
@@ -104,6 +113,7 @@ class HomeScreenTest {
                 yearInDealsEntry = yearInDealsEntry,
                 onViewDealSwipe = onViewDealSwipe,
             )
+            }
         }
     }
 
@@ -126,6 +136,24 @@ class HomeScreenTest {
         composeTestRule.onNodeWithContentDescription(labels.loading).assertDoesNotExist()
         composeTestRule.onNodeWithText(labels.errorMsg).assertIsDisplayed()
         composeTestRule.onNodeWithText(labels.retry).assertIsDisplayed()
+    }
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_home_fits() {
+        every { viewModel.uiState } returns MutableStateFlow(
+            HomeScreenData(
+                status = HomeScreenStatus.DATA,
+                featuredHero = persistentListOf(
+                    PreviewDeal.copy(dealID = "hero-1", title = "Clair Obscur: Expedition 33", gameID = "hero-g"),
+                    PreviewDeal.copy(dealID = "hero-2", title = "Red Dead Redemption 2", gameID = "hero-h"),
+                ),
+                trending = persistentListOf(PreviewDeal.copy(dealID = "trend-1", title = "Kingdom Come: Deliverance II", gameID = TRENDING_GAME_ID)),
+            )
+        )
+
+        setupCompose(largeText = true)
+
+        composeTestRule.assertTextFits()
     }
 
     @Test
@@ -270,4 +298,11 @@ class HomeScreenTest {
             stopKoin()
         }
     }
+}
+
+/** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
+@Composable
+private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
 }

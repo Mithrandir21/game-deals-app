@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
+import kotlinx.serialization.builtins.serializer
 import pm.bam.gamedeals.common.storage.Storage
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.domain.models.Deal
@@ -252,6 +253,31 @@ class DealSwipeRepositoryTest {
         pages = { listOf(deal("a")) }
 
         assertEquals(listOf("a"), repository.nextPage(0).deals.map { it.gameID })
+    }
+
+    @Test
+    fun the_batch_size_is_ten_until_switched_and_then_remembered() = runTest {
+        assertEquals(SWIPE_BATCH_DEFAULT, repository.batchSize())
+
+        repository.setBatchSize(SWIPE_BATCH_LARGE)
+        assertEquals(SWIPE_BATCH_LARGE, repository.batchSize())
+
+        repository.setBatchSize(SWIPE_BATCH_DEFAULT)
+        assertEquals(SWIPE_BATCH_DEFAULT, repository.batchSize())
+    }
+
+    @Test
+    fun an_unknown_or_unreadable_batch_size_counts_as_ten() = runTest {
+        storage.save(DEAL_SWIPE_BATCH_SIZE_KEY, 37, Int.serializer())
+        assertEquals(SWIPE_BATCH_DEFAULT, repository.batchSize())
+
+        storage.failReads = true
+        assertEquals(SWIPE_BATCH_DEFAULT, repository.batchSize())
+    }
+
+    @Test
+    fun only_the_two_batch_sizes_can_be_saved() = runTest {
+        assertFailsWith<IllegalArgumentException> { repository.setBatchSize(50) }
     }
 }
 

@@ -5,6 +5,8 @@ package pm.bam.gamedeals.feature.game.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -143,13 +145,19 @@ internal fun IgdbGameTile(game: IgdbGame.IgdbSimilarGame, onClick: (Long) -> Uni
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RatingsRow(game: IgdbGame, onClick: (() -> Unit)? = null) {
     val user = game.rating?.toInt()
     val critic = game.aggregatedRating?.toInt()
     if (user == null && critic == null) return
     val rowModifier = if (onClick != null) Modifier.clickable(role = Role.Button) { onClick() } else Modifier
-    Row(modifier = rowModifier, horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium)) {
+    // A flow row, so with large text the second pill moves under the first instead of being squeezed.
+    FlowRow(
+        modifier = rowModifier,
+        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+        verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+    ) {
         if (user != null) RatingPill(stringResource(Res.string.game_details_user_rating_label), user, game.ratingCount)
         if (critic != null) RatingPill(stringResource(Res.string.game_details_critic_rating_label), critic, game.aggregatedRatingCount)
     }

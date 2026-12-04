@@ -69,4 +69,13 @@ enum class FeatureFlag(val key: String, val default: Boolean) {
      */
     BundleWatch(key = "bundle_watch", default = true),
 
+    /**
+     * Gates the Steam Deck and Linux feature: Valve's device ratings on the game page, My devices, the onboarding step,
+     * the chips on rows, the Deals tab's device switch and the notes on alerts. It also stops the Worker's own Steam calls
+     * (`store/site/device-ratings.mjs`). Defaults to off: the ratings come from undocumented Steam endpoints, so the
+     * feature only shows after a deliberate remote decision. Needs [GameSignals] on too, since the ratings ride in the
+     * signals.
+     */
+    DeviceRatings(key = "device_ratings", default = false),
+
 }

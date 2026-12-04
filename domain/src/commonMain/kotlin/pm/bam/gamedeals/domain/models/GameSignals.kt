@@ -32,6 +32,8 @@ data class GameSignals(
     val developer: String? = null,
     val releaseYear: Int? = null,
     val steamAppId: Int? = null,
+    /** Valve's device ratings, once the Worker has fetched them from Steam; null before then or for non-Steam games. */
+    val devices: DeviceRatings? = null,
 ) {
     /**
      * Up to [count] tags that say what the game is. Tags true of most games (Indie, Singleplayer, Great Soundtrack)

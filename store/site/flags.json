@@ -9,6 +9,7 @@
     "game_signals": true,
     "bundle_watch": true,
     "discover_by_tag": true,
+    "device_ratings": false,
     "force_update": { "enabled": false, "payload": { "minimum_version": "1.7.0", "blocking": false } }
   }
 }

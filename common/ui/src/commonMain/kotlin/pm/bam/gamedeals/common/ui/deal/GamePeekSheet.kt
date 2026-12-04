@@ -1,5 +1,10 @@
 package pm.bam.gamedeals.common.ui.deal
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -195,77 +200,102 @@ fun GamePeekContent(
         }
         // Waitlist / ignore act on a real ITAD id; disabled for the "upcoming" state that never resolved one.
         val canAct = asData != null && data.gameId.isNotEmpty()
-        Row(
-            modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.medium, vertical = GameDealsCustomTheme.spacing.small),
-            verticalAlignment = Alignment.CenterVertically,
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.medium, vertical = GameDealsCustomTheme.spacing.small),
         ) {
-            AsyncImage(
-                model = data.thumb,
-                contentDescription = stringResource(Res.string.deal_details_game_image, data.gameName),
-                contentScale = ContentScale.Crop,
-                error = painterResource(Res.drawable.videogame_thumb),
-                modifier = Modifier
-                    .padding(GameDealsCustomTheme.spacing.small)
-                    .width(80.dp)
-                    .height(45.dp)
-                    .clip(MaterialTheme.shapes.small),
-            )
-            Column(modifier = Modifier.weight(1f).padding(horizontal = GameDealsCustomTheme.spacing.medium)) {
-                Text(text = data.gameName, style = MaterialTheme.typography.titleMedium)
-                if (subtitle.isNotEmpty()) {
-                    Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Large text and zoom: with too little room for the title between the picture and the buttons, the title
+            // gets its own line and the picture and buttons share the line under it.
+            val titleRoom = rememberTextWidth(TITLE_SAMPLE, MaterialTheme.typography.titleMedium)
+            val stacked = maxWidth - PEEK_THUMB_WIDTH - PEEK_ACTIONS_WIDTH - GameDealsCustomTheme.spacing.medium * 2 < titleRoom * HEADER_STACK_AT
+            val thumb: @Composable () -> Unit = {
+                AsyncImage(
+                    model = data.thumb,
+                    contentDescription = stringResource(Res.string.deal_details_game_image, data.gameName),
+                    contentScale = ContentScale.Crop,
+                    error = painterResource(Res.drawable.videogame_thumb),
+                    modifier = Modifier
+                        .padding(GameDealsCustomTheme.spacing.small)
+                        .width(80.dp)
+                        .height(45.dp)
+                        .clip(MaterialTheme.shapes.small),
+                )
+            }
+            val titles: @Composable (Modifier) -> Unit = { titleModifier ->
+                Column(modifier = titleModifier) {
+                    Text(text = data.gameName, style = MaterialTheme.typography.titleMedium)
+                    if (subtitle.isNotEmpty()) {
+                        Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            // Waitlist (bookmark) + Collection (library-check) are the two primary, distinct actions;
-            // the less-used Share + Ignore fold into an overflow menu so four icons don't crowd the title.
-            IconButton(enabled = canAct, onClick = { onToggleWaitlist(data.gameId) }) {
-                AnimatedContent(targetState = isWaitlisted, label = "waitlist-icon") { waitlisted ->
-                    Icon(
-                        imageVector = if (waitlisted) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        tint = if (waitlisted) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                        contentDescription = stringResource(if (waitlisted) Res.string.deal_favourite_remove_action else Res.string.deal_favourite_add_action),
-                    )
+            val actions: @Composable () -> Unit = {
+                // Waitlist (bookmark) + Collection (library-check) are the two primary, distinct actions;
+                // the less-used Share + Ignore fold into an overflow menu so four icons don't crowd the title.
+                IconButton(enabled = canAct, onClick = { onToggleWaitlist(data.gameId) }) {
+                    AnimatedContent(targetState = isWaitlisted, label = "waitlist-icon") { waitlisted ->
+                        Icon(
+                            imageVector = if (waitlisted) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            tint = if (waitlisted) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                            contentDescription = stringResource(if (waitlisted) Res.string.deal_favourite_remove_action else Res.string.deal_favourite_add_action),
+                        )
+                    }
+                }
+                IconButton(enabled = canAct, onClick = { onToggleCollection(data.gameId) }) {
+                    AnimatedContent(targetState = isCollected, label = "collection-icon") { collected ->
+                        Icon(
+                            imageVector = if (collected) Icons.Filled.LibraryAddCheck else Icons.Outlined.LibraryAddCheck,
+                            tint = if (collected) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                            contentDescription = stringResource(if (collected) Res.string.deal_collection_remove_action else Res.string.deal_collection_add_action),
+                        )
+                    }
+                }
+                Box {
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(imageVector = Icons.Filled.MoreVert, contentDescription = stringResource(Res.string.game_peek_more_actions))
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.deal_share_label)) },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            enabled = bestDeal != null,
+                            onClick = {
+                                menuExpanded = false
+                                asData?.let(onShare)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (isIgnored) Res.string.deal_ignore_remove_action else Res.string.deal_ignore_add_action)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.VisibilityOff,
+                                    tint = if (isIgnored) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                                    contentDescription = null,
+                                )
+                            },
+                            enabled = canAct,
+                            onClick = {
+                                menuExpanded = false
+                                onToggleIgnore(data.gameId)
+                            },
+                        )
+                    }
                 }
             }
-            IconButton(enabled = canAct, onClick = { onToggleCollection(data.gameId) }) {
-                AnimatedContent(targetState = isCollected, label = "collection-icon") { collected ->
-                    Icon(
-                        imageVector = if (collected) Icons.Filled.LibraryAddCheck else Icons.Outlined.LibraryAddCheck,
-                        tint = if (collected) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                        contentDescription = stringResource(if (collected) Res.string.deal_collection_remove_action else Res.string.deal_collection_add_action),
-                    )
+            if (stacked) {
+                Column {
+                    titles(Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.small))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        thumb()
+                        Spacer(Modifier.weight(1f))
+                        actions()
+                    }
                 }
-            }
-            Box {
-                var menuExpanded by remember { mutableStateOf(false) }
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(imageVector = Icons.Filled.MoreVert, contentDescription = stringResource(Res.string.game_peek_more_actions))
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.deal_share_label)) },
-                        leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                        enabled = bestDeal != null,
-                        onClick = {
-                            menuExpanded = false
-                            asData?.let(onShare)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (isIgnored) Res.string.deal_ignore_remove_action else Res.string.deal_ignore_add_action)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.VisibilityOff,
-                                tint = if (isIgnored) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                                contentDescription = null,
-                            )
-                        },
-                        enabled = canAct,
-                        onClick = {
-                            menuExpanded = false
-                            onToggleIgnore(data.gameId)
-                        },
-                    )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    thumb()
+                    titles(Modifier.weight(1f).padding(horizontal = GameDealsCustomTheme.spacing.medium))
+                    actions()
                 }
             }
         }
@@ -379,6 +409,8 @@ private fun PeekBody(
             "discount_pct" to pair.deal.savings,
         ),
     )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    val bodyWidth = maxWidth
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -402,6 +434,10 @@ private fun PeekBody(
             }
         }
 
+        // Large text: store rows stack once a typical store name would get too little room beside its price.
+        val storeNameRoom = rememberTextWidth(STORE_NAME_SAMPLE, LocalTextStyle.current)
+        val storePriceRoom = rememberTextWidth(PRICE_SAMPLE, LocalTextStyle.current)
+        val storesStacked = bodyWidth - GameDealsCustomTheme.spacing.large * 2 - 28.dp - storePriceRoom - GameDealsCustomTheme.spacing.medium * 3 < storeNameRoom * STORE_NAME_AT
         if (data.otherStores.isNotEmpty()) {
             Text(text = stringResource(Res.string.game_peek_other_stores_label), style = MaterialTheme.typography.titleSmall)
             data.otherStores.forEach { pair ->
@@ -429,9 +465,20 @@ private fun PeekBody(
                         color = LocalContentColor.current,
                         contentDescription = null,
                     )
-                    Text(modifier = Modifier.weight(1f), text = pair.store.storeName)
-                    LowPriceLetter(dealLowFlag(pair.deal.isNewHistoricalLow, pair.deal.isLowestEver, pair.deal.isStoreLow))
-                    Text(text = pair.deal.priceDenominated)
+                    if (storesStacked) {
+                        // Large text: the name gets the full width, the letter and price go under it.
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = pair.store.storeName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium)) {
+                                LowPriceLetter(dealLowFlag(pair.deal.isNewHistoricalLow, pair.deal.isLowestEver, pair.deal.isStoreLow))
+                                Text(text = pair.deal.priceDenominated, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    } else {
+                        Text(modifier = Modifier.weight(1f), text = pair.store.storeName)
+                        LowPriceLetter(dealLowFlag(pair.deal.isNewHistoricalLow, pair.deal.isLowestEver, pair.deal.isStoreLow))
+                        Text(text = pair.deal.priceDenominated)
+                    }
                 }
             }
         }
@@ -445,29 +492,41 @@ private fun PeekBody(
             )
         }
 
-        // Primary "Go to deal" + secondary "View game page" actions, side by side at the bottom of the sheet.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = GameDealsCustomTheme.spacing.small),
-            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
-        ) {
-            OutlinedButton(
-                modifier = Modifier.weight(1f),
-                onClick = { onViewGamePage(data) },
-            ) {
-                Text(text = stringResource(Res.string.deal_details_view_game_page_label))
-            }
+        // Primary "Go to deal" + secondary "View game page" actions, side by side at the bottom of the sheet. With large
+        // text, when either label wouldn't fit half the width, they stack full width with the primary on top.
+        val viewLabel = stringResource(Res.string.deal_details_view_game_page_label)
+        val goLabel = stringResource(Res.string.deal_details_go_to_deal_label)
+        val labelRoom = maxOf(rememberTextWidth(viewLabel, MaterialTheme.typography.labelLarge), rememberTextWidth(goLabel, MaterialTheme.typography.labelLarge))
+        val buttonsStacked = (bodyWidth - GameDealsCustomTheme.spacing.large * 2 - GameDealsCustomTheme.spacing.medium) / 2 < labelRoom + BUTTON_PADDING
+        val viewButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+            OutlinedButton(modifier = buttonModifier, onClick = { onViewGamePage(data) }) { Text(text = viewLabel) }
+        }
+        val goButton: @Composable (Modifier) -> Unit = { buttonModifier ->
             data.bestDeal?.let { best ->
-                Button(
-                    modifier = Modifier.weight(1f),
-                    onClick = { recordDealOpen(best); goToWeb(best.deal.url, data.gameName) },
-                ) {
-                    Text(text = stringResource(Res.string.deal_details_go_to_deal_label))
-                }
+                Button(modifier = buttonModifier, onClick = { recordDealOpen(best); goToWeb(best.deal.url, data.gameName) }) { Text(text = goLabel) }
+            }
+        }
+        if (buttonsStacked) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = GameDealsCustomTheme.spacing.small),
+                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+            ) {
+                goButton(Modifier.fillMaxWidth())
+                viewButton(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = GameDealsCustomTheme.spacing.small),
+                horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+            ) {
+                viewButton(Modifier.weight(1f))
+                goButton(Modifier.weight(1f))
             }
         }
     }
+}
 }
 
 @Composable
@@ -539,3 +598,15 @@ private fun GamePeekSheet_Upcoming_Preview() {
         }
     }
 }
+
+private const val TITLE_SAMPLE = "Red Dead Redemption"
+private const val STORE_NAME_SAMPLE = "GreenManGaming"
+private const val PRICE_SAMPLE = "$59.99"
+/** The header is already narrow at normal size (about ten characters a line), so it stacks only below half the sample. */
+private const val HEADER_STACK_AT = 0.5f
+private const val STORE_NAME_AT = 0.7f
+private val PEEK_THUMB_WIDTH = 96.dp
+private val PEEK_ACTIONS_WIDTH = 144.dp
+
+/** A button's horizontal padding around its label (Material's buttons). */
+private val BUTTON_PADDING = 48.dp

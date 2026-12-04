@@ -102,6 +102,7 @@ internal fun DebugScreen(onBack: () -> Unit) {
 
                 DebugSectionHeader(stringResource(Res.string.debug_section_year_in_deals))
                 YearInDealsSampleSection()
+                DeviceRatingsSampleSection()
 
                 HorizontalDivider()
 

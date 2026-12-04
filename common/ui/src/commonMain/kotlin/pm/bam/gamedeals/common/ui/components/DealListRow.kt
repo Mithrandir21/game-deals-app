@@ -3,6 +3,9 @@ package pm.bam.gamedeals.common.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +31,10 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
+import pm.bam.gamedeals.common.ui.devices.DeviceChip
+import pm.bam.gamedeals.common.ui.devices.DeviceChipRow
+import pm.bam.gamedeals.common.ui.devices.deviceChipsContentSuffix
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
 
 /**
@@ -54,7 +62,14 @@ import pm.bam.gamedeals.common.ui.generated.resources.videogame_thumb
  *
  * Accessibility mirrors [DealHeroTile]: the thumbnail + text + price form a single clickable node
  * carrying the caller's [contentDescription], extended with the badge suffixes ([gameStateContentSuffix]).
+ *
+ * Large text and zoom: when the title would get room for fewer than about a dozen characters a line, the row
+ * stacks. A smaller picture sits beside the text, the title gets the full text width, and the price and badges sit
+ * under it. The review line drops, and on the tightest rows the store's name drops too (its icon stays, at the
+ * badges' height on their line). Stacked rows get more space above and below. Chosen in the large-text reviews on
+ * 2026-12-03 and 2026-12-04.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DealListRow(
     title: String,
@@ -78,6 +93,8 @@ fun DealListRow(
     isRare: Boolean = false,
     /** The crowd's review, e.g. "97% positive" (from the Worker's per-game signals); shown under the store. */
     reviewText: String? = null,
+    /** The user's devices the game works on, by Valve's ratings (see `deviceChips`); shown under the review. */
+    deviceChips: List<DeviceChip> = emptyList(),
 ) {
     // The flag badges (new-low / store-low / voucher) are visual-only on this merged node, so append
     // their spoken equivalents to the row's content description, keeping each badge and its TalkBack
@@ -89,32 +106,30 @@ fun DealListRow(
         hasVoucher = hasVoucher,
         isRare = isRare,
     ) + gameStateContentSuffix(isWaitlisted = isWaitlisted, isCollected = isCollected) +
-        (reviewText?.let { ", $it" } ?: "")
-    Row(
-        modifier = modifier
+        (reviewText?.let { ", $it" } ?: "") + deviceChipsContentSuffix(deviceChips)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.medium)) {
+        // Large text and zoom: the title needs room for about a dozen characters a line beside the picture and the
+        // price column. When it doesn't have that, the row stacks.
+        val spacing = GameDealsCustomTheme.spacing
+        val titleRoom = rememberTextWidth(TITLE_SAMPLE, MaterialTheme.typography.bodyMedium)
+        val priceRoom = rememberTextWidth(PRICE_SAMPLE, MaterialTheme.typography.titleSmall)
+        val besideRoom = maxWidth - spacing.rowThumbnailWidth - priceRoom - spacing.small * 2
+        val stacked = besideRoom < titleRoom * STACK_AT
+        val clickModifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = GameDealsCustomTheme.spacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(role = Role.Button) { onClick() }
-                .padding(vertical = GameDealsCustomTheme.spacing.small)
-                .semantics(mergeDescendants = true) { this.contentDescription = rowContentDescription },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-        ) {
+            .clickable(role = Role.Button) { onClick() }
+            // Stacked rows are tall and dense, so they get more room above and below to keep games apart.
+            .padding(vertical = if (stacked) spacing.medium + spacing.small else spacing.small)
+            .semantics(mergeDescendants = true) { this.contentDescription = rowContentDescription }
+
+        val picture: @Composable (Modifier) -> Unit = { pictureModifier ->
             Box {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = null, // the row's contentDescription carries the spoken text
                     contentScale = ContentScale.Crop,
                     error = painterResource(CommonRes.drawable.videogame_thumb),
-                    modifier = Modifier
-                        .width(GameDealsCustomTheme.spacing.rowThumbnailWidth)
-                        .height(GameDealsCustomTheme.spacing.rowThumbnailHeight)
-                        .clip(MaterialTheme.shapes.small),
+                    modifier = pictureModifier.clip(MaterialTheme.shapes.small),
                 )
                 // Passive waitlist/collection status over the boxart corner (no interactive heart).
                 GameStateBadges(
@@ -122,81 +137,137 @@ fun DealListRow(
                     isCollected = isCollected,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(GameDealsCustomTheme.spacing.extraSmall),
+                        .padding(spacing.extraSmall),
                 )
             }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+        }
+        val badges: @Composable () -> Unit = {
+            // ITAD-style badge cluster: [voucher] [-XX%] [N|H|S]. Draws nothing on ranked rows
+            // (no discount or flags) so they keep a clean price-only column.
+            DealBadgeCluster(
+                discountPercent = discountPercent,
+                hasVoucher = hasVoucher,
+                isNewHistoricalLow = isNewHistoricalLow,
+                isLowestEver = isLowestEver,
+                isStoreLow = isStoreLow,
+                isRare = isRare,
+            )
+        }
+        val price: @Composable (Alignment.Horizontal) -> Unit = { alignment ->
+            if (salePrice != null) {
+                PriceBlock(
+                    salePrice = salePrice,
+                    regularPrice = regularPrice,
+                    salePriceStyle = MaterialTheme.typography.titleSmall,
+                    horizontalAlignment = alignment,
                 )
-                if (storeName != null) {
-                    StoreLabel(storeName = storeName, iconUrl = storeIconUrl)
-                }
-                if (reviewText != null) {
+            } else if (neutralChip != null) {
+                // No deal to show (e.g. an unreleased release): a neutral chip keeps the price column's anatomy.
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
                     Text(
-                        text = reviewText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                if (supportingText != null) {
-                    Text(
-                        text = supportingText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = neutralChip,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = spacing.small, vertical = spacing.extraSmall),
                     )
                 }
             }
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall),
+        }
+
+        if (!stacked) {
+            Row(
+                modifier = clickModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.small),
             ) {
-                // ITAD-style badge cluster: [voucher] [-XX%] [N|H|S]. Draws nothing on ranked rows
-                // (no discount or flags) so they keep a clean price-only column.
-                DealBadgeCluster(
-                    discountPercent = discountPercent,
-                    hasVoucher = hasVoucher,
-                    isNewHistoricalLow = isNewHistoricalLow,
-                    isLowestEver = isLowestEver,
-                    isStoreLow = isStoreLow,
-                    isRare = isRare,
-                )
-                if (salePrice != null) {
-                    PriceBlock(
-                        salePrice = salePrice,
-                        regularPrice = regularPrice,
-                        salePriceStyle = MaterialTheme.typography.titleSmall,
-                    )
-                } else if (neutralChip != null) {
-                    // No deal to show (e.g. an unreleased release): a neutral chip keeps the price column's anatomy.
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
+                picture(Modifier.width(spacing.rowThumbnailWidth).height(spacing.rowThumbnailHeight))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(spacing.extraSmall),
+                ) {
+                    Text(text = title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (storeName != null) StoreLabel(storeName = storeName, iconUrl = storeIconUrl)
+                    if (reviewText != null) {
                         Text(
-                            text = neutralChip,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(
-                                horizontal = GameDealsCustomTheme.spacing.small,
-                                vertical = GameDealsCustomTheme.spacing.extraSmall,
-                            ),
+                            text = reviewText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
+                    DeviceChipRow(deviceChips)
+                    if (supportingText != null) SupportingText(supportingText)
+                }
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(spacing.extraSmall),
+                ) {
+                    badges()
+                    price(Alignment.End)
+                }
+            }
+        } else {
+            // Stacked: the title gets the full text width, the badges and price sit on lines under it, and details
+            // drop in a fixed order (the review line first, then the store's name; its icon stays, beside the badges).
+            // The row's spoken description is unchanged.
+            val smallPictureWidth = spacing.rowThumbnailWidth * SMALL_PICTURE
+            val textWidth = maxWidth - smallPictureWidth - spacing.small
+            val showStoreName = textWidth >= titleRoom * STORE_NAME_AT
+            // Without its name, the store's icon is as tall as the pills and sits on their line.
+            val pillHeight = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() } +
+                spacing.extraSmall * 2
+            val details: @Composable () -> Unit = {
+                Text(text = title, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.small),
+                    verticalArrangement = Arrangement.spacedBy(spacing.extraSmall),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    price(Alignment.Start)
+                    badges()
+                    if (storeName != null && !showStoreName) {
+                        StoreIcon(storeName = storeName, iconUrl = storeIconUrl, iconSize = pillHeight, contentDescription = null)
+                    }
+                }
+                if (storeName != null && showStoreName) StoreLabel(storeName = storeName, iconUrl = storeIconUrl)
+                DeviceChipRow(deviceChips)
+                if (supportingText != null) SupportingText(supportingText)
+            }
+            // A small picture beside the text (chosen in the large-text review over a full-width picture above it).
+            Row(modifier = clickModifier, horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
+                picture(Modifier.width(smallPictureWidth).height(spacing.rowThumbnailHeight * SMALL_PICTURE))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.extraSmall)) {
+                    details()
                 }
             }
         }
     }
 }
+
+@Composable
+private fun SupportingText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** A typical game title; the row stacks when its title has less than [STACK_AT] of this title's width. */
+private const val TITLE_SAMPLE = "Red Dead Redemption"
+private const val PRICE_SAMPLE = "$59.99"
+private const val STACK_AT = 0.8f
+
+/** A stacked row shows the store's name only while its text has at least this share of [TITLE_SAMPLE]'s width. */
+private const val STORE_NAME_AT = 0.9f
+
+/** The stacked row's small picture, as a share of the normal one. */
+private const val SMALL_PICTURE = 0.6f
 
 @Preview
 @Composable

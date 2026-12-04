@@ -1,5 +1,13 @@
 package pm.bam.gamedeals.common.ui.share
 
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -59,6 +67,43 @@ fun Modifier.captureContent(capture: ShareCardCapture, background: Color): Modif
         this@drawWithContent.drawContent()
     }
     drawLayer(capture.layer)
+}
+
+/**
+ * Shows [card] at the user's text size but captures it for sharing at normal text size, so the shared image looks the
+ * same for every recipient (large text and zoom). At normal text size the card on screen is the one captured; at any
+ * other size a normal-size copy is drawn behind it (covered, cut to the shown card's size, and silent for screen
+ * readers) and that copy is captured. [card] gets the modifier to use and whether that copy is the captured one.
+ */
+@Composable
+fun ShareCardFrame(
+    capture: ShareCardCapture,
+    background: Color,
+    modifier: Modifier = Modifier,
+    card: @Composable (cardModifier: Modifier, captured: Boolean) -> Unit,
+) {
+    if (LocalDensity.current.fontScale == 1f) {
+        Box(modifier) { card(Modifier.fillMaxWidth().captureContent(capture, background), true) }
+        return
+    }
+    Layout(
+        contents = listOf(
+            {
+                Box(Modifier.clearAndSetSemantics { }) {
+                    ProvideTextScale(1f) { card(Modifier.fillMaxWidth().captureContent(capture, background), true) }
+                }
+            },
+            { Box(Modifier.background(background)) { card(Modifier.fillMaxWidth(), false) } },
+        ),
+        modifier = modifier.clipToBounds(),
+    ) { (copy, shown), constraints ->
+        val copyPlaceable = copy.first().measure(constraints.copy(minHeight = 0))
+        val shownPlaceable = shown.first().measure(constraints)
+        layout(shownPlaceable.width, shownPlaceable.height) {
+            copyPlaceable.place(0, 0)
+            shownPlaceable.place(0, 0)
+        }
+    }
 }
 
 /** PNG bytes for this bitmap; empty if the platform encoder fails. */

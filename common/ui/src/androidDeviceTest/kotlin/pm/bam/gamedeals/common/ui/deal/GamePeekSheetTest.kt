@@ -1,6 +1,15 @@
 package pm.bam.gamedeals.common.ui.deal
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.testing.RecordedCalls0
 import pm.bam.gamedeals.testing.RecordedCalls1
 import pm.bam.gamedeals.testing.RecordedCalls2
@@ -121,6 +130,39 @@ class GamePeekSheetTest {
                 snackbarHostState?.let { state -> LaunchedEffect(state) { state.showSnackbar(labels.actionFailed) } }
             }
         }
+    }
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_the_sheet_fits() {
+        val repository = object : GameSignalsRepository {
+            override suspend fun getSignals(gameIds: Collection<String>) = emptyMap<String, GameSignals>()
+        }
+        val wide = dataState.copy(
+            gameName = "Clair Obscur: Expedition 33",
+            otherStores = persistentListOf(
+                StoreDealPair(store = PreviewStore.copy(storeID = 7, storeName = "GreenManGaming"), deal = otherDeal()),
+                StoreDealPair(store = PreviewStore.copy(storeID = 8, storeName = "WinGameStore"), deal = otherDeal()),
+            ),
+        )
+        composeTestRule.setContent {
+            labels = Labels.load()
+            GameDealsTheme {
+                CompositionLocalProvider(LocalGameSignals provides repository) {
+                    ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                        Box(Modifier.width(LARGE_TEXT_WIDTH).verticalScroll(rememberScrollState())) {
+                            GamePeekContent(
+                                data = wide, isWaitlisted = false, isCollected = false, isIgnored = false,
+                                onShare = onShare, onToggleWaitlist = onToggleWaitlist, onToggleCollection = onToggleCollection,
+                                onToggleIgnore = onToggleIgnore, goToWeb = goToWeb, onViewGamePage = onViewGamePage, onRetry = onRetry,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(labels.goToDeal).assertExists()
+        composeTestRule.assertTextFits()
     }
 
     @Test

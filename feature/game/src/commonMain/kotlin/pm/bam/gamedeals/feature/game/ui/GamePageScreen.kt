@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,8 +20,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -65,6 +74,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -160,6 +170,23 @@ internal enum class RetrySection { Deals, PriceHistory, GameMeta, Igdb }
 
 /** Height of the condensed price bar that fades in as the hero collapses. */
 private val STICKY_BAR_HEIGHT = 56.dp
+private val HERO_COVER_WIDTH = 96.dp
+
+/** A top-bar icon button's width; the bar holds back plus up to four of them. */
+private val TOP_BAR_ICON = 48.dp
+
+/** The top bar goes compact when its title would have less than this share of [TITLE_SAMPLE]'s width. */
+private const val TOP_BAR_TITLE_AT = 0.5f
+
+/** A tab's horizontal padding around its label (Material's tab). */
+private val TAB_LABEL_PADDING = 32.dp
+
+/** A typical game title; the hero stacks when the title has less than [STACK_AT] of its width beside the cover. */
+private const val TITLE_SAMPLE = "Red Dead Redemption"
+private const val STACK_AT = 0.8f
+private const val BUY_BOX_STORE_SAMPLE = "at GreenManGaming"
+private const val DISCOUNT_SAMPLE = "-80%"
+private const val PRICE_SAMPLE = "$59.99"
 
 /**
  * The unified Game Page (epic #291), redesigned into three intent-based tabs — **Deal**, **About** and
@@ -288,6 +315,12 @@ private fun GamePageContent(
         else -> stringResource(Res.string.game_screen_toolbar_title_loading)
     }
 
+    // Large text and zoom: when the title would get too little room beside four buttons, collection and note move
+    // into the overflow menu and only the waitlist button stays.
+    val titleRoom = rememberTextWidth(TITLE_SAMPLE, MaterialTheme.typography.titleLarge)
+    val screenWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val compactBar = screenWidth - TOP_BAR_ICON * 5 - GameDealsCustomTheme.spacing.large < titleRoom * TOP_BAR_TITLE_AT
+
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
@@ -334,8 +367,8 @@ private fun GamePageContent(
                                 )
                             }
                         }
-                        // Waitlist (bookmark) + Collection (library-check) + Note are the primary actions;
-                        // Ignore folds into the overflow menu.
+                        // Waitlist (bookmark) + Collection (library-check) + Note are the primary actions; Ignore folds into
+                        // the overflow menu, and with large text collection and note join it.
                         IconButton(enabled = canAct, onClick = if (hasIdentity) onToggleFavourite else explainNoIdentity) {
                             Icon(
                                 imageVector = if (isFavourite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -345,37 +378,34 @@ private fun GamePageContent(
                                 ),
                             )
                         }
-                        IconButton(enabled = canAct, onClick = if (hasIdentity) onToggleCollection else explainNoIdentity) {
-                            Icon(
-                                imageVector = if (isCollected) Icons.Filled.LibraryAddCheck else Icons.Outlined.LibraryAddCheck,
-                                tint = if (isCollected) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current),
-                                contentDescription = stringResource(
-                                    if (isCollected) Res.string.game_screen_collection_remove_action else Res.string.game_screen_collection_add_action
-                                ),
-                            )
-                        }
+                        val onCollectionClick = if (hasIdentity) onToggleCollection else explainNoIdentity
+                        val collectionIcon = if (isCollected) Icons.Filled.LibraryAddCheck else Icons.Outlined.LibraryAddCheck
+                        val collectionTint = if (isCollected) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current)
+                        val collectionLabel = stringResource(
+                            if (isCollected) Res.string.game_screen_collection_remove_action else Res.string.game_screen_collection_add_action
+                        )
                         // The editor opens only on a known note: one still loading would open empty, and saving
                         // that would overwrite the note the user couldn't see.
-                        IconButton(
-                            enabled = canAct && noteState != NoteState.Loading,
-                            onClick = {
-                                when {
-                                    !hasIdentity -> explainNoIdentity()
-                                    noteState == NoteState.Unavailable -> scope.launch {
-                                        val result = snackbarHostState.showSnackbar(noteLoadFailed, actionLabel = noteRetry)
-                                        if (result == SnackbarResult.ActionPerformed) onRetryNote()
-                                    }
-                                    else -> editingNote = true
+                        val noteEnabled = canAct && noteState != NoteState.Loading
+                        val onNoteClick: () -> Unit = {
+                            when {
+                                !hasIdentity -> explainNoIdentity()
+                                noteState == NoteState.Unavailable -> scope.launch {
+                                    val result = snackbarHostState.showSnackbar(noteLoadFailed, actionLabel = noteRetry)
+                                    if (result == SnackbarResult.ActionPerformed) onRetryNote()
                                 }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                tint = if (note != null) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current),
-                                contentDescription = stringResource(
-                                    if (note != null) Res.string.game_screen_note_edit_action else Res.string.game_screen_note_add_action
-                                ),
-                            )
+                                else -> editingNote = true
+                            }
+                        }
+                        val noteTint = if (note != null) MaterialTheme.colorScheme.primary else idleTint(LocalContentColor.current)
+                        val noteLabel = stringResource(if (note != null) Res.string.game_screen_note_edit_action else Res.string.game_screen_note_add_action)
+                        if (!compactBar) {
+                            IconButton(enabled = canAct, onClick = onCollectionClick) {
+                                Icon(imageVector = collectionIcon, tint = collectionTint, contentDescription = collectionLabel)
+                            }
+                            IconButton(enabled = noteEnabled, onClick = onNoteClick) {
+                                Icon(imageVector = Icons.Filled.Edit, tint = noteTint, contentDescription = noteLabel)
+                            }
                         }
                         Box {
                             var menuExpanded by remember { mutableStateOf(false) }
@@ -386,6 +416,26 @@ private fun GamePageContent(
                                 )
                             }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                if (compactBar) {
+                                    DropdownMenuItem(
+                                        text = { Text(collectionLabel) },
+                                        leadingIcon = { Icon(imageVector = collectionIcon, tint = collectionTint, contentDescription = null) },
+                                        enabled = canAct,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onCollectionClick()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(noteLabel) },
+                                        leadingIcon = { Icon(imageVector = Icons.Filled.Edit, tint = noteTint, contentDescription = null) },
+                                        enabled = noteEnabled,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onNoteClick()
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = {
                                         Text(
@@ -506,7 +556,9 @@ private fun GamePageBody(
     val heroPx = remember { mutableFloatStateOf(0f) }
     val tabPx = remember { mutableFloatStateOf(0f) }
     val heroOffset = remember { mutableFloatStateOf(0f) }
-    val stickyPx = if (data.buyBox != null) with(density) { STICKY_BAR_HEIGHT.toPx() } else 0f
+    // The condensed price bar grows with the text size, so a large price isn't clipped.
+    val stickyHeight = maxOf(STICKY_BAR_HEIGHT, with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() } + GameDealsCustomTheme.spacing.large * 2)
+    val stickyPx = if (data.buyBox != null) with(density) { stickyHeight.toPx() } else 0f
     val collapseFraction = if (heroPx.floatValue > 0f) (-heroOffset.floatValue / heroPx.floatValue).coerceIn(0f, 1f) else 0f
 
     val connection = remember {
@@ -533,6 +585,26 @@ private fun GamePageBody(
         }
     }
 
+    // Drags that start on the header move it too: first the hero collapses (or, going back, the list returns to its
+    // top), then the rest goes to the open tab's list. Without this, a header taller than the screen (very large text
+    // with display zoom) would leave nothing to scroll.
+    val headerScroll = rememberScrollableState { delta ->
+        val list = listStates[pagerState.currentPage]
+        val max = heroPx.floatValue
+        if (delta > 0f) {
+            val newOffset = (heroOffset.floatValue - delta).coerceIn(-max, 0f)
+            val used = heroOffset.floatValue - newOffset
+            heroOffset.floatValue = newOffset
+            used + list.dispatchRawDelta(delta - used)
+        } else {
+            val listUsed = list.dispatchRawDelta(delta)
+            val newOffset = (heroOffset.floatValue - (delta - listUsed)).coerceIn(-max, 0f)
+            val used = heroOffset.floatValue - newOffset
+            heroOffset.floatValue = newOffset
+            listUsed + used
+        }
+    }
+
     // The pinned header bottom (where tab content must start): visible hero + tab row + the growing strip.
     val contentTopPx = (heroOffset.floatValue + heroPx.floatValue + tabPx.floatValue + stickyPx * collapseFraction).coerceAtLeast(0f)
     val contentTopDp = with(density) { contentTopPx.toDp() }
@@ -540,6 +612,7 @@ private fun GamePageBody(
     BoxWithConstraints(modifier = modifier.fillMaxSize().nestedScroll(connection)) {
         // On tablets the page centres at a readable width; the tab lists stay full width so the margins scroll.
         val side = readableSideMargin(maxWidth)
+        val contentWidth = maxWidth - side * 2
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             LazyColumn(
                 state = listStates[page],
@@ -581,7 +654,11 @@ private fun GamePageBody(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // The header may be taller than the screen (very large text with zoom); unbounded, so the tab row
+                // below the hero keeps its height and slides into view as the hero collapses.
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
                 .offset { IntOffset(0, heroOffset.floatValue.roundToInt()) }
+                .scrollable(headerScroll, Orientation.Vertical, reverseDirection = true)
                 .background(MaterialTheme.colorScheme.background),
         ) {
             HeroContent(
@@ -590,23 +667,40 @@ private fun GamePageBody(
                 onRatingsClick = { scope.launch { pagerState.animateScrollToPage(2) } },
                 modifier = Modifier.padding(horizontal = side).onSizeChanged { heroPx.floatValue = it.height.toFloat() },
             )
-            TabRow(
-                selectedTabIndex = pagerState.currentPage,
-                containerColor = MaterialTheme.colorScheme.background,
-                modifier = Modifier.padding(horizontal = side).onSizeChanged { tabPx.floatValue = it.height.toFloat() },
-            ) {
+            // Large text: when the widest label doesn't fit a third of the row, the tabs scroll sideways at their
+            // natural width instead of breaking a word ("Communit-y").
+            val widestTab = tabs.maxOf { rememberTextWidth(it, MaterialTheme.typography.titleSmall) }
+            val tabsScroll = widestTab + TAB_LABEL_PADDING > contentWidth / tabs.size
+            val tabRowModifier = Modifier.padding(horizontal = side).onSizeChanged { tabPx.floatValue = it.height.toFloat() }
+            val tabItems: @Composable () -> Unit = {
                 tabs.forEachIndexed { index, label ->
                     Tab(
                         selected = pagerState.currentPage == index,
                         onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        text = { Text(label) },
+                        text = { Text(label, maxLines = 1) },
                     )
                 }
+            }
+            if (tabsScroll) {
+                ScrollableTabRow(
+                    selectedTabIndex = pagerState.currentPage,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    edgePadding = 0.dp,
+                    modifier = tabRowModifier,
+                    tabs = tabItems,
+                )
+            } else {
+                TabRow(
+                    selectedTabIndex = pagerState.currentPage,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    modifier = tabRowModifier,
+                    tabs = tabItems,
+                )
             }
             // Condensed price bar — reserves height and fades in only as the hero collapses, so it doesn't
             // leave a blank band when the full hero (and its buy box) is visible.
             data.buyBox?.let { buyBox ->
-                Box(modifier = Modifier.padding(horizontal = side).height(STICKY_BAR_HEIGHT * collapseFraction).alpha(collapseFraction)) {
+                Box(modifier = Modifier.padding(horizontal = side).height(stickyHeight * collapseFraction).alpha(collapseFraction)) {
                     StickyPriceBar(buyBox = buyBox, gameId = data.gameId, gameTitle = data.title, goToWeb = goToWeb)
                 }
             }
@@ -625,16 +719,19 @@ private fun HeroContent(
 ) {
     val igdb = data.igdbGameOrNull
     val coverModel: Any? = igdb?.coverImageId?.let { igdbImageUrl(it, IgdbImageSize.CoverBig) } ?: data.gameDetailsOrNull?.info?.artwork?.portrait
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = GameDealsCustomTheme.spacing.large, vertical = GameDealsCustomTheme.spacing.medium),
-        verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+    // Large text: with too little room for the title beside the cover, the title and ratings go under it.
+    val titleRoom = rememberTextWidth(TITLE_SAMPLE, MaterialTheme.typography.titleLarge)
+    val stacked = maxWidth - HERO_COVER_WIDTH - GameDealsCustomTheme.spacing.medium < titleRoom * STACK_AT
+    Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium)) {
+        val cover: @Composable () -> Unit = {
             Box(
                 modifier = Modifier
-                    .width(96.dp)
+                    .width(HERO_COVER_WIDTH)
                     .aspectRatio(COVER_ASPECT_RATIO)
                     .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(GameDealsCustomTheme.spacing.small)),
             ) {
@@ -646,10 +743,9 @@ private fun HeroContent(
                     modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(GameDealsCustomTheme.spacing.small)),
                 )
             }
-            Column(
-                modifier = Modifier.padding(start = GameDealsCustomTheme.spacing.medium).weight(1f),
-                verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-            ) {
+        }
+        val titleBlock: @Composable (Modifier) -> Unit = { blockModifier ->
+            Column(modifier = blockModifier, verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
                 Text(text = data.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 igdb?.firstReleaseDate?.let { instant ->
                     Text(text = stringResource(Res.string.game_details_released_label, formatReleaseDate(instant)), style = MaterialTheme.typography.bodyMedium)
@@ -658,7 +754,17 @@ private fun HeroContent(
                 if (igdb != null) RatingsRow(igdb, onClick = onRatingsClick)
             }
         }
+        if (stacked) {
+            cover()
+            titleBlock(Modifier.fillMaxWidth())
+        } else {
+            Row(verticalAlignment = Alignment.Top) {
+                cover()
+                titleBlock(Modifier.padding(start = GameDealsCustomTheme.spacing.medium).weight(1f))
+            }
+        }
         data.buyBox?.let { HeroBuyBox(buyBox = it, gameId = data.gameId, gameTitle = data.title, goToWeb = goToWeb) }
+    }
     }
 }
 
@@ -667,6 +773,7 @@ private fun HeroContent(
  * regular price), its discount and store, and the [DealQuality] buy-signal. The whole card opens that deal
  * (same analytics + in-app browser path as a store row), merged into one spoken phrase for TalkBack.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroBuyBox(
     buyBox: BuyBoxState,
@@ -684,24 +791,58 @@ private fun HeroBuyBox(
         onClick = { openStoreDeal(analytics, gameId, store, deal, gameTitle, goToWeb) },
         modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = mergedCd },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.large),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.large)) {
+            // Large text: with too little room beside the discount, the discount joins the price line and the store
+            // gets the full width.
+            val storeLine = stringResource(Res.string.game_page_buy_box_store, store.storeName)
+            val needed = rememberTextWidth(BUY_BOX_STORE_SAMPLE, MaterialTheme.typography.bodyMedium) +
+                rememberTextWidth(DISCOUNT_SAMPLE, MaterialTheme.typography.labelLarge) + GameDealsCustomTheme.spacing.large * 2
+            val stacked = maxWidth < needed
+            val price: @Composable () -> Unit = {
                 PriceBlock(
                     salePrice = deal.priceDenominated,
                     regularPrice = deal.retailPriceDenominated,
                     salePriceStyle = MaterialTheme.typography.headlineSmall,
                     horizontalAlignment = Alignment.Start,
                 )
+            }
+            val details: @Composable () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
                     StoreIcon(storeName = store.storeName, iconUrl = store.iconUrl, iconSize = GameDealsCustomTheme.spacing.large, contentDescription = null)
-                    Text(text = stringResource(Res.string.game_page_buy_box_store, store.storeName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // One line, shrinking a little and then shortening if it must, never breaking the store's name
+                    // mid-word (the card's description reads it whole).
+                    val storeSize = MaterialTheme.typography.bodyMedium.fontSize
+                    Text(
+                        text = storeLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = storeSize * 0.7f, maxFontSize = storeSize),
+                    )
                 }
                 buyBox.quality?.let { BuyBoxQuality(it) }
             }
-            DiscountBadge(discountPercent = deal.savings)
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        price()
+                        DiscountBadge(discountPercent = deal.savings)
+                    }
+                    details()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.extraSmall)) {
+                        price()
+                        details()
+                    }
+                    DiscountBadge(discountPercent = deal.savings)
+                }
+            }
         }
     }
 }
@@ -738,6 +879,11 @@ private fun StickyPriceBar(
     val deal = buyBox.pair.deal
     val store = buyBox.pair.store
     val rowCd = stringResource(Res.string.game_screen_store_deal_row_description, store.storeName, deal.savings, deal.priceDenominated)
+    // Large text: the "Open deal" label drops before the price is cut (the whole bar opens the deal).
+    val openLabel = stringResource(Res.string.game_page_buy_box_open)
+    val showOpen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >=
+        rememberTextWidth("$PRICE_SAMPLE $PRICE_SAMPLE $DISCOUNT_SAMPLE $openLabel", MaterialTheme.typography.titleMedium) +
+        GameDealsCustomTheme.spacing.large * 4
     Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
         Row(
             modifier = Modifier
@@ -757,7 +903,9 @@ private fun StickyPriceBar(
                 modifier = Modifier.weight(1f),
             )
             DiscountBadge(discountPercent = deal.savings)
-            Text(text = stringResource(Res.string.game_page_buy_box_open), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            if (showOpen) {
+                Text(text = openLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }

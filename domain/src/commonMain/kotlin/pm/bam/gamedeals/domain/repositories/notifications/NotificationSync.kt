@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.domain.repositories.notifications
 
 import androidx.compose.runtime.Immutable
+import pm.bam.gamedeals.domain.models.ValveDevice
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -25,7 +26,15 @@ data class PendingNotificationAlert(
     val gameId: String? = null,
     /** Which tray summary the alert joins and where tapping it goes. ITAD alerts carry games, followed-series ones a gameId. */
     val kind: AlertKind = if (gameId != null) AlertKind.FOLLOWED_SERIES else AlertKind.WAITLIST,
+    /** Steam Deck and Linux: the games in this alert known not to run on the user's devices; set by the poll. */
+    val deviceNote: DeviceNote? = null,
 )
+
+/**
+ * The games in an alert that Valve rated Unsupported on every one of the user's [devices], by ratings this phone has
+ * already seen. Alerts still post; their lines just say so ("· not for Deck").
+ */
+data class DeviceNote(val gameIds: Set<String>, val devices: List<ValveDevice>)
 
 /** The kinds of alert the background poll posts, one tray summary each. */
 enum class AlertKind {

@@ -201,6 +201,10 @@
     <string name="deal_swipe_loading">Loading deals</string>
     <string name="deal_swipe_finished_title">That's all of today's hot deals</string>
     <string name="deal_swipe_finished_body">Come back tomorrow for new ones. Games you skip stay out of the deck for 30 days.</string>
+    <string name="deal_swipe_batch_done_title">That's %1$d deals</string>
+    <string name="deal_swipe_batch_done_body">Keep going, or come back later. Games you skip stay out of the deck for 30 days.</string>
+    <string name="deal_swipe_show_more">Show %1$d more</string>
+    <string name="deal_swipe_always_show">Always show %1$d</string>
     <string name="deal_swipe_failed">Couldn't load deals. Check your connection and try again.</string>
     <string name="deal_swipe_itad_busy">IsThereAnyDeal is busy right now. Try again in a minute.</string>
     <string name="deal_swipe_retry">Try again</string>

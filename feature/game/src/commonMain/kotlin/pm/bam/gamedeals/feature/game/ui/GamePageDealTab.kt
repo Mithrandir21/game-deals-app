@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -205,6 +210,7 @@ private fun RegionsContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StoreGameDealRow(
     gameId: String?,
@@ -218,43 +224,84 @@ private fun StoreGameDealRow(
     val analytics: Analytics = koinInject()
     val rowCd = stringResource(Res.string.game_screen_store_deal_row_description, store.storeName, deal.savings, deal.priceDenominated)
     Card(onClick = { openStoreDeal(analytics, gameId, store, deal, gameInfo.title, goToWeb) }) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.medium),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = rowCd },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StoreIcon(storeName = store.storeName, iconUrl = store.iconUrl, iconSize = GameDealsCustomTheme.spacing.large, contentDescription = null)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.medium)) {
+            // Large text and zoom: with too little room for the store's name beside the saving and price, those go on
+            // a line under it.
+            val spacing = GameDealsCustomTheme.spacing
+            val nameRoom = rememberTextWidth(STORE_NAME_SAMPLE, LocalTextStyle.current)
+            val pricesRoom = rememberTextWidth(SAVINGS_SAMPLE, MaterialTheme.typography.labelSmall) +
+                rememberTextWidth(PRICE_SAMPLE, LocalTextStyle.current) + spacing.medium * 4
+            val stacked = maxWidth - spacing.large - SHARE_BUTTON - pricesRoom < nameRoom * STORE_NAME_AT
+            val name: @Composable (Modifier) -> Unit = { nameModifier ->
                 // One line, shrinking a little if it must: on a Galaxy A16 at normal text size "GreenManGaming" broke
                 // mid-word onto a second line. The row's description still reads the whole name.
                 val nameSize = LocalTextStyle.current.fontSize
                 Text(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.medium),
+                    modifier = nameModifier.padding(horizontal = spacing.medium),
                     text = store.storeName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     autoSize = TextAutoSize.StepBased(minFontSize = nameSize * 0.7f, maxFontSize = nameSize),
                 )
+            }
+            val prices: @Composable () -> Unit = {
                 Text(
-                    modifier = Modifier.padding(GameDealsCustomTheme.spacing.medium),
+                    modifier = Modifier.padding(spacing.medium),
                     text = stringResource(Res.string.game_screen_list_item_savings_label, deal.savings),
                     style = MaterialTheme.typography.labelSmall,
                 )
                 Text(
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(GameDealsCustomTheme.spacing.extraSmall))
-                        .padding(GameDealsCustomTheme.spacing.medium),
+                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(spacing.extraSmall))
+                        .padding(spacing.medium),
                     text = deal.priceDenominated,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
-            IconButton(onClick = { onShareDeal(gameInfo, store, deal) }) {
-                Icon(imageVector = Icons.Filled.Share, contentDescription = stringResource(Res.string.game_screen_share_action, store.storeName))
+            val share: @Composable () -> Unit = {
+                IconButton(onClick = { onShareDeal(gameInfo, store, deal) }) {
+                    Icon(imageVector = Icons.Filled.Share, contentDescription = stringResource(Res.string.game_screen_share_action, store.storeName))
+                }
+            }
+            if (!stacked) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = rowCd },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StoreIcon(storeName = store.storeName, iconUrl = store.iconUrl, iconSize = spacing.large, contentDescription = null)
+                        name(Modifier.weight(1f).fillMaxWidth())
+                        prices()
+                    }
+                    share()
+                }
+            } else {
+                // Stacked: the share button sits beside the name, so the saving and price get the full width (and
+                // wrap between them, never inside the price).
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = rowCd },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StoreIcon(storeName = store.storeName, iconUrl = store.iconUrl, iconSize = spacing.large, contentDescription = null)
+                            name(Modifier.weight(1f))
+                        }
+                        share()
+                    }
+                    FlowRow(modifier = Modifier.clearAndSetSemantics { }, itemVerticalAlignment = Alignment.CenterVertically) { prices() }
+                }
             }
         }
     }
 }
+
+private const val STORE_NAME_SAMPLE = "GreenManGaming"
+private const val SAVINGS_SAMPLE = "Save 99%"
+private const val PRICE_SAMPLE = "$59.99"
+private const val STORE_NAME_AT = 0.7f
+private val SHARE_BUTTON = 48.dp
 
 @Composable
 private fun BundlesSection(bundles: List<Bundle>, onBundleClick: (bundleId: Int) -> Unit) {

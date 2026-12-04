@@ -31,13 +31,14 @@ test("the stored switch file is served as public JSON for a minute", async () =>
   assert.deepEqual(flags.reads, ["flags"]);
 });
 
-test("the template in the repo is a valid switch file with every switch on but the update prompt", () => {
+test("the template in the repo is a valid switch file with every switch on but the update prompt and device ratings", () => {
   const { flags } = validFlags(template);
   const off = Object.entries(flags).filter(([, value]) => value === false || value?.enabled === false).map(([key]) => key);
-  assert.deepEqual(off, ["force_update"]);
+  // Device ratings stay off until Bam switches them on at launch.
+  assert.deepEqual(off, ["device_ratings", "force_update"]);
   assert.deepEqual(
     Object.keys(flags).sort(),
-    ["bundle_watch", "deal_links", "deal_swipe", "discover_by_tag", "force_update", "game_signals", "sale_countdown", "wishlist_links", "year_in_deals"],
+    ["bundle_watch", "deal_links", "deal_swipe", "device_ratings", "discover_by_tag", "force_update", "game_signals", "sale_countdown", "wishlist_links", "year_in_deals"],
   );
 });
 

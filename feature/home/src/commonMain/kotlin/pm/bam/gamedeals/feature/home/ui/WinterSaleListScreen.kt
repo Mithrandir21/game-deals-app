@@ -50,6 +50,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.ui.components.DealListRow
 import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
+import pm.bam.gamedeals.common.ui.devices.deviceChips
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.domain.models.Store
@@ -200,6 +201,7 @@ internal fun WinterSaleListContent(
                         isCollected = deal.gameId in collectionIds,
                         isRare = signals.isRare(deal.gameId, deal.cutPercent),
                         reviewText = signals.reviewText(deal.gameId),
+                        deviceChips = signals.deviceChips(deal.gameId),
                     )
                 }
                 if (state.deals.isNotEmpty()) item(key = "footer") {

@@ -76,7 +76,8 @@ class WidgetRenderTest {
         val provider = ComponentName(context, receiver)
         val info = manager.getInstalledProvidersForPackage(context.packageName, null).single { it.provider == provider }
         val problems = mutableListOf<String>()
-        for (fontScale in listOf("1.0", "1.3")) {
+        // Large text and zoom: up to 200%, the largest font Android offers.
+        for (fontScale in listOf("1.0", "1.3", "2.0")) {
             shell("settings put system font_scale $fontScale")
             for ((widthDp, heightDp) in sizesDp) {
                 val case = "$name ${widthDp}x${heightDp}dp font $fontScale"

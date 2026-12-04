@@ -2,6 +2,10 @@
 
 package pm.bam.gamedeals.feature.home.ui
 
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +81,7 @@ import pm.bam.gamedeals.common.ui.signals.LocalRowSignals
 import pm.bam.gamedeals.common.ui.signals.ProvideGameSignals
 import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
+import pm.bam.gamedeals.common.ui.devices.deviceChips
 import pm.bam.gamedeals.common.ui.components.RecentlyViewedCarousel
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
@@ -86,6 +91,7 @@ import pm.bam.gamedeals.common.navigation.SignInPromptController
 import pm.bam.gamedeals.common.ui.adaptive.WidthSizeClass
 import pm.bam.gamedeals.common.ui.adaptive.rememberWidthSizeClass
 import pm.bam.gamedeals.common.ui.home.StatCard
+import pm.bam.gamedeals.common.ui.home.StatCardRow
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.Bundle
@@ -387,6 +393,11 @@ private fun HomeFeed(
         WidthSizeClass.COMPACT -> 2
         WidthSizeClass.MEDIUM -> 3
         WidthSizeClass.EXPANDED -> 4
+    }.let { cols ->
+        // Large text and zoom: drop columns until each featured tile has room for about a dozen characters of title.
+        val feedWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+        val titleRoom = rememberTextWidth(HERO_TITLE_SAMPLE, MaterialTheme.typography.bodyMedium) * HERO_TITLE_AT
+        (cols downTo 1).firstOrNull { (feedWidth - GameDealsCustomTheme.spacing.medium * (it + 1)) / it >= titleRoom } ?: 1
     }
     val bundleCols = when (widthClass) {
         WidthSizeClass.COMPACT -> 1
@@ -433,28 +444,32 @@ private fun HomeFeed(
             accountStats?.let { stats ->
                 val top = nextTopCardGap()
                 item(contentType = CONTENT_TYPE_STAT_ROW) {
-                    Row(
+                    val waitlisted = stringResource(Res.string.home_screen_stat_waitlisted)
+                    val collected = stringResource(Res.string.home_screen_stat_collected)
+                    StatCardRow(
+                        labels = listOf(waitlisted, collected),
                         modifier = Modifier
                             .fillMaxWidth()
                             // On wide screens two weighted cards would stretch to enormous widths; cap the row so
                             // they stay a sensible size, left-aligned. Compact keeps the full-width phone layout.
                             .then(if (widthClass != WidthSizeClass.COMPACT) Modifier.widthIn(max = 480.dp) else Modifier)
                             .padding(start = GameDealsCustomTheme.spacing.medium, top = top, end = GameDealsCustomTheme.spacing.medium),
-                        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
-                    ) {
+                    ) { cardModifier, iconAbove ->
                         StatCard(
-                            label = stringResource(Res.string.home_screen_stat_waitlisted),
+                            label = waitlisted,
                             value = stats.waitlistedCount.toString(),
                             icon = Icons.Filled.Bookmark,
                             onClick = onViewWaitlist,
-                            modifier = Modifier.weight(1f),
+                            modifier = cardModifier,
+                            iconAbove = iconAbove,
                         )
                         StatCard(
-                            label = stringResource(Res.string.home_screen_stat_collected),
+                            label = collected,
                             value = stats.collectedCount.toString(),
                             icon = Icons.Filled.LibraryAddCheck,
                             onClick = onViewCollection,
-                            modifier = Modifier.weight(1f),
+                            modifier = cardModifier,
+                            iconAbove = iconAbove,
                         )
                     }
                 }
@@ -866,6 +881,7 @@ private fun TrendingDealRow(
         isCollected = isCollected,
         isRare = LocalRowSignals.current.isRare(deal.gameID, deal.savings.roundToInt()),
         reviewText = LocalRowSignals.current.reviewText(deal.gameID),
+        deviceChips = LocalRowSignals.current.deviceChips(deal.gameID),
     )
 }
 
@@ -900,6 +916,7 @@ private fun RankedGameRow(
         isCollected = isCollected,
         isRare = game.priceDenominated != null && LocalRowSignals.current.isRare(game.gameId, game.cutPercent ?: 0),
         reviewText = LocalRowSignals.current.reviewText(game.gameId),
+        deviceChips = LocalRowSignals.current.deviceChips(game.gameId),
     )
 }
 
@@ -958,7 +975,7 @@ internal fun SectionHeader(
     actionText: String? = null,
     onActionClick: (() -> Unit)? = null,
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(
@@ -967,32 +984,58 @@ internal fun SectionHeader(
                 top = GameDealsCustomTheme.spacing.large,
                 bottom = GameDealsCustomTheme.spacing.medium,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Slim teal accent bar anchoring the section title — adds ITAD identity while keeping the
-        // title itself high-contrast onSurface text.
-        Box(
-            modifier = Modifier
-                .padding(end = GameDealsCustomTheme.spacing.medium)
-                .height(22.dp)
-                .width(4.dp)
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+        // Large text: when the link leaves the title too little room, the link goes on its own line under it.
+        val hasAction = actionText != null && onActionClick != null
+        val actionRoom = if (hasAction) rememberTextWidth(actionText!!, MaterialTheme.typography.labelLarge) + SECTION_ACTION_PADDING else 0.dp
+        val stacked = hasAction && maxWidth - SECTION_BAR_WIDTH - actionRoom < rememberTextWidth(text, MaterialTheme.typography.headlineSmall).coerceAtMost(
+            rememberTextWidth(SECTION_TITLE_SAMPLE, MaterialTheme.typography.headlineSmall),
         )
-        Text(
-            text = text,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (actionText != null && onActionClick != null) {
-            TextButton(onClick = onActionClick) {
-                Text(text = actionText)
+        val title: @Composable (Modifier) -> Unit = { titleModifier ->
+            Row(modifier = titleModifier, verticalAlignment = Alignment.CenterVertically) {
+                // Slim teal accent bar anchoring the section title — adds ITAD identity while keeping the
+                // title itself high-contrast onSurface text.
+                Box(
+                    modifier = Modifier
+                        .padding(end = GameDealsCustomTheme.spacing.medium)
+                        .height(22.dp)
+                        .width(4.dp)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                )
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        val action: @Composable () -> Unit = {
+            if (actionText != null && onActionClick != null) {
+                TextButton(onClick = onActionClick) { Text(text = actionText) }
+            }
+        }
+        if (stacked) {
+            Column {
+                title(Modifier.fillMaxWidth())
+                action()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                title(Modifier.weight(1f))
+                action()
             }
         }
     }
 }
+
+private val SECTION_BAR_WIDTH = 12.dp
+
+/** A text button's horizontal padding around its label (Material's text button). */
+private val SECTION_ACTION_PADDING = 24.dp
+private const val SECTION_TITLE_SAMPLE = "Featured"
+private const val HERO_TITLE_SAMPLE = "Red Dead Redemption"
+private const val HERO_TITLE_AT = 0.6f
 
 @Composable
 private fun HomeBundleRow(

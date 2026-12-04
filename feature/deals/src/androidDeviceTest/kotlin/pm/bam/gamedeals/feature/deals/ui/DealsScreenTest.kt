@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.feature.deals.ui
 
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
@@ -80,18 +87,35 @@ class DealsScreenTest {
         every { viewModel.events } returns MutableSharedFlow()
     }
 
-    private fun setContent(goToDiscover: () -> Unit = {}) {
+    private fun setContent(goToDiscover: () -> Unit = {}, largeText: Boolean = false) {
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
-                DealsScreen(
-                    goToWeb = { _, _ -> },
-                    goToGame = {},
-                    goToDiscover = goToDiscover,
-                    viewModel = viewModel,
-                )
+                LargeText(largeText) {
+                    DealsScreen(
+                        goToWeb = { _, _ -> },
+                        goToGame = {},
+                        goToDiscover = goToDiscover,
+                        viewModel = viewModel,
+                    )
+                }
             }
         }
+    }
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_the_list_fits() {
+        every { viewModel.uiState } returns MutableStateFlow(
+            DealsScreenData(
+                status = DealsScreenData.Status.DATA,
+                deals = persistentListOf(PreviewDeal.copy(dealID = "d1", title = "Clair Obscur: Expedition 33", gameID = DEAL_GAME_ID)),
+            )
+        )
+
+        setContent(largeText = true)
+
+        composeTestRule.onNodeWithText("Clair Obscur: Expedition 33").assertIsDisplayed()
+        composeTestRule.assertTextFits()
     }
 
     @Test
@@ -310,4 +334,11 @@ class DealsScreenTest {
         const val SEARCH_GAME_ID = "777"
         const val SAVED_NAME = "metroidvania"
     }
+}
+
+/** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
+@Composable
+private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
 }

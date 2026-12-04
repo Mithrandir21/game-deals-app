@@ -1,5 +1,7 @@
 package pm.bam.gamedeals.common.ui.shell
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -241,13 +243,23 @@ fun GameDealsAppShell(
                             translationY = bottomBarHeightPx * topScrollBehavior.state.collapsedFraction
                         }
                 ) {
-                    TopLevelDestination.entries.forEach { tab ->
+                    // Large text: when even the shrunk labels can't fit their share of the bar, only the current tab
+                    // shows its label (a standard Material pattern); screen readers still read every tab's name.
+                    val tabs = TopLevelDestination.entries
+                    val widestLabel = tabs.maxOf { rememberTextWidth(stringResource(it.label), MaterialTheme.typography.labelMedium) }
+                    val barWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+                    val showAllLabels = widestLabel * NAV_LABEL_MIN_SHRINK <= barWidth / tabs.size - NAV_LABEL_PADDING
+                    tabs.forEach { tab ->
                         NavigationBarItem(
+                            alwaysShowLabel = showAllLabels,
                             selected = selectedTab == tab,
                             onClick = { onSelectTab(tab) },
                             // The unread tally lives on the toolbar's notification bell, not here — one
                             // on-screen surface for the signal rather than two showing the same number.
-                            icon = { Icon(tab.icon, contentDescription = null) },
+                            // With its label hidden (large text, not the current tab) the icon carries the tab's name.
+                            icon = {
+                                Icon(tab.icon, contentDescription = if (!showAllLabels && selectedTab != tab) stringResource(tab.label) else null)
+                            },
                             // One line, shrinking a little if it must: with a large display size or the largest text,
                             // "Giveaways" and "Account" otherwise broke mid-word onto a second line.
                             label = {
@@ -391,3 +403,7 @@ fun TabSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier)
     val cover = LocalShellBottomCover.current
     SnackbarHost(hostState = hostState, modifier = modifier.offset { IntOffset(0, -cover()) })
 }
+
+/** The bar's labels shrink to this share of their size before only the current tab keeps its label. */
+private const val NAV_LABEL_MIN_SHRINK = 0.7f
+private val NAV_LABEL_PADDING = 8.dp

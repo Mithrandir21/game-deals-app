@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.feature.giveaways.ui
 
+import pm.bam.gamedeals.testing.largetext.assertTextFits
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -66,19 +73,41 @@ class GiveawaysScreenTest {
 
     private fun setupCompose(
         goToWeb: (String, String) -> Unit = { _, _ -> },
+        largeText: Boolean = false,
     ) {
         composeTestRule.setContent {
             screenSemantics = ScreenSemantics.load()
             // The peek sheet resolves Analytics via koinInject, so provide an isolated Koin for it.
             KoinApplication(application = { modules(module { single<Analytics> { mockk(relaxed = true) } }) }) {
                 GameDealsTheme {
-                    GiveawaysScreen(
-                        goToWeb = goToWeb,
-                        viewModel = viewModel,
-                    )
+                    LargeText(largeText) {
+                        GiveawaysScreen(
+                            goToWeb = goToWeb,
+                            viewModel = viewModel,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun at_200_percent_text_on_the_narrowest_width_the_cards_fit() {
+        val giveaway = mockk<Giveaway> {
+            every { title } returns "3on3 FreeStyle: 10th Anniversary Memory Pack Steam Giveaway"
+            every { worthDenominated } returns "\$19.99"
+            every { image } returns "Image"
+            every { platforms } returns persistentListOf(GiveawayPlatform.PC)
+            every { id } returns 7
+            every { openGiveawayUrl } returns "https://example.com"
+        }
+        every { viewModel.uiState } returns MutableStateFlow(
+            GiveawaysViewModel.GiveawaysScreenData(status = GiveawaysViewModel.GiveawaysScreenStatus.SUCCESS, giveaways = persistentListOf(giveaway)),
+        )
+
+        setupCompose(largeText = true)
+
+        composeTestRule.assertTextFits()
     }
 
     @Test
@@ -326,4 +355,11 @@ class GiveawaysScreenTest {
             )
         }
     }
+}
+
+/** Large text and zoom: [content] at 200% text in the narrowest width when [on], unchanged otherwise. */
+@Composable
+private fun LargeText(on: Boolean, content: @Composable () -> Unit) {
+    if (!on) return content()
+    ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
 }

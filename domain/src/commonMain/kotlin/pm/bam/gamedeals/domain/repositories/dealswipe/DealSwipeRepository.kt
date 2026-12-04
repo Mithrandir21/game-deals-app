@@ -40,6 +40,12 @@ interface DealSwipeRepository {
     /** Takes back a [skip] (the user undid it). */
     suspend fun unskip(gameId: String)
 
+    /** How many cards the deck deals before it pauses: [SWIPE_BATCH_DEFAULT] until the user switches, on this phone. */
+    suspend fun batchSize(): Int
+
+    /** Remembers [size], [SWIPE_BATCH_DEFAULT] or [SWIPE_BATCH_LARGE], as the deck's batch size on this phone. */
+    suspend fun setBatchSize(size: Int)
+
     /**
      * A short description of [deal]'s game: IGDB's summary, found by the game's Steam app id (from the Worker's
      * signals) or else by an exact title match. Null when there is none or the lookup failed. Remembered per game.
@@ -48,6 +54,14 @@ interface DealSwipeRepository {
 }
 
 internal const val SWIPE_PAGE_SIZE = 50
+
+/** How many cards the deck deals before it pauses, until the user switches to [SWIPE_BATCH_LARGE]. */
+const val SWIPE_BATCH_DEFAULT = 10
+
+/** The batch size a user can switch to for good from the pause, and back from. */
+const val SWIPE_BATCH_LARGE = 20
+
+internal const val DEAL_SWIPE_BATCH_SIZE_KEY = "deal_swipe_batch_size"
 
 /** How deep into the hottest list the deck goes; past this the deals are no longer hot. */
 internal const val SWIPE_MAX_OFFSET = 1000
@@ -116,6 +130,23 @@ internal class DealSwipeRepositoryImpl(
         val skips = activeSkips()
         if (gameId in skips) storage.save(DEAL_SWIPE_SKIPS_KEY, skips - gameId, skipsSerializer)
         Unit
+    }
+
+    override suspend fun batchSize(): Int {
+        val saved = try {
+            storage.getNullable(DEAL_SWIPE_BATCH_SIZE_KEY, Int.serializer())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            warn(logger, failure) { "Couldn't read the swipe batch size" }
+            null
+        }
+        return saved?.takeIf { it == SWIPE_BATCH_DEFAULT || it == SWIPE_BATCH_LARGE } ?: SWIPE_BATCH_DEFAULT
+    }
+
+    override suspend fun setBatchSize(size: Int) {
+        require(size == SWIPE_BATCH_DEFAULT || size == SWIPE_BATCH_LARGE) { "Not a swipe batch size: $size" }
+        storage.save(DEAL_SWIPE_BATCH_SIZE_KEY, size, Int.serializer())
     }
 
     // Game id → its description, or null when the game has none. Insertion order, so the oldest is dropped first.

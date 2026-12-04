@@ -159,11 +159,15 @@ fun DealShareSheet(sharer: DealSharer) {
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.fillMaxWidth().semantics { heading() },
             )
-            DealShareCardView(
-                card = card,
-                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().captureContent(capture, sheetColor),
-                onArtSettled = { artSettled = true },
-            )
+            // Shared at normal text size whatever the user's size (the card on screen follows it).
+            ShareCardFrame(capture = capture, background = sheetColor, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) { cardModifier, captured ->
+                DealShareCardView(
+                    card = card,
+                    modifier = cardModifier,
+                    // The captured copy's art is what's shared, so sharing waits for that one.
+                    onArtSettled = { if (captured) artSettled = true },
+                )
+            }
             Button(
                 onClick = {
                     scope.launch {
