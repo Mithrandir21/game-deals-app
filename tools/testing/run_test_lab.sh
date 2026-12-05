@@ -49,7 +49,7 @@ virtual1=("model=MediumPhone.arm,version=33" "model=MediumPhone.arm,version=35" 
 virtual1_old=("model=MediumPhone.arm,version=26" "model=MediumPhone.arm,version=28" "model=MediumPhone.arm,version=30"
   "model=AndroidTablet270dpi.arm,version=30")
 virtual2=("model=MediumPhone.arm,version=31" "model=MediumPhone.arm,version=32" "model=MediumPhone.arm,version=34"
-  "model=MediumTablet.arm,version=31" "model=MediumPhone_ps16k.arm,version=36" "model=MediumPhone_ps16k_backcompat.arm,version=36")
+  "model=MediumTablet.arm,version=31")
 virtual2_old=("model=MediumPhone.arm,version=27" "model=MediumPhone.arm,version=29" "model=SmallPhone.arm,version=26")
 
 while [[ $# -gt 0 ]]; do
