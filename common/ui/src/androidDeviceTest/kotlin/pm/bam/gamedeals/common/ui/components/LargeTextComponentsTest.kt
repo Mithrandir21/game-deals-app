@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.LibraryAddCheck
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -142,6 +144,20 @@ class LargeTextComponentsTest {
     fun at_200_percent_text_a_fitted_name_is_never_cut_short() {
         show(LARGE_TEXT_FONT_SCALE, 120.dp) { FitText("GreenManGaming") }
         composeTestRule.assertNotShortened("GreenManGaming")
+        composeTestRule.assertTextFits()
+    }
+
+    // Test Lab, December 2026: on 2.625-density phones the fit check measured a whole "Community" tab as 448 px wide in
+    // its 357 px box. Text in a scrolling tab row is centred in an unbounded layout, where its edges are rounded off.
+    @Test
+    fun at_200_percent_text_whole_names_in_a_scrolling_tab_row_count_as_fitting() {
+        show(LARGE_TEXT_FONT_SCALE, LARGE_TEXT_WIDTH) {
+            ScrollableTabRow(selectedTabIndex = 0, edgePadding = 0.dp) {
+                listOf("Deal", "About", "Community").forEachIndexed { index, name ->
+                    Tab(selected = index == 0, onClick = {}, text = { Text(name, maxLines = 1) })
+                }
+            }
+        }
         composeTestRule.assertTextFits()
     }
 
