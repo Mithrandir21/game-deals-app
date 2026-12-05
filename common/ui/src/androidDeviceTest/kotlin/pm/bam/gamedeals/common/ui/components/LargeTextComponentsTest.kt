@@ -59,7 +59,8 @@ class LargeTextComponentsTest {
     private fun SwitchRow() {
         SwitchListItem(
             headline = { Text("Background alerts") },
-            supporting = { Text("Get waitlist and followed-series deal alerts, even when the app is closed") },
+            // As on the Account screen, whose description has a hyphenated word.
+            supporting = { Text(breakAfterHyphens("Get waitlist and followed-series deal alerts, even when the app is closed")) },
             switch = { Switch(checked = true, onCheckedChange = {}) },
         )
     }
