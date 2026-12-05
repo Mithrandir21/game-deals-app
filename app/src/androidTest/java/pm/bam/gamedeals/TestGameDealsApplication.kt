@@ -4,7 +4,10 @@ import pm.bam.gamedeals.integration.support.FakeItadSale
 import pm.bam.gamedeals.integration.support.QuietReminder
 import pm.bam.gamedeals.integration.support.TestWinterSale
 import pm.bam.gamedeals.logging.Logger
+import org.koin.core.Koin
 import org.koin.core.context.GlobalContext
+import org.koin.core.context.stopKoin
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -61,16 +64,38 @@ import pm.bam.gamedeals.remote.logic.RemoteBuildType
  */
 class TestGameDealsApplication : Application() {
 
+    /** The app's own Koin while it runs (a library module's test may start a different one). */
+    var appKoin: Koin? = null
+        private set
+    private var lifecycles: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         startTestKoin()
-        // The production startup work, so journeys see sign-in arm the notification poll, sync the lists and redraw the
-        // widgets as the real app does. Once per process: it keeps running if a library module's tests restart Koin.
-        AppLifecycles(this, CoroutineScope(SupervisorJob() + Dispatchers.IO), GlobalContext.get().get<Logger>()).start()
     }
 
-    /** Starts the app's Koin. Also called again by [ModuleKoinListener] after a library module's tests stopped it. */
+    /**
+     * Starts the app's Koin and the production startup work, so journeys see sign-in arm the notification poll, sync
+     * the lists and redraw the widgets as the real app does. Also called by [ModuleKoinListener] after a library
+     * module's tests stopped Koin: the startup work starts again with it, because it holds the instances it observes
+     * (the sign-in state above all), and a new Koin has new ones.
+     */
     fun startTestKoin() {
+        appKoin = startTestKoinModules().koin
+        val job = SupervisorJob()
+        lifecycles = job
+        AppLifecycles(this, CoroutineScope(job + Dispatchers.IO), GlobalContext.get().get<Logger>()).start()
+    }
+
+    /** Stops the startup work and then the app's Koin, for a library module's tests. */
+    fun stopTestKoin() {
+        lifecycles?.cancel()
+        lifecycles = null
+        appKoin = null
+        stopKoin()
+    }
+
+    private fun startTestKoinModules() =
         startKoin {
             androidContext(this@TestGameDealsApplication)
             modules(
@@ -124,5 +149,4 @@ class TestGameDealsApplication : Application() {
                 testImageLoaderOverridesModule,
             )
         }
-    }
 }
