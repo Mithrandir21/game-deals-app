@@ -37,12 +37,13 @@ old=("model=MediumPhone.arm,version=26" "model=MediumPhone.arm,version=28" "mode
 # December 2026 sweep: one real phone per maker skin, Android version (8.1 to 17), price class and shape, five a day
 # (the free plan's limit). Waves 1 and 2 are users' own phones and makers; 4 is Android 8.1 to 11, so it skips MockK.
 wave1=("model=a16,version=35" "model=houji,version=35" "model=cuscoi,version=35" "model=OP5759L1,version=34" "model=a06,version=35")
-wave2=("model=m1q,version=36" "model=OP5958L1,version=34" "model=shiba,version=36" "model=RE58C2,version=35" "model=A402SO,version=34")
+wave2=("model=m1q,version=36" "model=OP5958L1,version=34" "model=bluejay,version=32" "model=RE58C2,version=35" "model=A402SO,version=34")
 wave3=("model=cubs,version=37" "model=h8q,version=37" "model=b6q,version=34" "model=Frogger,version=36" "model=a03su,version=33")
 wave4=("model=F01L,version=27" "model=SH-01L,version=28" "model=a10,version=29" "model=aruba,version=30" "model=RMX3231,version=30")
-wave5=("model=bluejay,version=32" "model=a12,version=31" "model=SO-41A,version=31" "model=lion,version=34" "model=OP4F39L1,version=33")
+wave5=("model=shiba,version=36" "model=a12,version=31" "model=SO-41A,version=31" "model=lion,version=34" "model=OP4F39L1,version=33")
 wave6=("model=tangorpro,version=36" "model=gts10pwifi,version=36" "model=q7mq,version=36" "model=TB330FU,version=35" "model=gta7lite,version=34")
-# Virtual phones, ten a day; the "-old" halves are Android 8 to 11 and skip MockK.
+# Virtual phones, ten a day; the "-old" halves are Android 8 to 11 and skip MockK. The full suite stops with "Internal
+# System Error 3" on virtual Android 16 (MediumPhone 36, three attempts on 4 and 5 Dec); real Android 16 phones run it.
 virtual1=("model=MediumPhone.arm,version=33" "model=MediumPhone.arm,version=35" "model=SmallPhone.arm,version=35"
   "model=MediumTablet.arm,version=35" "model=MediumPhone_ps16k.arm,version=37")
 virtual1_old=("model=MediumPhone.arm,version=26" "model=MediumPhone.arm,version=28" "model=MediumPhone.arm,version=30"
