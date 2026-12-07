@@ -89,7 +89,9 @@ class ShareCardPixelsTest {
             abs(bitmap.width - onScreen.width) <= 1 && abs(bitmap.height - onScreen.height) <= 1)
 
         val pixels = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
-        assertEquals("see-through pixels in the shared image", 0, pixels.count { AndroidColor.alpha(it) != 255 })
+        val seeThrough = pixels.count { AndroidColor.alpha(it) != 255 }
+        if (seeThrough != 0) keepForLab("deal-card-${if (dark) "dark" else "light"}", bitmap)
+        assertEquals("see-through pixels in the shared image", 0, seeThrough)
 
         // Below the art: the title, price and store. Enough pixels must stand out from the card's background.
         val belowArt = bitmap.width * 9 / 16 + 4
