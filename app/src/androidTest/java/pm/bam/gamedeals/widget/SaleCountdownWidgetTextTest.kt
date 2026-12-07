@@ -9,13 +9,16 @@ import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import pm.bam.gamedeals.domain.repositories.salecalendar.SaleCountdown
 import pm.bam.gamedeals.domain.repositories.salecalendar.SaleKind
 import pm.bam.gamedeals.domain.repositories.salecalendar.StoreSale
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * The sale countdown widget's words for each state (matrix 7.4), in English, at normal text size: the widget picks its
@@ -27,6 +30,16 @@ class SaleCountdownWidgetTextTest {
     private val context: Context = ApplicationProvider.getApplicationContext<Context>().let { app ->
         app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale.US); fontScale = 1f })
     }
+
+    // The widget shows dates in the phone's own time zone. The sale starts at 18:00 UTC on 17 December, which is already
+    // the 18th east of UTC+6 (found in Test Lab on a phone set to UTC+8), so these words are checked in UTC.
+    private val phoneZone = TimeZone.getDefault()
+
+    @Before
+    fun pinTimeZone() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+
+    @After
+    fun restoreTimeZone() = TimeZone.setDefault(phoneZone)
 
     private val hour = 60L * 60 * 1000
     private val day = 24 * hour

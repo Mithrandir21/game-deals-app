@@ -2,6 +2,7 @@ package pm.bam.gamedeals.integration
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -51,7 +52,9 @@ class SharedLinkJourneyTest {
         open(ShareLinks.game(HADES)!!)
 
         compose.waitFor(hasText("Hades"))
-        compose.waitFor(hasText("$4.99", substring = true))
+        // On a narrow phone with larger text (320 dp at 115%, found in Test Lab) the store row stacks, and its price is
+        // then only in what a screen reader says ("Steam, save 80%, $4.99"), as it already is on the price card.
+        compose.waitFor(hasText("$4.99", substring = true) or hasContentDescription("$4.99", substring = true))
     }
 
     @Test
