@@ -20,6 +20,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -122,7 +124,7 @@ class GamePageScreenTest {
     }
 
     @Test
-    fun a_long_store_name_stays_on_one_line_on_a_narrow_phone() {
+    fun a_long_store_name_is_never_cut_short_on_a_narrow_phone() {
         // Found by Test Lab's crawler on a Galaxy A16: "GreenManGaming" broke mid-word onto a second line.
         val store = Store(storeID = 36, storeName = "GreenManGaming", isActive = true, images = Store.StoreImages("", "", ""))
         val deal = GameDetails.GameDeal(
@@ -141,15 +143,22 @@ class GamePageScreenTest {
             }
         }
 
+        // One line, shrunk a little if needed. Where even 70% doesn't fit (OPPO's wider font, found in Test Lab), the name
+        // breaks between its parts ("GreenMan" / "Gaming", with invisible break points; read whole as its description).
         val layouts = mutableListOf<TextLayoutResult>()
-        composeTestRule.onNodeWithText("GreenManGaming", useUnmergedTree = true)
+        composeTestRule.onNode(hasText("GreenManGaming") or hasContentDescription("GreenManGaming"), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
-        assertEquals(1, layout.lineCount)
-        // Cut short = ended in "…" or drawn past its box. (The layout's own overflow flag reports a few pixels of
-        // overflow for a shrunk font even when the drawn line fits, so the drawn line is measured instead.)
-        assertFalse("the name is cut short", layout.isLineEllipsized(0))
-        assertTrue("the name is cut short", layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width + 1f)
+        val shown = layout.layoutInput.text.text
+        for (line in 0 until layout.lineCount) {
+            // Cut short = ended in "…" or drawn past its box. (The layout's own overflow flag reports a few pixels of
+            // overflow for a shrunk font even when the drawn line fits, so the drawn line is measured instead.)
+            assertFalse("the name is cut short", layout.isLineEllipsized(line))
+            assertTrue("the name is cut short", layout.getLineRight(line) - layout.getLineLeft(line) <= layout.size.width + 1f)
+            if (line < layout.lineCount - 1) {
+                assertEquals("the name breaks inside a part: $shown", '\u200B', shown[layout.getLineEnd(line) - 1])
+            }
+        }
     }
 
     private fun setLargeTextContent() {
