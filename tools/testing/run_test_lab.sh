@@ -16,6 +16,7 @@
 #   tools/testing/run_test_lab.sh --device model=a16,version=35 --class pm.bam.gamedeals.widget.WidgetRenderTest
 #   tools/testing/run_test_lab.sh --no-build        # reuse the APKs already built
 #   tools/testing/run_test_lab.sh --dry-run         # print the gcloud command only
+#   tools/testing/run_test_lab.sh --swipe-benchmark  # swipe smoothness in the optimised build, on the budget phones
 #
 # Results: the Firebase console's Test Lab page and its results bucket (JUnit XML, logcat, video, and the pictures the
 # tests save: widget-shots/ and forced-dark/); the run's log goes to build/test-lab-<time>.log.
@@ -28,6 +29,7 @@ dry_run=0
 devices=()
 classes=""
 skip_mockk=0
+benchmark=0
 
 pilot=("model=houji,version=35")                                    # Xiaomi 14, HyperOS: the one most likely to hang
 set1=("model=a16,version=35" "model=TECNO-BG6,version=33" "model=OP5759L1,version=34" "model=cuscoi,version=35")
@@ -51,6 +53,12 @@ virtual1_old=("model=MediumPhone.arm,version=26" "model=MediumPhone.arm,version=
 virtual2=("model=MediumPhone.arm,version=31" "model=MediumPhone.arm,version=32" "model=MediumPhone.arm,version=34"
   "model=MediumTablet.arm,version=31")
 virtual2_old=("model=MediumPhone.arm,version=27" "model=MediumPhone.arm,version=29" "model=SmallPhone.arm,version=26")
+# The five worst phones over the 10% janky-frame bar while swiping in the debug build (December sweep), for
+# --swipe-benchmark. The other three over it: --swipe-benchmark --device model=SO-41A,version=31
+# --device model=OP4F39L1,version=33 --device model=a16,version=35. The Fujitsu F-01L (Android 8.1) is left out:
+# the benchmark module needs Android 9.
+budget=("model=a03su,version=33" "model=SH-01L,version=28" "model=a10,version=29" "model=RMX3231,version=30"
+  "model=a12,version=31")
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -82,18 +90,45 @@ while [[ $# -gt 0 ]]; do
     --device)   devices+=("$2"); shift 2 ;;
     --class)    classes="$2"; shift 2 ;;
     --no-build) build=0; shift ;;
+    --swipe-benchmark) benchmark=1; shift ;;
     --dry-run)  dry_run=1; shift ;;
     *) echo "unknown option $1" >&2; exit 64 ;;
   esac
 done
+[[ $benchmark -eq 1 && ${#devices[@]} -eq 0 ]] && devices=("${budget[@]}")
 [[ ${#devices[@]} -gt 0 ]] || { echo "pick --pilot, --set or --device" >&2; exit 64; }
+stamp="$(date -u +%Y%m%d-%H%M%S)"
+
+# Swipe smoothness in the optimised build (benchmarkRelease: R8, not debuggable), measured by
+# :baselineprofile's SwipeDeckBenchmark. Results: its log lines (tag SwipeDeckBenchmark) and the benchmark JSON,
+# pulled from /sdcard/Download.
+if [[ $benchmark -eq 1 ]]; then
+  if [[ $build -eq 1 && $dry_run -eq 0 ]]; then
+    (cd "$root" && ./gradlew :app:assembleBenchmarkRelease :baselineprofile:assembleBenchmarkRelease --max-workers=3 -q)
+  fi
+  command=(gcloud firebase test android run --quiet --project "$project"
+    --type instrumentation
+    --app "$root/app/build/outputs/apk/benchmarkRelease/app-benchmarkRelease.apk"
+    --test "$root/baselineprofile/build/outputs/apk/benchmarkRelease/baselineprofile-benchmarkRelease.apk"
+    --test-runner-class androidx.test.runner.AndroidJUnitRunner
+    --test-targets "class pm.bam.gamedeals.baselineprofile.SwipeDeckBenchmark"
+    --timeout 30m
+    --environment-variables additionalTestOutputDir=/sdcard/Download,no-isolated-storage=true
+    --directories-to-pull /sdcard/Download
+    --results-history-name "Game Deals swipe benchmark"
+    --results-dir "game-deals/$stamp")
+  for device in "${devices[@]}"; do command+=(--device "$device"); done
+  if [[ $dry_run -eq 1 ]]; then printf '%q ' "${command[@]}"; echo; exit 0; fi
+  mkdir -p "$root/build"
+  "${command[@]}" 2>&1 | tee "$root/build/test-lab-$stamp.log"
+  exit "${PIPESTATUS[0]}"
+fi
 
 if [[ $build -eq 1 && $dry_run -eq 0 ]]; then
   (cd "$root" && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Pgamedeals.allDeviceTests=true --max-workers=3 -q)
 fi
 app_apk="$root/app/build/outputs/apk/debug/app-debug.apk"
 test_apk="$root/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
-stamp="$(date -u +%Y%m%d-%H%M%S)"
 
 command=(gcloud firebase test android run --quiet --project "$project"
   --type instrumentation --app "$app_apk" --test "$test_apk"

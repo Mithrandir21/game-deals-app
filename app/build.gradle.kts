@@ -145,6 +145,22 @@ android {
     }
 }
 
+// The baselineprofile plugin's builds (benchmarkRelease, nonMinifiedRelease: release copies) run on lab and test
+// phones, so they get no Sentry DSN: their sessions and errors stay out of the production dashboard.
+// The benchmark build also gets src/benchmarkRelease (the swipe deck with fixed cards, for :baselineprofile's
+// SwipeDeckBenchmark). The plugin adds that build type late, so its folder isn't picked up on its own.
+androidComponents {
+    onVariants { variant ->
+        if (variant.buildType == "benchmarkRelease" || variant.buildType == "nonMinifiedRelease") {
+            variant.buildConfigFields?.put("SENTRY_DSN", com.android.build.api.variant.BuildConfigField("String", "\"\"", null))
+        }
+        if (variant.buildType == "benchmarkRelease") {
+            variant.sources.java?.addStaticSourceDirectory("src/benchmarkRelease/java")
+            variant.sources.manifests.addStaticManifestFile("src/benchmarkRelease/AndroidManifest.xml")
+        }
+    }
+}
+
 // Sentry Android Gradle plugin — used ONLY to upload the R8 mapping so release crash traces are
 // de-obfuscated. The SDK itself is the Sentry KMP artifact (initialised in GameDealsApplication), so:
 //   - autoInstallation is OFF — we don't want the plugin pulling a second/clashing sentry-android.
