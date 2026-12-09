@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import pm.bam.gamedeals.common.ui.layout.shrunkTo
 
 /**
  * [text] on one line, shrinking to as little as [minScale] of its size to fit. When even that is too wide (large
@@ -35,7 +36,7 @@ fun FitText(
                 Text(text = text, style = shown, maxLines = 1, overflow = TextOverflow.Ellipsis)
             shown.fontSize.isSp && full * minScale <= maxWidth -> Text(
                 text = text,
-                style = shown.copy(fontSize = shown.fontSize * (maxWidth / full * FIT_MARGIN)),
+                style = shown.shrunkTo(maxWidth / full * FIT_MARGIN),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
