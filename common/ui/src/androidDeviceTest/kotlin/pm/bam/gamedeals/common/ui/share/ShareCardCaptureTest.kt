@@ -50,6 +50,9 @@ class ShareCardCaptureTest {
         assertNotNull("decodes as an image", bitmap)
         assertTrue(bitmap.width > 0 && bitmap.height > 0)
         // The corner sits outside the rounded card, so it shows the background colour, fully opaque.
+        if (bitmap.getPixel(0, 0) != Color.White.toArgb() || bitmap.getPixel(bitmap.width / 2, bitmap.height - 4) != Color(0xFF3355AA).toArgb()) {
+            keepForLab("plain-card", bitmap)
+        }
         assertEquals(Color.White.toArgb(), bitmap.getPixel(0, 0))
         assertEquals(Color(0xFF3355AA).toArgb(), bitmap.getPixel(bitmap.width / 2, bitmap.height - 4))
     }

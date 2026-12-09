@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.feature.account.ui
 
 import pm.bam.gamedeals.common.ui.components.BreakableText
+import pm.bam.gamedeals.common.ui.components.breakAfterHyphens
 import pm.bam.gamedeals.common.ui.components.SwitchListItem
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -571,7 +572,7 @@ private fun NotificationDeliveryRow(
                     }
                 }
             } else {
-                Text(stringResource(Res.string.account_row_notification_delivery_desc))
+                Text(breakAfterHyphens(stringResource(Res.string.account_row_notification_delivery_desc)))
             }
         },
         switch = {
@@ -602,7 +603,7 @@ private fun MatureContentRow(checked: Boolean, onCheckedChange: (Boolean) -> Uni
     val switchCd = stringResource(Res.string.account_row_mature_switch_description)
     SwitchListItem(
         headline = { Text(stringResource(Res.string.account_row_mature)) },
-        supporting = { Text(stringResource(Res.string.account_row_mature_desc)) },
+        supporting = { Text(breakAfterHyphens(stringResource(Res.string.account_row_mature_desc))) },
         switch = {
             Switch(
                 modifier = Modifier.semantics { contentDescription = switchCd },

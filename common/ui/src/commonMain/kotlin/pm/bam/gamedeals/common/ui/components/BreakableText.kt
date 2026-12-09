@@ -60,5 +60,19 @@ internal fun softBreakLongWords(text: String, tooWide: (String) -> Boolean = { t
         }
     }
 
+/**
+ * [text] with an invisible break point after each hyphen or slash between two letters ("followed-series"). At large
+ * text, a hyphenated word too wide for the rest of its line otherwise breaks at a letter ("followed-serie" / "s"):
+ * Android's line breaker doesn't break after the hyphen on its own. A word that fits stays whole.
+ */
+fun breakAfterHyphens(text: String): String = buildString {
+    text.forEachIndexed { i, c ->
+        append(c)
+        if ((c == '-' || c == '/') && i > 0 && i < text.lastIndex && text[i - 1].isLetter() && text[i + 1].isLetter()) {
+            append(ZERO_WIDTH_SPACE)
+        }
+    }
+}
+
 internal const val ZERO_WIDTH_SPACE = '​'
 private const val LONG_WORD = 12

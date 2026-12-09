@@ -31,4 +31,21 @@ class BreakableTextTest {
             softBreakLongWords("Connect your IsThereAnyDeal account") { it == "IsThereAnyDeal" },
         )
     }
+
+    // Found in Test Lab: at 200% text, four of five phones split "followed-series" as "followed-serie" / "s".
+    @Test
+    fun hyphenated_words_get_a_break_point_after_their_hyphen() {
+        assertEquals(
+            "Get waitlist and followed-​series deal alerts",
+            breakAfterHyphens("Get waitlist and followed-series deal alerts"),
+        )
+        assertEquals("Mac/​Linux", breakAfterHyphens("Mac/Linux"))
+    }
+
+    @Test
+    fun hyphens_not_between_letters_are_left_alone() {
+        assertEquals("-80% off", breakAfterHyphens("-80% off"))
+        assertEquals("2020-2024 and a dash -", breakAfterHyphens("2020-2024 and a dash -"))
+        assertEquals("no hyphens here", breakAfterHyphens("no hyphens here"))
+    }
 }

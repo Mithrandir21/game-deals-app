@@ -3,6 +3,7 @@ package pm.bam.gamedeals.common.ui.shell
 import pm.bam.gamedeals.common.ui.layout.KeepAppTextScale
 import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
+import pm.bam.gamedeals.common.ui.layout.shrunkTo
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -276,7 +277,7 @@ fun GameDealsAppShell(
                             label = {
                                 Text(
                                     text = stringResource(tab.label),
-                                    style = labelStyle.copy(fontSize = labelStyle.fontSize * labelScale),
+                                    style = labelStyle.shrunkTo(labelScale),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,

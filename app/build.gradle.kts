@@ -145,6 +145,22 @@ android {
     }
 }
 
+// The baselineprofile plugin's builds (benchmarkRelease, nonMinifiedRelease: release copies) run on lab and test
+// phones, so they get no Sentry DSN: their sessions and errors stay out of the production dashboard.
+// The benchmark build also gets src/benchmarkRelease (the swipe deck with fixed cards, for :baselineprofile's
+// SwipeDeckBenchmark). The plugin adds that build type late, so its folder isn't picked up on its own.
+androidComponents {
+    onVariants { variant ->
+        if (variant.buildType == "benchmarkRelease" || variant.buildType == "nonMinifiedRelease") {
+            variant.buildConfigFields?.put("SENTRY_DSN", com.android.build.api.variant.BuildConfigField("String", "\"\"", null))
+        }
+        if (variant.buildType == "benchmarkRelease") {
+            variant.sources.java?.addStaticSourceDirectory("src/benchmarkRelease/java")
+            variant.sources.manifests.addStaticManifestFile("src/benchmarkRelease/AndroidManifest.xml")
+        }
+    }
+}
+
 // Sentry Android Gradle plugin — used ONLY to upload the R8 mapping so release crash traces are
 // de-obfuscated. The SDK itself is the Sentry KMP artifact (initialised in GameDealsApplication), so:
 //   - autoInstallation is OFF — we don't want the plugin pulling a second/clashing sentry-android.
@@ -275,6 +291,8 @@ if (providers.gradleProperty("gamedeals.allDeviceTests").orNull == "true") {
         androidTestImplementation(libs.androidx.espresso.device)
         // stringResource() and the generated Res classes the library tests use; the app itself doesn't apply the Compose Multiplatform plugin.
         androidTestImplementation("org.jetbrains.compose.components:components-resources:${libs.versions.compose.multiplatform.get()}")
+        // The icons some library tests draw; the libraries get them from their convention plugin, which the app doesn't apply.
+        androidTestImplementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
     }
     // The library tests use their module's `internal` screens and view models: make those modules friends of this compilation.
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 
 /**
  * Large text and zoom: the width [sample] takes in [style] at the user's current text size. Components compare it
@@ -49,6 +50,16 @@ fun rememberWidestTextWidth(samples: List<String>, style: TextStyle): Dp {
         }
     }
 }
+
+/**
+ * This style at [scale] of its size, letter spacing included, so text measured in this style takes exactly [scale] of
+ * the width. Spacing set in sp doesn't shrink with the font on its own: "Giveaways" shrunk to its measured room came out
+ * a few pixels wider and ended in "…" (Android 8 at 200% text, found in Test Lab).
+ */
+fun TextStyle.shrunkTo(scale: Float): TextStyle = copy(
+    fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+    letterSpacing = if (letterSpacing.isSp) letterSpacing * scale else letterSpacing,
+)
 
 /** Shows [content] with text at [fontScale] (replacing the user's text size): previews, tests, and iPhone's own sizes. */
 @Composable

@@ -203,10 +203,12 @@ class WinterSaleGuideScreenTest {
         setGuide(guideState(content(series = section(WinterSaleGuideSectionKind.Series, cards))))
 
         show("Fallout")
+        // One heading per series, even though two Fallout games are listed. Counted while the heading is on screen:
+        // on a short phone (504 dp tall, found in Test Lab) it has scrolled out of the list by the last game.
+        composeTestRule.onAllNodesWithText("Fallout").assertCountEquals(1)
         show("Mass Effect")
         show("Fallout 76")
-        // One heading per series, even though two Fallout games are listed.
-        composeTestRule.onAllNodesWithText("Fallout").assertCountEquals(1)
+        assertTrue("a second Fallout heading", composeTestRule.onAllNodesWithText("Fallout").fetchSemanticsNodes().size <= 1)
     }
 
     @Test

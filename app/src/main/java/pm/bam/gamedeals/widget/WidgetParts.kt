@@ -81,6 +81,13 @@ internal val WIDGET_PADDING = 12.dp
 /** Space between the header and what's under it. */
 internal val WIDGET_HEADER_GAP = 6.dp
 
+/**
+ * Spare height a stack of widget views needs beyond their measured total: each view takes whole pixels, so four lines
+ * and their padding came out 3 px taller than measured and the last line was cut (Android 8 to 11 at 200% text, found
+ * in Test Lab).
+ */
+internal val WIDGET_ROUNDING_SLACK = 2.dp
+
 /** The header row's height at the phone's text size: its 16 dp icon or one line of 13 sp bold text. */
 internal fun widgetHeaderHeight(context: Context): Dp = maxOf(16.dp, context.widgetLineHeight(13f, bold = true))
 
@@ -93,6 +100,17 @@ private fun widgetChromeHeight(context: Context): Dp = WIDGET_PADDING * 2 + widg
  */
 internal fun Context.widgetTextHeight(text: CharSequence, sizeSp: Float, width: Dp, bold: Boolean = false, maxLines: Int = Int.MAX_VALUE): Dp =
     widgetTextLayout(text, sizeSp, width, bold, maxLines).let { (it.height / resources.displayMetrics.density).dp }
+
+/** Whether [text] at [sizeSp], wrapped to [width], fits [height] whole: every line shown and no word broken across two. */
+internal fun Context.widgetTextFitsWhole(text: CharSequence, sizeSp: Float, width: Dp, height: Dp, bold: Boolean = false): Boolean {
+    val layout = widgetTextLayout(text, sizeSp, width, bold, Int.MAX_VALUE)
+    if (layout.height / resources.displayMetrics.density > height.value) return false
+    // A line that ends inside a word broke it: lines end after a space or a hyphen otherwise.
+    return (0 until layout.lineCount - 1).all { line ->
+        val end = layout.getLineEnd(line)
+        end > 0 && (text[end - 1].isWhitespace() || text[end - 1] == '-')
+    }
+}
 
 /** How many lines [text] takes when a widget draws it at [sizeSp] wrapped to [width]. */
 internal fun Context.widgetTextLines(text: CharSequence, sizeSp: Float, width: Dp, bold: Boolean = false): Int =
