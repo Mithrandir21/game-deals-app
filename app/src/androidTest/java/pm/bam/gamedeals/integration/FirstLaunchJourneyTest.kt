@@ -1,6 +1,9 @@
 package pm.bam.gamedeals.integration
 
 import android.content.Intent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -77,9 +80,16 @@ class FirstLaunchJourneyTest {
         compose.waitFor(hasText("Prices for your region"))
         compose.click(hasText("Change region"))
         compose.waitFor(hasText("Choose your price region"))
-        // The country list, not the onboarding pages behind the sheet.
-        compose.onAllNodes(hasScrollToNodeAction() and hasAnyDescendant(hasText("Argentina"))).onFirst()
-            .performScrollToNode(hasText("United Kingdom"))
+        // The country list (its rows are the radio buttons), not the onboarding pages behind the sheet. On a short
+        // phone the list node can be replaced mid-scroll (found in Test Lab on a 360x640 dp phone): find it again and
+        // retry. By its rows' role, not a country's name, as a part-way scroll takes the first countries off screen.
+        compose.waitUntil(timeoutMillis = 15_000) {
+            runCatching {
+                compose.onAllNodes(hasScrollToNodeAction() and hasAnyDescendant(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)))
+                    .onFirst()
+                    .performScrollToNode(hasText("United Kingdom"))
+            }.isSuccess
+        }
         compose.onAllNodes(hasText("United Kingdom")).onFirst().performClick()
 
         compose.click(hasText("Next"))

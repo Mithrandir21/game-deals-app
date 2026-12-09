@@ -74,6 +74,7 @@ import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_checking_se
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_expires
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_fewer_popular
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hidden
+import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_ended
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_failed
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_more_series
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_no_sales
@@ -109,11 +110,14 @@ internal fun winterSaleTime(epochMillis: Long, zone: TimeZone = TimeZone.current
     return "${time.day} ${MONTH_ABBREV[time.month.ordinal]} ${time.year}, ${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
 }
 
-/** The day alone ("14 Dec"), in the phone's time zone: the countdown pill's date, where the full time would make it too long. */
+/**
+ * The day alone ("14 Dec"), in the phone's time zone: the countdown pill's date, where the full time would make it too
+ * long. A no-break space keeps the day and month together when large text wraps the pill.
+ */
 @OptIn(ExperimentalTime::class)
 internal fun winterSaleDay(epochMillis: Long, zone: TimeZone = TimeZone.currentSystemDefault()): String {
     val time = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone)
-    return "${time.day} ${MONTH_ABBREV[time.month.ordinal]}"
+    return "${time.day}\u00A0${MONTH_ABBREV[time.month.ordinal]}"
 }
 
 
@@ -196,7 +200,8 @@ internal fun WinterSaleGuideContent(
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     if (state.eventChecked) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                            Text(stringResource(Res.string.winter_sale_hidden))
+                            val ended = (state.event as? WinterSaleEventState.Hidden)?.reason == WinterSaleHiddenReason.Ended
+                            Text(stringResource(if (ended) Res.string.winter_sale_ended else Res.string.winter_sale_hidden))
                             // Only a failed check is worth retrying; a switched-off or ended guide stays hidden.
                             if ((state.event as? WinterSaleEventState.Hidden)?.reason == WinterSaleHiddenReason.Unavailable) {
                                 TextButton(onClick = onRetry) { Text(stringResource(Res.string.winter_sale_try_again)) }

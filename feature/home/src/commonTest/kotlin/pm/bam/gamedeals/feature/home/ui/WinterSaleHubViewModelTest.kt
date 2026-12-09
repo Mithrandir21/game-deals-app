@@ -339,8 +339,8 @@ class WinterSaleHubViewModelTest {
     @Test
     fun the_countdown_pill_names_the_day_in_the_phone_time_zone() {
         val evening = 1_797_285_600_000L // 14 Dec 2026, 22:00 UTC
-        assertEquals("14 Dec", winterSaleDay(evening, TimeZone.UTC))
-        assertEquals("15 Dec", winterSaleDay(evening, TimeZone.of("Asia/Tokyo")), "already the 15th in Tokyo")
+        assertEquals("14\u00A0Dec", winterSaleDay(evening, TimeZone.UTC))
+        assertEquals("15\u00A0Dec", winterSaleDay(evening, TimeZone.of("Asia/Tokyo")), "already the 15th in Tokyo")
     }
 
     @Test

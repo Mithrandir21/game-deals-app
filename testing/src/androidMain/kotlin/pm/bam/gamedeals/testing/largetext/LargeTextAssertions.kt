@@ -57,9 +57,14 @@ private fun SemanticsNode.textProblems(): List<String> {
     // A line drawn past the text's own width is clipped (e.g. a price set not to wrap).
     for (line in 0..lastLine) {
         if (layout.isLineEllipsized(line)) continue
-        // The line's own width (text laid out with unbounded width, as in scrolling tabs, has huge edge offsets).
-        if (layout.getLineRight(line) - layout.getLineLeft(line) > layout.size.width + 1f) {
-            problems += "\"$text\" is cut at its edge"
+        // Edge to edge, which leaves out the space a wrapped line ends on. Except in an unbounded layout (scrolling
+        // tabs): text there is centred about a billion pixels in, where its edges round to the nearest 64 to 128 px,
+        // which made a whole "Community" tab look 448 px wide in its 357 px box on 2.625-density phones (Test Lab,
+        // December 2026). There, the measured width; lines only break at newlines there, so no wrap space trails.
+        val lineWidth = if (layout.multiParagraph.width > UNBOUNDED_LAYOUT_PX) layout.multiParagraph.getLineWidth(line)
+            else layout.getLineRight(line) - layout.getLineLeft(line)
+        if (lineWidth > layout.size.width + 1f) {
+            problems += "\"$text\" is cut at its edge (line ${lineWidth.roundToInt()} px in a ${layout.size.width} px box)"
             break
         }
     }
@@ -100,6 +105,9 @@ private fun SemanticsNode.scrolls(): Boolean =
     SemanticsProperties.HorizontalScrollAxisRange in config ||
         SemanticsProperties.VerticalScrollAxisRange in config ||
         SemanticsActions.ScrollBy in config
+
+/** Wider than any screen: a layout this wide was given unbounded width. */
+private const val UNBOUNDED_LAYOUT_PX = 1_000_000f
 
 /** Characters a line may end on inside a word: hyphens, slashes, dashes and the invisible break point (U+200B). */
 private const val BREAKABLE = "-/–—\u200B"

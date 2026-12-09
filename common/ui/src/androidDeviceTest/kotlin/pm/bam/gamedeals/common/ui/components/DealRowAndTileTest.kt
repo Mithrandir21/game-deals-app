@@ -1,7 +1,10 @@
 package pm.bam.gamedeals.common.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,6 +27,7 @@ import pm.bam.gamedeals.common.ui.generated.resources.deal_owned_content_suffix
 import pm.bam.gamedeals.common.ui.generated.resources.deal_store_low_content_suffix
 import pm.bam.gamedeals.common.ui.generated.resources.deal_voucher_content_suffix
 import pm.bam.gamedeals.common.ui.generated.resources.deal_waitlisted_content_suffix
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 
 /**
@@ -62,10 +66,11 @@ class DealRowAndTileTest {
         isRare: Boolean = false,
         reviewText: String? = null,
         onClick: () -> Unit = {},
+        normalPhone: Boolean = false,
     ) {
         composeTestRule.setContent {
             loadLabels()
-            GameDealsTheme(darkTheme = false) {
+            GameDealsTheme(darkTheme = false) { NormalPhone(normalPhone) {
                 DealListRow(
                     title = TITLE,
                     contentDescription = CD,
@@ -84,8 +89,19 @@ class DealRowAndTileTest {
                     isRare = isRare,
                     reviewText = reviewText,
                 )
-            }
+            } }
         }
+    }
+
+    /**
+     * A 360 dp phone at normal text size, for tests about the side-by-side row. A narrower phone or larger text stacks
+     * the row by design (badges beside the price, the review line dropped first), as on a 320 dp phone with 115% text
+     * found in Test Lab. Left-aligned, so on a narrower phone only the row's right edge runs off.
+     */
+    @Composable
+    private fun NormalPhone(enabled: Boolean, content: @Composable () -> Unit) {
+        if (!enabled) return content()
+        ProvideTextScale(1f) { Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(360.dp)) { content() } }
     }
 
     private fun setTile(
@@ -129,7 +145,7 @@ class DealRowAndTileTest {
 
     @Test
     fun aRowsBadgesSitRightAboveItsPrice() {
-        setRow(isLowestEver = true)
+        setRow(isLowestEver = true, normalPhone = true)
 
         val discount = bounds("-80%")
         val letter = bounds("H")
@@ -245,7 +261,7 @@ class DealRowAndTileTest {
 
     @Test
     fun aRowWithSignalsShowsRareAndItsReviewLineAndSaysBoth() {
-        setRow(isRare = true, reviewText = "98% positive on Steam")
+        setRow(isRare = true, reviewText = "98% positive on Steam", normalPhone = true)
 
         composeTestRule.onNodeWithText("Rare", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("98% positive on Steam", useUnmergedTree = true).assertIsDisplayed()

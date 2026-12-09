@@ -1,0 +1,20 @@
+Hello,
+
+Thank you for the review. We would like to ask you to reconsider the 4.2.2 finding. Game Deals and Giveaways is not a curated set of web links: it is a native app built on structured data APIs (IsThereAnyDeal, IGDB, GamerPower), and none of its screens are web pages. Everything below runs natively on the device:
+
+- Price comparison: for any game, the app lays out every store's current price, discount and historical low side by side, in the user's own region and currency.
+- Price history: a native chart of each game's price over time on the History tab of a game page.
+- Search, sorting and filtering: search across the full deal catalogue, sort by price cut, price, date or review score, and filter by store, minimum discount, maximum price and type. Giveaways filter by platform and type.
+- Cost per hour of play: the app combines the price with typical play time to show the value of a deal.
+- Personal library: with an optional IsThereAnyDeal sign-in, users keep a waitlist, a collection, private notes, ignored games and followed series. The app shows which entries of a followed series the user already owns.
+- Sale alerts: Background App Refresh fetches the user's waitlist alerts, checks followed series for new deals on the device, and posts local notifications that open the matching game in the app. There is no push server.
+- On-device database: game details, price history, bundles, recently viewed games and the user's lists are cached locally.
+- Onboarding, region selection, adult-content filtering, Dynamic Type and light and dark themes.
+
+A web browser only appears at the very end of the journey, when the user decides to buy and taps a price to go to that store. Every step before that point (discovering, comparing, tracking and being alerted) happens in the app.
+
+To see the native features quickly with the demo account: open any game > History tab for the price chart; tap Add to waitlist; then Account > Waitlist, Followed series and Notifications.
+
+We are also preparing an update that adds further iOS integration. We would be grateful if you could look at 1.3.0 again with the above in mind.
+
+Thank you.

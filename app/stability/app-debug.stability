@@ -27,12 +27,13 @@ internal fun pm.bam.gamedeals.navigation.NavGraph(modifier: androidx.compose.ui.
     - navActions: RUNTIME (requires runtime check)
 
 @Composable
-private fun pm.bam.gamedeals.widget.CompactSaleCountdownLines(state: pm.bam.gamedeals.widget.SaleCountdownUi, withName: kotlin.Boolean, maxHeadlineLines: kotlin.Int): kotlin.Unit
+private fun pm.bam.gamedeals.widget.CompactSaleCountdownLines(state: pm.bam.gamedeals.widget.SaleCountdownUi, withName: kotlin.Boolean, headlineSp: kotlin.Float, maxHeadlineLines: kotlin.Int): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (marked @Stable or @Immutable)
     - withName: STABLE (primitive type)
+    - headlineSp: STABLE (primitive type)
     - maxHeadlineLines: STABLE (primitive type)
 
 @Composable
