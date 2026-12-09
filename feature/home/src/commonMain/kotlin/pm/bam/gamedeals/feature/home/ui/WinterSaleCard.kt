@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import pm.bam.gamedeals.common.ui.layout.scaledMaxLines
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSalePhase
 import pm.bam.gamedeals.feature.home.generated.resources.Res
@@ -102,7 +104,13 @@ internal fun WinterSaleCard(
                     headline,
                     style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    maxLines = if (compact) 1 else 3,
+                    // Home's compact card stays on one line at normal size; at large text the total may take a few lines
+                    // rather than lose "8 stores".
+                    maxLines = when {
+                        !compact -> scaledMaxLines(3)
+                        LocalDensity.current.fontScale > 1f -> scaledMaxLines(2)
+                        else -> 1
+                    },
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -134,7 +142,10 @@ internal fun WinterSaleCard(
     }
 }
 
-/** A pill on the blue card: the countdown, a date, or the guide's region. Always one line, so it never changes height. */
+/**
+ * A pill on the blue card: the countdown, a date, or the guide's region. One line at normal text sizes, so it never
+ * changes height; at large text it may wrap rather than cut the date short.
+ */
 @Composable
 internal fun SaleChip(text: String, icon: ImageVector?, compact: Boolean = false) {
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -147,7 +158,7 @@ internal fun SaleChip(text: String, icon: ImageVector?, compact: Boolean = false
             Text(
                 text,
                 style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                maxLines = 1,
+                maxLines = scaledMaxLines(1),
                 overflow = TextOverflow.Ellipsis,
             )
         }
