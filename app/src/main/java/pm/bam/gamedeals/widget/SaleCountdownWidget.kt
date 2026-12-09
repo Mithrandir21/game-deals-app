@@ -174,6 +174,8 @@ internal enum class CountdownLayout { FULL, COMPACT, COUNT_ONLY }
 private const val NAME_SP = 14f
 private const val FULL_HEADLINE_SP = 18f
 private const val COMPACT_HEADLINE_SP = 16f
+/** The smallest the count shrinks to when it's alone: 20 sp at 200% text, still larger than at normal size. */
+private const val MIN_COUNT_SP = 10f
 private const val DETAIL_SP = 12f
 private val FULL_PADDING = 12.dp
 private val COMPACT_PADDING = 8.dp
@@ -190,12 +192,12 @@ internal fun countdownLayout(context: Context, size: DpSize, ui: SaleCountdownUi
         context.widgetTextHeight(ui.name, NAME_SP, fullWidth, bold = true, maxLines = 1) +
         context.widgetTextHeight(ui.headline, FULL_HEADLINE_SP, fullWidth, bold = true, maxLines = 2) +
         context.widgetTextHeight(ui.detail, DETAIL_SP, fullWidth, maxLines = 1)
-    if (full <= size.height) return CountdownLayout.FULL
+    if (full + WIDGET_ROUNDING_SLACK <= size.height) return CountdownLayout.FULL
     val compactWidth = size.width - FULL_PADDING * 2
     val compact = COMPACT_PADDING * 2 +
         context.widgetTextHeight(ui.name, NAME_SP, compactWidth, bold = true, maxLines = 1) +
         context.widgetTextHeight(ui.headline, COMPACT_HEADLINE_SP, compactWidth, bold = true, maxLines = 2)
-    return if (compact <= size.height) CountdownLayout.COMPACT else CountdownLayout.COUNT_ONLY
+    return if (compact + WIDGET_ROUNDING_SLACK <= size.height) CountdownLayout.COMPACT else CountdownLayout.COUNT_ONLY
 }
 
 @Composable
@@ -228,8 +230,11 @@ internal fun SaleCountdownContent(state: SaleCountdownState) {
                 Spacer(GlanceModifier.height(6.dp))
                 WidgetMessage(R.string.widget_sale_none)
             }
-            is SaleCountdownState.Counting -> if (compact) {
-                CompactSaleCountdownLines(state.ui, withName = layout == CountdownLayout.COMPACT, maxHeadlineLines = countOnlyLines(context, size, state.ui))
+            is SaleCountdownState.Counting -> if (layout == CountdownLayout.COMPACT) {
+                CompactSaleCountdownLines(state.ui, withName = true, headlineSp = COMPACT_HEADLINE_SP, maxHeadlineLines = 2)
+            } else if (layout == CountdownLayout.COUNT_ONLY) {
+                val headlineSp = countOnlySp(context, size, state.ui)
+                CompactSaleCountdownLines(state.ui, withName = false, headlineSp = headlineSp, maxHeadlineLines = countOnlyLines(context, size, state.ui, headlineSp))
             } else {
                 WidgetHeader(R.string.widget_sale_countdown_header, R.drawable.ic_widget_timer)
                 Spacer(GlanceModifier.height(6.dp))
@@ -265,7 +270,7 @@ private fun SaleCountdownLines(state: SaleCountdownUi) {
  * ("Ends in under an hour" on a narrow widget), or as many whole lines as fit when it's alone.
  */
 @Composable
-private fun CompactSaleCountdownLines(state: SaleCountdownUi, withName: Boolean, maxHeadlineLines: Int) {
+private fun CompactSaleCountdownLines(state: SaleCountdownUi, withName: Boolean, headlineSp: Float, maxHeadlineLines: Int) {
     Column {
         if (withName) {
             Text(
@@ -276,13 +281,25 @@ private fun CompactSaleCountdownLines(state: SaleCountdownUi, withName: Boolean,
         }
         Text(
             text = state.headline,
-            maxLines = if (withName) 2 else maxHeadlineLines,
-            style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            maxLines = maxHeadlineLines,
+            style = TextStyle(color = GlanceTheme.colors.primary, fontSize = headlineSp.sp, fontWeight = FontWeight.Bold),
         )
     }
 }
 
-/** Whole lines of the count that fit the compact widget's height, at least one. */
-private fun countOnlyLines(context: Context, size: DpSize, ui: SaleCountdownUi): Int =
-    context.widgetLinesThatFit(ui.headline, COMPACT_HEADLINE_SP, size.width - FULL_PADDING * 2, size.height - COMPACT_PADDING * 2, bold = true)
+/** Whole lines of the count at [sizeSp] that fit the compact widget's height, at least one. */
+private fun countOnlyLines(context: Context, size: DpSize, ui: SaleCountdownUi, sizeSp: Float): Int =
+    context.widgetLinesThatFit(ui.headline, sizeSp, size.width - FULL_PADDING * 2, size.height - COMPACT_PADDING * 2, bold = true)
         .coerceAtLeast(1)
+
+/**
+ * The count's text size when it's alone: its usual size, or smaller until it fits whole, every word on a line and every
+ * line shown. At 200% text on Android 11 and older, whose launchers pad widgets, "Starts" alone was wider than a
+ * one-cell widget and the count was cut to "Sta…" (found in Test Lab). Never below [MIN_COUNT_SP].
+ */
+private fun countOnlySp(context: Context, size: DpSize, ui: SaleCountdownUi): Float {
+    val width = size.width - FULL_PADDING * 2
+    val height = size.height - COMPACT_PADDING * 2
+    return generateSequence(COMPACT_HEADLINE_SP) { it - 1f }.takeWhile { it >= MIN_COUNT_SP }
+        .firstOrNull { context.widgetTextFitsWhole(ui.headline, it, width, height, bold = true) } ?: MIN_COUNT_SP
+}
