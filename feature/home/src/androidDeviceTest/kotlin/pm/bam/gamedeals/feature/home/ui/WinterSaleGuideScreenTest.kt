@@ -15,6 +15,21 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import pm.bam.gamedeals.common.ui.layout.ProvideWindowWidth
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.testing.largetext.assertNotShortened
+import pm.bam.gamedeals.testing.largetext.assertTextFits
 import org.jetbrains.compose.resources.stringResource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +56,7 @@ import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_checking_se
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_ends
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_back
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hidden
+import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_ended
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_try_again
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_no_sales
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_partial
@@ -79,6 +95,15 @@ class WinterSaleGuideScreenTest {
         composeTestRule.onNodeWithText(text.getValue("hidden")).assertIsDisplayed()
         composeTestRule.onNodeWithText(text.getValue("tryAgain")).assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription(text.getValue("back")).assertIsDisplayed()
+    }
+
+    @Test
+    fun an_ended_sale_says_it_has_ended() {
+        setGuide(WinterSaleGuideState(event = WinterSaleEventState.Hidden(WinterSaleHiddenReason.Ended), eventChecked = true))
+
+        composeTestRule.onNodeWithText(text.getValue("ended")).assertIsDisplayed()
+        composeTestRule.onNodeWithText(text.getValue("hidden")).assertDoesNotExist()
+        composeTestRule.onNodeWithText(text.getValue("tryAgain")).assertDoesNotExist()
     }
 
     @Test
@@ -227,6 +252,56 @@ class WinterSaleGuideScreenTest {
     }
 
     @Test
+    fun the_home_card_shows_the_whole_deal_total_at_200_percent_text() {
+        composeTestRule.setContent {
+            loadText()
+            LargeText { WinterSaleHomeCard(available(WinterSalePhase.OnSale), WinterSaleDealTotals(64_127, 8)) {} }
+        }
+
+        composeTestRule.assertNotShortened("64,000+ deals across 8 stores")
+        composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun the_hub_card_shows_the_whole_countdown_pill_at_200_percent_text() {
+        composeTestRule.setContent {
+            loadText()
+            LargeText { WinterSaleCard(available(WinterSalePhase.OnSale), totalDeals = 64_127, storeCount = 8) }
+        }
+
+        composeTestRule.assertNotShortened("Ends in 17 days · ${winterSaleDay(SALE_END)}")
+        composeTestRule.assertTextFits()
+    }
+
+    @Test
+    fun the_hub_card_keeps_the_pill_date_on_one_line_at_200_percent_text() {
+        val lastDay = WinterSaleEventState.Available(
+            event = available(WinterSalePhase.OnSale).event,
+            phase = WinterSalePhase.OnSale,
+            observedServerNowEpochMillis = SALE_END - 23 * HOUR,
+            usingCachedDocument = false,
+        )
+        // Where the pill wraps depends on the screen's width, so try every width from the narrowest to a large phone.
+        var width by mutableStateOf(LARGE_TEXT_WIDTH)
+        composeTestRule.setContent {
+            loadText()
+            ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                Box(Modifier.width(width)) { WinterSaleCard(lastDay, totalDeals = 64_127, storeCount = 8) }
+            }
+        }
+
+        val day = winterSaleDay(SALE_END)
+        val pill = "Ends in 23 hours · $day"
+        val start = pill.indexOf(day)
+        for (dp in LARGE_TEXT_WIDTH.value.toInt()..440 step 2) {
+            width = dp.dp
+            composeTestRule.waitForIdle()
+            val layout = textLayout(pill)
+            assertEquals("\"$day\" stays on one line at $dp dp", layout.getLineForOffset(start), layout.getLineForOffset(start + day.length - 1))
+        }
+    }
+
+    @Test
     fun the_guide_page_uses_the_same_card_with_the_region() {
         setGuide(guideState(content()))
 
@@ -265,6 +340,7 @@ class WinterSaleGuideScreenTest {
     @Composable
     private fun loadText() {
         text["hidden"] = stringResource(Res.string.winter_sale_hidden)
+        text["ended"] = stringResource(Res.string.winter_sale_ended)
         text["tryAgain"] = stringResource(Res.string.winter_sale_try_again)
         text["back"] = stringResource(Res.string.winter_sale_back)
         text["signIn"] = stringResource(Res.string.winter_sale_sign_in)
@@ -280,6 +356,20 @@ class WinterSaleGuideScreenTest {
         text["activation"] = stringResource(Res.string.winter_sale_activation, LAUNCHER)
         text["starts"] = stringResource(Res.string.winter_sale_starts, winterSaleTime(SALE_START))
         text["ends"] = stringResource(Res.string.winter_sale_ends, winterSaleTime(SALE_END))
+    }
+
+    private fun textLayout(text: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.first()
+    }
+
+    /** The hardest large-text setting: 200% text in the narrowest window the app is designed for. */
+    @Composable
+    private fun LargeText(content: @Composable () -> Unit) {
+        ProvideWindowWidth(LARGE_TEXT_WIDTH) {
+            ProvideTextScale(LARGE_TEXT_FONT_SCALE) { Box(Modifier.width(LARGE_TEXT_WIDTH)) { content() } }
+        }
     }
 
     private fun available(phase: WinterSalePhase) = WinterSaleEventState.Available(
