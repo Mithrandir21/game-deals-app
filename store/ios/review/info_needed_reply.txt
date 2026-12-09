@@ -1,0 +1,40 @@
+Thank you for the review. Answers to each point:
+
+1. Screen recording
+The attached recording was made on an iPhone 17 Pro Max simulator running iOS 26.5, with the release build of 1.3.0 (10300). It starts by launching a fresh install and shows onboarding, browsing and filtering deals, comparing a game's store prices, opening a store page, giveaways, bundles, signing in with the demo account, adding a game to the waitlist and collection, notifications, the IsThereAnyDeal settings link, and signing out.
+- Registration: none. The app cannot create accounts.
+- Login: optional. Users sign in with an existing IsThereAnyDeal account through OAuth, on IsThereAnyDeal's own page in the system authentication sheet (ASWebAuthenticationSession). If that page asks you to sign in first, use its menu (top right) > Sign in, then tap Authorize. Sign out is in the Account tab.
+- Account deletion: the app creates no accounts, so it has no deletion flow. Accounts belong to IsThereAnyDeal and are managed and deleted on isthereanydeal.com, linked from Account > Manage website settings.
+- User-generated content: none. Notes on games are private to the user.
+- Paid content: none. Free, with no in-app purchases, subscriptions or ads.
+
+2. Purpose and audience
+The app helps PC players avoid paying full price. The same game is sold at different prices across dozens of stores, and prices change often. The app shows every store's current price side by side, with the discount, historical low and price history, plus free giveaways and bundles in one place. It is for people who buy PC games and want to know where and when to buy.
+
+3. Setup and main features
+No setup or login is needed. First launch shows a short, skippable onboarding that sets the price region from the device.
+- Home: featured deals, bundles and giveaways.
+- Deals: search, sort and filter by store, discount, price and type; Discover by tag browses by genre.
+- Game page: compares store prices; tapping a price opens the store's page in Safari.
+- Giveaways: games free right now, filterable by platform and type.
+- Account: region, notifications, adult titles toggle (off by default), privacy policy, sign-in.
+Signed-in features: Account > Sign in with IsThereAnyDeal, using the demo account in Sign-In Information. Open a game and tap Add to waitlist or Add to collection; both lists appear in the Account tab. Sale alerts are local notifications from Background App Refresh and need sign-in and notification permission.
+
+4. External services
+- IsThereAnyDeal: prices, price history, stores, bundles, OAuth sign-in; stores signed-in users' waitlist, collection and notes.
+- IGDB (via Twitch developer authentication): game details, cover art, screenshots.
+- GamerPower: free game giveaways.
+- Sentry: anonymous crash and performance reports. No analytics, ads or tracking.
+- Store websites (Steam, GOG, Epic and others) open in Safari when a deal is tapped.
+No backend server of our own, no payment processors, no AI services.
+
+5. Regional differences
+The app works the same in all available regions. Prices and currency follow the region the user picks (detected from the device, changeable under Account > Region). Giveaways and game information are the same everywhere. The app is not offered in mainland China.
+
+6. Regulation and third-party material
+Not a regulated industry: the app sells nothing and takes no payments. Game titles, art, screenshots and prices come from the IsThereAnyDeal, IGDB and GamerPower APIs under each provider's developer terms, with attribution in the app description. Store names and icons only identify where a deal is offered; the app is not affiliated with any store. Terms:
+https://docs.isthereanydeal.com/
+https://api-docs.igdb.com/
+https://www.gamerpower.com/api-read
+
+This information has also been added to the App Review Notes.

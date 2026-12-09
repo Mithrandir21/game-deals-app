@@ -1,0 +1,13 @@
+Game Deals and Giveaways shows PC game deals, bundles and free giveaways using public data from IsThereAnyDeal (prices, price history, bundles), IGDB (game information) and GamerPower (giveaways), under each service's API terms. The app sells nothing and has no in-app purchases. Tapping a deal opens that store's page in Safari View Controller.
+
+The app does not run any giveaway or contest. It lists giveaways run by game stores and publishers, through GamerPower. The official giveaway rules, which state that Apple is not a sponsor, are always available from the Giveaways tab > Giveaway rules (top right) and at the bottom of each giveaway's detail sheet.
+
+Connecting an IsThereAnyDeal account is optional; every core feature works without it. The app has no accounts or login of its own. Account > Connect your IsThereAnyDeal account links the user's existing IsThereAnyDeal account through OAuth (ASWebAuthenticationSession) so the app can show that user's waitlist, collection, notes and sale alerts, which IsThereAnyDeal stores. The app is a client for that one service, the guideline 4.8 exception, so it offers no other login. Accounts are managed and deleted on isthereanydeal.com, linked from Account > Manage website settings.
+
+To connect the demo account: Account tab > Connect your IsThereAnyDeal account, then use the credentials provided. If IsThereAnyDeal's page asks you to sign in first, use its menu (top right) > Sign in, then tap Authorize.
+
+Sale alerts are local notifications produced by Background App Refresh; there is no push server.
+
+The iPhone app hides Android-only giveaways, Android store links and other Google Play references.
+
+Titles tagged as adult content are hidden by default and only appear if the user turns on Account > Show adult titles.

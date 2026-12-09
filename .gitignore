@@ -48,3 +48,8 @@ render.experimental.xml
 # Claude Ignores
 /.claude/worktrees/
 /.claude/scratch/
+
+# App Store review contact and demo account (store/ios/README.md)
+store/ios/review/contact.local.json
+# Python bytecode from the store scripts
+__pycache__/
