@@ -19,6 +19,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -254,9 +257,14 @@ fun MyDevicesSheet(onDismiss: () -> Unit) {
     val feature = LocalDeviceFeature.current
     var selected by remember { mutableStateOf(feature.myDevices) }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss) { KeepAppTextScale {
+    // Opens at full height: half height hid Save and "None of these" below the edge on an iPhone SE (and at large text).
+    // The picker scrolls if even the full height can't hold it.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { KeepAppTextScale {
         Column(
-            modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.large).padding(bottom = GameDealsCustomTheme.spacing.large),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = GameDealsCustomTheme.spacing.large)
+                .padding(bottom = GameDealsCustomTheme.spacing.large),
             verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
         ) {
             Text(stringResource(Res.string.device_picker_title), style = MaterialTheme.typography.titleLarge)

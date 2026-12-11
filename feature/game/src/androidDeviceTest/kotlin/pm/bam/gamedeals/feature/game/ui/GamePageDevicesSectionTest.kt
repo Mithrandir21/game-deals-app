@@ -1,14 +1,30 @@
 package pm.bam.gamedeals.feature.game.ui
 
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
+import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.domain.models.DeviceCheck
 import pm.bam.gamedeals.domain.models.DeviceChecks
 import pm.bam.gamedeals.domain.models.DeviceRating.NotTested
@@ -92,5 +108,112 @@ class GamePageDevicesSectionTest {
         composeTestRule.onNodeWithText("Valve's ratings for this game haven't been fetched yet. Check back in an hour.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Change my devices").performClick()
         assertEquals(1, picks)
+    }
+
+    // iPhone design review, 11 Dec 2026, largest text: "Steam Machine" ran straight into "Playable" with no gap.
+    @Test
+    fun at_largest_text_each_rating_keeps_clear_of_its_device_name() {
+        var width by mutableStateOf(LARGE_TEXT_WIDTH)
+        composeTestRule.setContent {
+            GameDealsTheme {
+                ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                    Box(Modifier.width(width)) {
+                        DevicesSectionContent(
+                            load = DevicesLoad.Loaded(DeviceRatings(deck = Verified, steamOs = Playable, machine = Playable, frame = Unsupported, nativeLinux = true)),
+                            checks = null,
+                            answered = true,
+                            onPickDevices = {},
+                        )
+                    }
+                }
+            }
+        }
+        val pairs = listOf(
+            "Steam Deck" to "Verified",
+            "SteamOS / Linux" to "Compatible",
+            "Steam Machine" to "Playable",
+            "Steam Frame" to "Unsupported",
+            "Native Linux version" to "Yes",
+        )
+        val problems = mutableListOf<String>()
+        // The narrowest phone up to a wide one; the iPhone 17 is 393 points wide.
+        for (w in listOf(LARGE_TEXT_WIDTH, 320.dp, 360.dp, 393.dp, 411.dp)) {
+            composeTestRule.runOnIdle { width = w }
+            composeTestRule.waitForIdle()
+            val density = composeTestRule.density
+            // Every rating beside its name, or every rating under it: a mix of the two reads as uneven.
+            val stackedLines = pairs.map { (name, rating) ->
+                composeTestRule.onNodeWithText(rating, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top >=
+                    composeTestRule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom - 1f
+            }
+            if (stackedLines.distinct().size > 1) problems += "$w: some ratings sit beside their name and some under it"
+            for ((name, rating) in pairs) {
+                val nameNode = composeTestRule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+                val ratingNode = composeTestRule.onNodeWithText(rating, useUnmergedTree = true).fetchSemanticsNode()
+                val stacked = ratingNode.boundsInRoot.top >= nameNode.boundsInRoot.bottom - 1f
+                val gap = ratingNode.boundsInRoot.left - (nameNode.boundsInRoot.left + nameNode.widestLine())
+                val gapDp: Dp = with(density) { gap.toDp() }
+                if (!stacked && gapDp < 8.dp) problems += "$w: \"$name\" and \"$rating\" are $gapDp apart"
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    // iPhone design review, 11 Dec 2026, largest text: the checks' tick and info icons stayed small beside large text.
+    @Test
+    fun at_largest_text_the_check_icons_grow_with_the_text() {
+        val checks = DeviceChecks(listOf(DeviceCheck("DefaultConfigurationIsPerformant", 4), DeviceCheck("SomethingNewValveAdded", 2)))
+        composeTestRule.setContent {
+            GameDealsTheme {
+                ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                    DevicesSectionContent(load = DevicesLoad.Loaded(DeviceRatings(Playable, Playable, Playable, NotTested)), checks = checks, answered = true, onPickDevices = {})
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Valve's Steam Deck checks").performClick()
+
+        val icons = composeTestRule.onAllNodesWithTag(DEVICE_CHECK_ICON_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(2, icons.size)
+        for (icon in icons) {
+            val height = with(composeTestRule.density) { icon.size.height.toDp() }
+            // 20 at normal size. At 200% text it should grow like the text beside it: Android grows large sizes by less
+            // than double (20 comes out about 34), so at least one and a half times.
+            assertTrue("check icon is $height tall at 200% text", height >= 30.dp)
+        }
+    }
+
+    // Large text: "Play on one of these?" was squeezed beside "Pick your devices" to a word or two a line.
+    @Test
+    fun at_largest_text_the_device_prompt_keeps_its_room() {
+        var width by mutableStateOf(LARGE_TEXT_WIDTH)
+        composeTestRule.setContent {
+            GameDealsTheme {
+                ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
+                    Box(Modifier.width(width)) {
+                        DevicesSectionContent(load = DevicesLoad.Unavailable, checks = null, answered = false, onPickDevices = { picks++ })
+                    }
+                }
+            }
+        }
+        val problems = mutableListOf<String>()
+        for (w in listOf(LARGE_TEXT_WIDTH, 320.dp, 360.dp, 393.dp, 411.dp)) {
+            composeTestRule.runOnIdle { width = w }
+            composeTestRule.waitForIdle()
+            val prompt = composeTestRule.onNodeWithText("Play on one of these?", useUnmergedTree = true).fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            prompt.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val lines = layouts.single().lineCount
+            if (lines > 2) problems += "$w: the prompt takes $lines lines"
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+        composeTestRule.onNodeWithText("Pick your devices").assertIsDisplayed().performClick()
+        assertEquals(1, picks)
+    }
+
+    private fun SemanticsNode.widestLine(): Float {
+        val layouts = mutableListOf<TextLayoutResult>()
+        config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        return (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
     }
 }

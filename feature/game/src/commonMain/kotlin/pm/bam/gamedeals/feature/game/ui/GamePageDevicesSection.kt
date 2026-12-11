@@ -26,6 +26,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -140,6 +147,7 @@ internal fun DevicesSection(gameId: String, modifier: Modifier = Modifier) {
     if (picking) MyDevicesSheet(onDismiss = { picking = false })
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DevicesSectionContent(
     load: DevicesLoad,
@@ -167,15 +175,21 @@ internal fun DevicesSectionContent(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The prompt and its button share a line while both fit; otherwise the button goes under the prompt (at large
+            // text the prompt was squeezed beside it to a letter or two a line).
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (!answered) {
                     Text(
                         text = stringResource(Res.string.game_devices_prompt),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.padding(end = GameDealsCustomTheme.spacing.medium),
                     )
                 }
-                TextButton(onClick = onPickDevices, contentPadding = FlushTextButtonPadding) {
+                TextButton(onClick = onPickDevices, shape = MaterialTheme.shapes.small, contentPadding = FlushTextButtonPadding) {
                     Text(stringResource(if (answered) Res.string.game_devices_change else Res.string.game_devices_pick))
                 }
             }
@@ -186,41 +200,67 @@ internal fun DevicesSectionContent(
 @Composable
 private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?) {
     var showChecks by rememberSaveable { mutableStateOf(false) }
-    ValveDevice.entries.forEach { device ->
+    val lines = ValveDevice.entries.map { device ->
         val rating = ratings.ratingFor(device)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(device.nameRes()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text(
-                text = stringResource(rating.labelRes(device)),
-                style = MaterialTheme.typography.labelLarge,
-                color = rating.color(device),
-            )
-        }
-    }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
-        Text(stringResource(Res.string.game_devices_linux_native), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(
-            text = stringResource(if (ratings.nativeLinux) Res.string.game_devices_linux_yes else Res.string.game_devices_linux_no),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+        RatingLine(stringResource(device.nameRes()), stringResource(rating.labelRes(device)), rating.color(device))
+    } + RatingLine(
+        name = stringResource(Res.string.game_devices_linux_native),
+        value = stringResource(if (ratings.nativeLinux) Res.string.game_devices_linux_yes else Res.string.game_devices_linux_no),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    RatingLines(lines)
     if (ratings.fromBaseGame) Note(stringResource(Res.string.game_devices_base_game))
     val shown = checks?.items.orEmpty().mapNotNull { check -> check.wording()?.let { check to it } }
     if (shown.isNotEmpty()) {
-        TextButton(onClick = { showChecks = !showChecks }, contentPadding = FlushTextButtonPadding) {
+        TextButton(onClick = { showChecks = !showChecks }, shape = MaterialTheme.shapes.small, contentPadding = FlushTextButtonPadding) {
             Text(stringResource(if (showChecks) Res.string.game_devices_checks_hide else Res.string.game_devices_checks_show))
         }
         if (showChecks) {
+            val checkIconSize = with(LocalDensity.current) { 20.sp.toDp() }
             shown.forEach { (check, wording) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
-                    // A fixed-size icon, so every check's text starts in the same place.
-                    Icon(imageVector = check.icon(), contentDescription = null, tint = check.color(), modifier = Modifier.size(20.dp))
+                    // The same size for every check, so their text starts in the same place; sized in sp, so it grows with
+                    // the text (at the largest size it stayed small beside it on iPhone).
+                    Icon(imageVector = check.icon(), contentDescription = null, tint = check.color(), modifier = Modifier.size(checkIconSize).testTag(DEVICE_CHECK_ICON_TAG))
                     Text(text = stringResource(wording), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/** A device (or the Linux fact) and Valve's rating for it, in the rating's colour. */
+private data class RatingLine(val name: String, val value: String, val color: Color)
+
+/**
+ * The ratings list: names on the left and ratings at the right edge, or every rating under its name once the longest
+ * name and rating can't share a line with a clear gap. All lines switch together, so the list stays even (at the
+ * largest text on iPhone, "Steam Machine" ran straight into "Playable").
+ */
+@Composable
+private fun RatingLines(lines: List<RatingLine>) {
+    val nameStyle = MaterialTheme.typography.bodyMedium
+    val valueStyle = MaterialTheme.typography.labelLarge
+    val nameRoom = rememberWidestTextWidth(lines.map { it.name }, nameStyle)
+    val valueRoom = rememberWidestTextWidth(lines.map { it.value }, valueStyle)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = nameRoom + GameDealsCustomTheme.spacing.large + valueRoom > maxWidth
+        Column(verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small)) {
+            lines.forEach { line ->
+                if (stacked) {
+                    Column {
+                        Text(line.name, style = nameStyle)
+                        Text(line.value, style = valueStyle, color = line.color)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(line.name, style = nameStyle)
+                        Text(line.value, style = valueStyle, color = line.color)
+                    }
                 }
             }
         }
@@ -245,6 +285,9 @@ private fun DeviceCheck.icon(): ImageVector = when {
     failed -> Icons.Filled.Close
     else -> Icons.Outlined.Info
 }
+
+/** Test tag on each of Valve's check icons. */
+internal const val DEVICE_CHECK_ICON_TAG = "device_check_icon"
 
 /** A text button whose label lines up with the text above it (no start padding). */
 private val FlushTextButtonPadding = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp)
