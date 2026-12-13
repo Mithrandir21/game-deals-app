@@ -260,26 +260,50 @@ fun MyDevicesSheet(onDismiss: () -> Unit) {
     // Opens at full height: half height hid Save and "None of these" below the edge on an iPhone SE (and at large text).
     // The picker scrolls if even the full height can't hold it.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { KeepAppTextScale {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = GameDealsCustomTheme.spacing.large)
-                .padding(bottom = GameDealsCustomTheme.spacing.large),
-            verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+        MyDevicesSheetContent(
+            selected = selected,
+            onChange = { selected = it },
+            onNone = { scope.launch { repository.setMyDevices(emptySet()); onDismiss() } },
+            onSave = { scope.launch { repository.setMyDevices(selected); onDismiss() } },
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        )
+    }}
+}
+
+/** What [MyDevicesSheet] shows: the title, why it asks, the picker and its two buttons. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MyDevicesSheetContent(
+    selected: Set<ValveDevice>,
+    onChange: (Set<ValveDevice>) -> Unit,
+    onNone: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .padding(horizontal = GameDealsCustomTheme.spacing.large)
+            .padding(bottom = GameDealsCustomTheme.spacing.large),
+        verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
+    ) {
+        Text(stringResource(Res.string.device_picker_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(Res.string.device_picker_body), style = MaterialTheme.typography.bodyMedium)
+        MyDevicesPicker(selected = selected, onChange = onChange)
+        // Side by side at the end; at large text on a narrow phone Save moves under "None of these" rather than being
+        // squeezed to a letter a line.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
         ) {
-            Text(stringResource(Res.string.device_picker_title), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(Res.string.device_picker_body), style = MaterialTheme.typography.bodyMedium)
-            MyDevicesPicker(selected = selected, onChange = { selected = it })
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { scope.launch { repository.setMyDevices(emptySet()); onDismiss() } }) {
-                    Text(stringResource(Res.string.device_picker_none))
-                }
-                Button(onClick = { scope.launch { repository.setMyDevices(selected); onDismiss() } }) {
-                    Text(stringResource(Res.string.device_picker_save))
-                }
+            TextButton(onClick = onNone) {
+                Text(stringResource(Res.string.device_picker_none))
+            }
+            Button(onClick = onSave) {
+                Text(stringResource(Res.string.device_picker_save))
             }
         }
-    }}
+    }
 }
 
 /** What the Deals tab's "works on my devices" switch does to a list right now. */

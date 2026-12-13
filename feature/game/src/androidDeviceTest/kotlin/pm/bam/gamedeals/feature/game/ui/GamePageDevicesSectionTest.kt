@@ -2,6 +2,9 @@ package pm.bam.gamedeals.feature.game.ui
 
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,7 +169,11 @@ class GamePageDevicesSectionTest {
         composeTestRule.setContent {
             GameDealsTheme {
                 ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
-                    DevicesSectionContent(load = DevicesLoad.Loaded(DeviceRatings(Playable, Playable, Playable, NotTested)), checks = checks, answered = true, onPickDevices = {})
+                    // Scrolls like the game page: on a short phone (the 504 dp Fujitsu F-01L, Test Lab 12 Dec 2026) the
+                    // section runs past the screen's bottom, where the last rows would otherwise get no height at all.
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        DevicesSectionContent(load = DevicesLoad.Loaded(DeviceRatings(Playable, Playable, Playable, NotTested)), checks = checks, answered = true, onPickDevices = {})
+                    }
                 }
             }
         }

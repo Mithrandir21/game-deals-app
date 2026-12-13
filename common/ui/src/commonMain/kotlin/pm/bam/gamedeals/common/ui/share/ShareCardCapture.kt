@@ -38,7 +38,7 @@ class ShareCardCapture internal constructor(internal val layer: GraphicsLayer) {
 
     /** The card as PNG bytes, or `null` if it hasn't been drawn yet or couldn't be encoded. */
     suspend fun capturePng(): ByteArray? = try {
-        val bitmap = layer.toImageBitmap()
+        val bitmap = layer.captureImage()
         // Encoding a card-sized PNG takes long enough to stall a frame, and the caller is usually on the UI thread.
         if (bitmap.width == 0 || bitmap.height == 0) null else withContext(Dispatchers.Default) { bitmap.encodePng() }.takeIf { it.isNotEmpty() }
     } catch (e: CancellationException) {
@@ -108,3 +108,6 @@ fun ShareCardFrame(
 
 /** PNG bytes for this bitmap; empty if the platform encoder fails. */
 internal expect fun ImageBitmap.encodePng(): ByteArray
+
+/** What this layer last recorded, as a bitmap: [GraphicsLayer.toImageBitmap], except where that comes out wrong. */
+internal expect suspend fun GraphicsLayer.captureImage(): ImageBitmap
