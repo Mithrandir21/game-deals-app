@@ -18,9 +18,9 @@ ktor = "3.6.2"
 koin = "4.2.2"
 koin-compose = "4.2.2"
 # Sentry KMP. The iOS klib carries cinterop bound to a specific sentry-cocoa version — keep the SPM pin in
-# iosApp.xcodeproj in lockstep. Both 0.26.0 and 0.27.0 bind sentry-cocoa 8.58.2, so the existing SPM pin in
-# Package.resolved stays valid across this bump. Mismatched versions break the iOS link.
-sentry-kmp = "0.27.0"
+# iosApp.xcodeproj (project.pbxproj + Package.resolved) in lockstep. 0.30.0 binds sentry-cocoa 9.35.0; each
+# Sentry KMP release names its Cocoa version in its changelog. Mismatched versions break the iOS link.
+sentry-kmp = "0.30.0"
 # Sentry Android Gradle plugin — applied to :app for R8 mapping upload (symbolication). The 6.x line supports AGP 9.x.
 sentry-android-gradle = "6.29.0"
 kotlinx-datetime = "0.8.0"
