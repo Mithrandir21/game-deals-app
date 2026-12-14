@@ -10,7 +10,7 @@
 # ("uses this output of task ':domain:kspAndroidHostTest' without declaring an ... dependency"). `./gradlew
 # build` goes red on task-graph validation, not on anything wrong in this repo. Re-test once AGP ships the
 # missing wiring; the other half of that bump (AGP 9.3.2) was verified fine on its own.
-android-gradle-plugin = "9.3.2"
+android-gradle-plugin = "9.5.3"
 jetbrains-kotlin-plugin = "2.4.10"
 google-ksp-plugin = "2.3.8"
 compose-stability-analyzer = "0.13.0"
