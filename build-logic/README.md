@@ -50,7 +50,7 @@ these by id and inherit all the cross-cutting setup (SDK levels, JDK toolchain, 
 | Id | Implementation | Role |
 | --- | --- | --- |
 | `pm.bam.gamedeals.android.application` | `AndroidApplicationConventionPlugin` | `:app` only. AGP `application`, Compose compiler, KSP, stability analyzer. |
-| `pm.bam.gamedeals.kmp.library` | `KotlinMultiplatformLibraryConventionPlugin` | KMP library base. `kotlin.multiplatform` + AGP-9 KMP library, iOS targets, JDK 21, `compileSdk=36`, `minSdk=26`, packaging excludes, iOS sim test serializer. |
+| `pm.bam.gamedeals.kmp.library` | `KotlinMultiplatformLibraryConventionPlugin` | KMP library base. `kotlin.multiplatform` + AGP-9 KMP library, iOS targets, JDK 21, `compileSdk=37.1`, `minSdk=26`, packaging excludes, iOS sim test serializer. |
 | `pm.bam.gamedeals.kmp.library.compose` | `KotlinMultiplatformLibraryComposeConventionPlugin` | Layered on `kmp.library`. Compose compiler + JetBrains Compose Multiplatform + stability analyzer, wires the universal Compose runtime artifacts into commonMain, configures `compose.resources`. |
 | `pm.bam.gamedeals.kmp.ksp` | `KotlinMultiplatformKspConventionPlugin` | One-liner that applies `com.google.devtools.ksp`. Per-module processor coords stay in each `build.gradle.kts` (e.g. `add("kspAndroid", libs.room.compiler)`). |
 | `pm.bam.gamedeals.kmp.feature` | `KotlinMultiplatformFeatureConventionPlugin` | Composes `kmp.library` + `kmp.library.compose` + `kmp.ksp` and wires the shared feature dependency surface (Koin, lifecycle, Coil, nav, test stack). |
