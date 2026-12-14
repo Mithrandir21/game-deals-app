@@ -70,6 +70,10 @@ kotlin {
 
         iosTest.dependencies {
             implementation(libs.room.testing)
+            // room-testing 2.8.5 brings kotlinx-serialization-json-okio 1.8.1. Kotlin/Native links klibs strictly, so an okio
+            // reader older than kotlinx-serialization-json fails at runtime (IrLinkageError in MigrationTestHelper.loadSchema).
+            // Pin it to the same version as the json library.
+            implementation(libs.kotlinx.serialization.json.okio)
         }
 
         val androidHostTest by getting {
