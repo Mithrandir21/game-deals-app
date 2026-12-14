@@ -1,18 +1,15 @@
 [versions]
 # Build infrastructure. AGP <-> Kotlin <-> stability-analyzer move together; KSP does NOT — KSP2 versions
-# independently of the Kotlin release, so google-ksp-plugin deliberately lags (2.3.8 verified against Kotlin
-# 2.4.10 by forcing :domain:kspAndroidMain to re-run; Room codegen regenerates clean).
+# independently of the Kotlin release (2.3.15 verified against Kotlin 2.4.21 + AGP 9.5.3 on 2026-12-14).
+# Mokkery's compiler plugin IS tied to Kotlin: 3.4.2 breaks on Kotlin 2.4.20+, 3.7.0 needs Kotlin 2.5.
 #
-# Do NOT bump to 2.3.11 (tried 2026-08-30, reverted). Somewhere after 2.3.8 KSP stops skipping the test source
-# sets, so :domain:kspAndroidHostTest actually executes and writes build/generated/ksp/android/androidHostTest/
-# {kotlin,java}. AGP 9.3.x's :domain:lintAnalyzeAndroidHostTest and :domain:generateAndroidHostTestLintModel
-# then read that directory without declaring a dependency on the producing task, which Gradle 9 fails outright
-# ("uses this output of task ':domain:kspAndroidHostTest' without declaring an ... dependency"). `./gradlew
-# build` goes red on task-graph validation, not on anything wrong in this repo. Re-test once AGP ships the
-# missing wiring; the other half of that bump (AGP 9.3.2) was verified fine on its own.
+# History: KSP 2.3.11 was reverted on 2026-08-30 because AGP 9.3.x's :domain host-test lint tasks read
+# :domain:kspAndroidHostTest's output without declaring the dependency, and Gradle 9 failed `./gradlew build`
+# on task-graph validation. With AGP 9.5.3, `:domain:build` on KSP 2.3.15 passes. If that error returns
+# ("uses this output of task ':domain:kspAndroidHostTest' without declaring an ... dependency"), step KSP back.
 android-gradle-plugin = "9.5.3"
 jetbrains-kotlin-plugin = "2.4.21"
-google-ksp-plugin = "2.3.8"
+google-ksp-plugin = "2.3.15"
 compose-stability-analyzer = "0.15.0"
 
 # Cross-platform libraries (KMP).
