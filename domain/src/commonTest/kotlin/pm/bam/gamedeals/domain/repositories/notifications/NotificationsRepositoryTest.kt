@@ -392,6 +392,24 @@ class NotificationsRepositoryTest {
     }
 
     @Test
+    fun a_refused_art_lookup_is_not_repeated_for_every_notification_that_mentions_the_game() = runTest {
+        // Sentry, 3 Dec 2026: one phone asked ITAD for the same game 25 times in 34 s while ITAD was refusing it.
+        // Every unread notification naming an unfollowed game repeated the failed lookup.
+        loggedIn(true)
+        val ids = (1..25).map { "n$it" }
+        everySuspend { accountSource.getNotifications() } returns ids.map { notification(it, read = false) }
+        ids.forEach { id -> everySuspend { accountSource.getWaitlistNotificationDetail(id) } returns detail(id, "g2") }
+        everySuspend { dealsSource.fetchGame("g2") } throws IllegalStateException("HTTP 429")
+
+        val repo = repo()
+        repo.getNotifications()
+        repo.resolveUnreadGames()
+        repo.getNotificationDetail("n1") // e.g. the list screen opening straight after the bell
+
+        verifySuspend(exactly(1)) { dealsSource.fetchGame("g2") }
+    }
+
+    @Test
     fun a_failed_art_lookup_shows_no_art_and_is_retried_on_a_later_read() = runTest {
         loggedIn(true)
         everySuspend { accountSource.getWaitlistNotificationDetail("n1") } returns detail("n1", "g2")
@@ -400,6 +418,11 @@ class NotificationsRepositoryTest {
         assertEquals(GameArtwork(), repo.getNotificationDetail("n1").games.single().artwork)
 
         everySuspend { dealsSource.fetchGame("g2") } returns game(gameID = "g2", thumb = "art-g2")
+        // Too soon: the failure is still remembered, so ITAD isn't asked again.
+        assertEquals(GameArtwork(), repo.getNotificationDetail("n1").games.single().artwork)
+        verifySuspend(exactly(1)) { dealsSource.fetchGame("g2") }
+
+        now += ART_LOOKUP_RETRY_MILLIS
         assertEquals("art-g2", repo.getNotificationDetail("n1").games.single().artwork.banner300)
         verifySuspend(exactly(1)) { accountSource.getWaitlistNotificationDetail("n1") } // the detail itself is kept
     }
