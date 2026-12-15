@@ -1465,7 +1465,7 @@ private fun DealsContent_Empty_Preview() {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
+internal fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
     val feature = LocalDeviceFeature.current
     if (!feature.enabled) return
     val repository = LocalDeviceRatings.current
@@ -1506,7 +1506,16 @@ private fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
             }
         }
     }
-    if (picking) MyDevicesSheet(onDismiss = { picking = false })
+    if (picking) {
+        MyDevicesSheet(
+            onDismiss = {
+                picking = false
+                // Closed without a device (dismissed, or "None of these"): turn the switch back off, or it stays lit while
+                // filtering nothing (Pixel test pass, 15 Dec 2026). Save has already stored its choice by now.
+                scope.launch { if (repository.getMyDevices().isEmpty()) repository.setOnlyWorking(false) }
+            },
+        )
+    }
 }
 
 private val FILTER_SWITCH_WIDTH = 64.dp

@@ -96,6 +96,13 @@ class GamePageDevicesSectionTest {
         composeTestRule.onNodeWithText("This game isn't on Steam, so Valve hasn't rated it.").assertIsDisplayed()
     }
 
+    // Pixel test pass, 15 Dec 2026: under "This game isn't on Steam" the card still said "for the Steam version".
+    @Test
+    fun a_game_not_on_steam_does_not_mention_a_steam_version() {
+        show(DevicesLoad.NotOnSteam)
+        composeTestRule.onNodeWithText("Ratings from Valve, for the Steam version.").assertDoesNotExist()
+    }
+
     @Test
     fun the_prompt_asks_until_answered_then_offers_a_change() {
         show(DevicesLoad.Unavailable)

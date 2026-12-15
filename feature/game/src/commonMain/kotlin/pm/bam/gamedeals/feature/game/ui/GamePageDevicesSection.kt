@@ -170,11 +170,14 @@ internal fun DevicesSectionContent(
                 DevicesLoad.NotYet -> Note(stringResource(Res.string.game_devices_not_yet))
                 DevicesLoad.Unavailable -> Note(stringResource(Res.string.game_devices_unavailable))
             }
-            Text(
-                text = stringResource(Res.string.game_devices_source),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Not for a game that isn't on Steam: there is no Steam version, and the note above already says why.
+            if (load != DevicesLoad.NotOnSteam) {
+                Text(
+                    text = stringResource(Res.string.game_devices_source),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             // The prompt and its button share a line while both fit; otherwise the button goes under the prompt (at large
             // text the prompt was squeezed beside it to a letter or two a line).
             FlowRow(
