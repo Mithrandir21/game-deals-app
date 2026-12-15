@@ -8,7 +8,7 @@ plugins {
 // here ships in the release APK.
 android {
     namespace = "pm.bam.gamedeals.baselineprofile"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
