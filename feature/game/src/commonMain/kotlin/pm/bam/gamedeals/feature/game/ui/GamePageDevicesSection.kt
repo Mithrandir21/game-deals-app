@@ -119,8 +119,8 @@ internal fun DevicesSection(gameId: String, modifier: Modifier = Modifier) {
         if (known != null) load = DevicesLoad.Loaded(known)
         var signals = signalsRepository.getSignals(listOf(gameId))[gameId]
         if (signals == null && known == null) {
-            // The Worker may still be fetching the game; ask once more, like rows do.
-            load = DevicesLoad.Unavailable
+            // The Worker may still be fetching the game; ask once more, like rows do. Until then the card stays as it is
+            // while loading: "aren't loading" would be wrong for a game the Worker simply hasn't seen yet.
             delay(RECHECK_MS)
             signals = signalsRepository.getSignals(listOf(gameId))[gameId]
         }
@@ -170,8 +170,9 @@ internal fun DevicesSectionContent(
                 DevicesLoad.NotYet -> Note(stringResource(Res.string.game_devices_not_yet))
                 DevicesLoad.Unavailable -> Note(stringResource(Res.string.game_devices_unavailable))
             }
-            // Not for a game that isn't on Steam: there is no Steam version, and the note above already says why.
-            if (load != DevicesLoad.NotOnSteam) {
+            // Not for a game that isn't on Steam: there is no Steam version, and the note above already says why. Not while
+            // loading either, as it may turn out not to be on Steam.
+            if (load != DevicesLoad.NotOnSteam && load != DevicesLoad.Loading) {
                 Text(
                     text = stringResource(Res.string.game_devices_source),
                     style = MaterialTheme.typography.labelSmall,

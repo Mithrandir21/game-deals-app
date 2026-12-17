@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,7 +25,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import pm.bam.gamedeals.common.ui.devices.DeviceFeature
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
+import pm.bam.gamedeals.common.ui.signals.LocalGameSignals
+import pm.bam.gamedeals.domain.models.GameSignals
+import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepository
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
@@ -94,6 +100,35 @@ class GamePageDevicesSectionTest {
     fun each_missing_state_says_why() {
         show(DevicesLoad.NotOnSteam)
         composeTestRule.onNodeWithText("This game isn't on Steam, so Valve hasn't rated it.").assertIsDisplayed()
+    }
+
+    // iPhone check, 17 Dec 2026: on a first visit the companion server may not have the game yet, so the card asks again
+    // a minute later. Meanwhile it said ratings "aren't loading" and "for the Steam version", for a game not on Steam.
+    @Test
+    fun while_the_server_fetches_a_new_game_the_card_waits_quietly() {
+        val signals = object : GameSignalsRepository {
+            var calls = 0
+            override suspend fun getSignals(gameIds: Collection<String>): Map<String, GameSignals> =
+                if (++calls == 1) emptyMap() else mapOf("g1" to GameSignals(gameId = "g1", updatedEpochMs = 0, weeklyMaxCut = emptyList()))
+        }
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            GameDealsTheme {
+                CompositionLocalProvider(LocalDeviceFeature provides DeviceFeature(enabled = true), LocalGameSignals provides signals) {
+                    DevicesSection(gameId = "g1")
+                }
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(5_000)
+
+        composeTestRule.onNodeWithText("Plays on").assertExists()
+        composeTestRule.onNodeWithText("Device ratings aren't loading right now.").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Ratings from Valve, for the Steam version.").assertDoesNotExist()
+
+        composeTestRule.mainClock.advanceTimeBy(65_000)
+
+        composeTestRule.onNodeWithText("This game isn't on Steam, so Valve hasn't rated it.").assertExists()
+        assertEquals(2, signals.calls)
     }
 
     // Pixel test pass, 15 Dec 2026: under "This game isn't on Steam" the card still said "for the Steam version".
