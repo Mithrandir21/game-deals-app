@@ -67,6 +67,20 @@ class WinterSaleHubScreenTest {
     }
 
     @Test
+    fun a_spring_sale_names_itself_in_the_header_and_top_bar() {
+        val winter = hubState()
+        val available = winter.event as WinterSaleEventState.Available
+        val spring = available.copy(event = available.event.copy(
+            id = "steam-spring-2027", name = "Spring Sale", title = "Spring Sale guide", look = SaleLook.Spring,
+        ))
+        setHub(winter.copy(event = spring))
+
+        composeTestRule.onNodeWithText("The Spring Sale is on").assertExists()
+        composeTestRule.onNodeWithText("Spring Sale guide").assertExists()
+        composeTestRule.onNodeWithText("The Winter Sale is on").assertDoesNotExist()
+    }
+
+    @Test
     fun the_header_shows_the_rounded_total_and_the_countdown() {
         setHub(hubState())
 
