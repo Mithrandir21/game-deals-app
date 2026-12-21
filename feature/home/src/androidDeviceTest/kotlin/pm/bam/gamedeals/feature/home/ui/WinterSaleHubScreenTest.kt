@@ -29,6 +29,7 @@ import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDeal
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealFlag
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealTotals
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHub
@@ -287,6 +288,8 @@ class WinterSaleHubScreenTest {
 
         composeTestRule.onNodeWithText("75% off or more").assertExists()
         composeTestRule.onNodeWithText("Most popular first").assertExists()
+        // The countdown strip names the sale from its file.
+        composeTestRule.onNodeWithText("Spring Sale").assertExists()
 
         state = listState(WinterSaleShelf.AllTimeLows)
         composeTestRule.onNodeWithText("All-time lows").assertExists()
@@ -298,7 +301,7 @@ class WinterSaleHubScreenTest {
         composeTestRule.onNodeWithText("Top games, most popular first").assertExists()
 
         state = listState(null)
-        composeTestRule.onAllNodesWithText("Winter Sale").onFirst().assertExists()
+        composeTestRule.onAllNodesWithText("Sale").onFirst().assertExists()
         composeTestRule.onNodeWithText("Most popular first").assertDoesNotExist()
 
         state = listState(WinterSaleShelf.BigCuts).copy(deals = emptyList<WinterSaleDeal>().toImmutableList())
@@ -317,6 +320,8 @@ class WinterSaleHubScreenTest {
     private fun listState(shelf: WinterSaleShelf?) = WinterSaleListState(
         shelf = shelf,
         saleEndEpochMillis = NOW + 3 * DAY,
+        saleName = "Spring Sale",
+        look = SaleLook.Spring,
         storeName = "Steam",
         storeDeals = 33_646,
         deals = listOf(deal("metro", "Metro Exodus", cut = 90, flag = WinterSaleDealFlag.AllTimeLow, shopId = 16)).toImmutableList(),
@@ -325,7 +330,7 @@ class WinterSaleHubScreenTest {
     )
 
     private fun hubState(): WinterSaleHubState {
-        val event = WinterSaleEvent("steam-winter-2026", NOW - 2 * DAY, NOW - DAY, NOW + 9 * DAY + HOUR, "Winter Sale guide", "Soon.", "On.")
+        val event = WinterSaleEvent("steam-winter-2026", NOW - 2 * DAY, NOW - DAY, NOW + 9 * DAY + HOUR, "Winter Sale guide", "Soon.", "On.", "Winter Sale", SaleLook.Winter)
         val steam = WinterSaleHubStore(61, "Steam", 33_646, listOf(
             deal("bl2", "Borderlands 2", cut = 90, flag = WinterSaleDealFlag.NewLow),
             deal("nms", "No Man's Sky", cut = 60, flag = WinterSaleDealFlag.StoreLow),

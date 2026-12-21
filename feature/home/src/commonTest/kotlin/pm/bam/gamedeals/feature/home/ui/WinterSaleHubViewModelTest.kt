@@ -24,6 +24,7 @@ import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealPage
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealTotals
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
@@ -393,7 +394,7 @@ private const val SALE_START = 1_797_530_400_000L
 private const val SALE_END = SALE_START + 14 * 24 * 60 * 60 * 1000L
 
 private fun available(phase: WinterSalePhase, serverNow: Long = SALE_START + 60_000L) = WinterSaleEventState.Available(
-    WinterSaleEvent("winter", SALE_START - 86_400_000L, SALE_START, SALE_END, "Winter", "Soon", "On"), phase, serverNow, false,
+    WinterSaleEvent("winter", SALE_START - 86_400_000L, SALE_START, SALE_END, "Winter", "Soon", "On", "Winter Sale", SaleLook.Winter), phase, serverNow, false,
 )
 
 private class FakeEvents : WinterSaleEventRepository {

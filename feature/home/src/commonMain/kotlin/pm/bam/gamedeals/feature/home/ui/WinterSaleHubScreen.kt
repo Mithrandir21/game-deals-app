@@ -89,6 +89,7 @@ import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHub
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHubStore
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleShelf
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.utils.formatMoney
 import pm.bam.gamedeals.domain.utils.groupThousands
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
@@ -117,7 +118,6 @@ import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_store_d
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_store_description_no_count
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_row_description
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_stale
-import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_title
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_try_again
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_updating
 
@@ -235,7 +235,7 @@ internal fun WinterSaleHubContent(
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text(stringResource(Res.string.winter_sale_title)) }, navigationIcon = {
+                TopAppBar(title = { Text(saleGuideTitle(state.eventChecked, state.event)) }, navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.winter_sale_back))
                     }
@@ -255,7 +255,7 @@ internal fun WinterSaleHubContent(
             PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize().padding(padding)) {
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = bottomInset) {
                     item(key = "header") { HubHeader(event, hub) }
-                    item(key = "for-you") { ForYouTile(onForYou) }
+                    item(key = "for-you") { ForYouTile(event.event.look, onForYou) }
                     if (hub == null && state.failed) item(key = "failed") {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.large),
@@ -378,7 +378,7 @@ private fun HubHeader(event: WinterSaleEventState.Available, hub: WinterSaleHub?
 }
 
 @Composable
-private fun ForYouTile(onClick: () -> Unit) {
+private fun ForYouTile(look: SaleLook, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -390,7 +390,7 @@ private fun ForYouTile(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            val palette = winterSalePalette()
+            val palette = salePalette(look)
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                 Surface(color = palette.ice, shape = RoundedCornerShape(50), modifier = Modifier.size(40.dp)) {}
                 Icon(Icons.Filled.Favorite, contentDescription = null, tint = palette.onIce, modifier = Modifier.size(20.dp))

@@ -12,15 +12,16 @@ import pm.bam.gamedeals.common.storage.save
 import pm.bam.gamedeals.common.version.AppInfo
 
 /**
- * Developer switch that points the Winter Sale event check at the test document
- * (`/events/winter-sale-2026-test.json`, event ID `steam-winter-2026-test`) instead of the real one.
+ * Developer switch that points the sale event check at the test document (`/events/sale-test.json`, whose event ID
+ * always ends in `-test`) instead of the real current-sale file.
  *
  * It lets the whole guide, its Home card and the reminder be tested on a phone after the app is public, while the
  * real document stays switched off for everyone else. It is set from the developer screen, which only debug builds
  * show, and [isOn] is independently gated on [AppInfo.isDebug], so a release build always reads the real document
  * even if a value somehow ended up in storage.
  *
- * The test document has its own event ID, so its reminder record is replaced, and any pending test reminder
+ * The test document has its own event ID (the app refuses a test file without the `-test` ending, and a real file with
+ * it), so its reminder record is replaced, and any pending test reminder
  * cancelled, as soon as the real document is read again.
  */
 interface WinterSaleTestMode {

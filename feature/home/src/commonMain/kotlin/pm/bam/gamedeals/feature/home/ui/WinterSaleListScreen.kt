@@ -58,6 +58,7 @@ import pm.bam.gamedeals.domain.models.thumbnail
 import pm.bam.gamedeals.domain.utils.formatMoney
 import pm.bam.gamedeals.domain.repositories.wintersale.WINTER_SALE_BIG_CUT_PERCENT
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDeal
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleShelf
 import pm.bam.gamedeals.domain.utils.groupThousands
 import pm.bam.gamedeals.feature.home.generated.resources.Res
@@ -172,7 +173,7 @@ internal fun WinterSaleListContent(
             val signals = rememberGameSignals(state.deals.map { it.gameId })
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding), contentPadding = bottomInset) {
                 state.saleEndEpochMillis?.takeIf { it > 0 }?.let { end ->
-                    item(key = "banner") { SaleStrip(saleCountdown(end - nowEpochMillis())) }
+                    item(key = "banner") { SaleStrip(saleCountdown(end - nowEpochMillis()), state.saleName, state.look) }
                 }
                 when {
                     state.loading -> item(key = "loading") { CenteredSpinner() }
@@ -227,8 +228,8 @@ internal fun WinterSaleListContent(
 private const val LOAD_MORE_THRESHOLD = 6
 
 @Composable
-private fun SaleStrip(countdown: SaleCountdown) {
-    val palette = winterSalePalette()
+private fun SaleStrip(countdown: SaleCountdown, saleName: String?, look: SaleLook) {
+    val palette = salePalette(look)
     Surface(
         color = palette.hero,
         contentColor = palette.onHero,
@@ -236,7 +237,7 @@ private fun SaleStrip(countdown: SaleCountdown) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.large, vertical = GameDealsCustomTheme.spacing.small),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.winter_sale_list_banner), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+            Text(saleName ?: stringResource(Res.string.winter_sale_list_banner), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                 color = palette.heroAccent, modifier = Modifier.weight(1f))
             Text(countdownText(countdown), style = MaterialTheme.typography.labelLarge)
         }

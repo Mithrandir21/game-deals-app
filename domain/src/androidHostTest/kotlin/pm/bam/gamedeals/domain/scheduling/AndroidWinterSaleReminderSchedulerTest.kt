@@ -42,7 +42,7 @@ class AndroidWinterSaleReminderSchedulerTest {
     fun schedule_replaces_one_unique_delayed_job_that_needs_a_connection() {
         val request = slot<OneTimeWorkRequest>()
 
-        AndroidWinterSaleReminderScheduler(context).schedule(90 * 60_000L)
+        AndroidWinterSaleReminderScheduler(context).schedule(90 * 60_000L, "Spring Sale")
 
         verify(exactly = 1) { workManager.enqueueUniqueWork(WINTER_SALE_REMINDER_WORK, ExistingWorkPolicy.REPLACE, capture(request)) }
         assertEquals(90 * 60_000L, request.captured.workSpec.initialDelay)
@@ -50,6 +50,8 @@ class AndroidWinterSaleReminderSchedulerTest {
         assertEquals(WinterSaleReminderWorker::class.java.name, request.captured.workSpec.workerClassName)
         assertEquals(BackoffPolicy.EXPONENTIAL, request.captured.workSpec.backoffPolicy)
         assertEquals(2 * 60_000L, request.captured.workSpec.backoffDelayDuration)
+        // The job carries the sale's name for the reminder's title.
+        assertEquals("Spring Sale", request.captured.workSpec.input.getString(WinterSaleReminderWorker.SALE_NAME_KEY))
     }
 
     @Test

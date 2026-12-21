@@ -15,6 +15,7 @@ import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.logging.error
 import pm.bam.gamedeals.logging.warn
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -26,6 +27,12 @@ interface WinterSaleEventSource {
     suspend fun fetch(testDocument: Boolean = false): WinterSaleEventPayload
 }
 
+/**
+ * One sale the guide covers, from the current-sale file. The guide was built for the 2026 Winter Sale and now serves
+ * every Steam seasonal sale: the file names the sale and picks its look, so a new sale needs no release.
+ *
+ * [name] reads after "The" in the app's sentences ("The Spring Sale is on"); [title] heads the guide's pages.
+ */
 data class WinterSaleEvent(
     val id: String,
     val visibleFromEpochMillis: Long,
@@ -34,7 +41,25 @@ data class WinterSaleEvent(
     val title: String,
     val beforeSaleCopy: String,
     val duringSaleCopy: String,
+    val name: String,
+    val look: SaleLook,
 )
+
+/**
+ * The sale area's colours and icon. The file names one; a name this app version doesn't know (a look added in a later
+ * release) gets [Neutral], so an older app still shows the sale with the right name and dates.
+ */
+enum class SaleLook {
+    Winter, Spring, Neutral;
+
+    companion object {
+        fun fromWire(value: String?): SaleLook = when (value) {
+            "winter" -> Winter
+            "spring" -> Spring
+            else -> Neutral
+        }
+    }
+}
 
 enum class WinterSalePhase { BeforeSale, OnSale }
 
@@ -53,6 +78,12 @@ sealed interface WinterSaleEventState {
 
 interface WinterSaleEventRepository {
     suspend fun refresh(): WinterSaleEventState
+
+    /**
+     * The sale from the last check that showed one, kept in memory only: for pages opened from the guide (a sale list)
+     * that need its name and look without checking again. Null until a check in this process showed a sale.
+     */
+    val lastEvent: WinterSaleEvent? get() = null
 }
 
 /** Fresh check for a deep link into the guide; any failure reads as unavailable. */
@@ -80,10 +111,15 @@ internal class WinterSaleEventRepositoryImpl(
     // late can't overwrite a newer "off", which the app would then show offline.
     private val refreshing = Mutex()
 
+    @Volatile
+    override var lastEvent: WinterSaleEvent? = null
+        private set
+
     override suspend fun refresh(): WinterSaleEventState = refreshing.withLock { refreshNow() }
 
     private suspend fun refreshNow(): WinterSaleEventState {
-        // The real and test documents keep separate caches and event IDs, so switching never mixes them.
+        // The real and test documents keep separate caches, and a test event's ID always ends in "-test", so switching
+        // never mixes them (the reminder is kept per event ID).
         val document = if (testModeOn()) TEST_DOCUMENT else REAL_DOCUMENT
         val response = try {
             withTimeoutOrNull(FETCH_TIMEOUT_MILLIS) { source.fetch(testDocument = document == TEST_DOCUMENT) }
@@ -184,7 +220,7 @@ internal class WinterSaleEventRepositoryImpl(
             phase = if (serverNow < event.saleStartEpochMillis) WinterSalePhase.BeforeSale else WinterSalePhase.OnSale,
             observedServerNowEpochMillis = serverNow,
             usingCachedDocument = usingCache,
-        )
+        ).also { lastEvent = event }
     }
 
     @OptIn(ExperimentalTime::class)
@@ -192,14 +228,26 @@ internal class WinterSaleEventRepositoryImpl(
         val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return ParsedDocument.Invalid
         if (runCatching { root["enabled"]?.jsonPrimitive?.booleanOrNull }.getOrNull() == false) return ParsedDocument.Disabled
         val wire = runCatching { json.decodeFromJsonElement(WinterSaleEventWire.serializer(), root) }.getOrNull() ?: return ParsedDocument.Invalid
-        if (!wire.enabled || wire.schemaVersion != SCHEMA_VERSION || wire.eventId != document.eventId) return ParsedDocument.Invalid
+        if (!wire.enabled || wire.schemaVersion != SCHEMA_VERSION || !EVENT_ID.matches(wire.eventId)) return ParsedDocument.Invalid
+        if (wire.eventId.endsWith(TEST_ID_SUFFIX) != document.test) return ParsedDocument.Invalid
+        if (wire.name.isBlank() || wire.name.length > MAX_NAME_CHARS) return ParsedDocument.Invalid
         if (wire.copy.title.isBlank() || wire.copy.beforeSale.isBlank() || wire.copy.duringSale.isBlank()) return ParsedDocument.Invalid
         val visibleFrom = runCatching { Instant.parse(wire.visibleFrom).toEpochMilliseconds() }.getOrNull() ?: return ParsedDocument.Invalid
         val saleStart = runCatching { Instant.parse(wire.saleStart).toEpochMilliseconds() }.getOrNull() ?: return ParsedDocument.Invalid
         val end = runCatching { Instant.parse(wire.end).toEpochMilliseconds() }.getOrNull() ?: return ParsedDocument.Invalid
         if (visibleFrom >= saleStart || saleStart >= end) return ParsedDocument.Invalid
         return ParsedDocument.Enabled(
-            WinterSaleEvent(wire.eventId, visibleFrom, saleStart, end, wire.copy.title, wire.copy.beforeSale, wire.copy.duringSale),
+            WinterSaleEvent(
+                id = wire.eventId,
+                visibleFromEpochMillis = visibleFrom,
+                saleStartEpochMillis = saleStart,
+                endEpochMillis = end,
+                title = wire.copy.title,
+                beforeSaleCopy = wire.copy.beforeSale,
+                duringSaleCopy = wire.copy.duringSale,
+                name = wire.name.trim(),
+                look = SaleLook.fromWire(wire.look),
+            ),
         )
     }
 
@@ -209,12 +257,17 @@ internal class WinterSaleEventRepositoryImpl(
         data object Invalid : ParsedDocument
     }
 
-    private data class Document(val eventId: String, val cacheKey: String)
+    private data class Document(val test: Boolean, val cacheKey: String)
 
     private companion object {
-        val REAL_DOCUMENT = Document("steam-winter-2026", "winter_sale_event_document_v1")
-        val TEST_DOCUMENT = Document("steam-winter-2026-test", "winter_sale_event_test_document_v1")
-        const val SCHEMA_VERSION = 1
+        // The current-sale file (schema 2). Apps before it read the 2026 Winter Sale's own file; their cache keys
+        // ("winter_sale_event_document_v1") are left alone, so nothing here reads a winter copy as the current sale.
+        val REAL_DOCUMENT = Document(test = false, cacheKey = "sale_event_document_v1")
+        val TEST_DOCUMENT = Document(test = true, cacheKey = "sale_event_test_document_v1")
+        const val SCHEMA_VERSION = 2
+        const val TEST_ID_SUFFIX = "-test"
+        const val MAX_NAME_CHARS = 40
+        val EVENT_ID = Regex("[a-z0-9]+(-[a-z0-9]+)*")
         const val FETCH_TIMEOUT_MILLIS = 2_000L
         const val CACHE_LIFETIME_MILLIS = 12L * 60 * 60 * 1_000
     }
@@ -231,6 +284,8 @@ private data class WinterSaleEventWire(
     val visibleFrom: String,
     val saleStart: String,
     val end: String,
+    val name: String,
+    val look: String? = null,
     val copy: WinterSaleEventCopyWire,
 )
 

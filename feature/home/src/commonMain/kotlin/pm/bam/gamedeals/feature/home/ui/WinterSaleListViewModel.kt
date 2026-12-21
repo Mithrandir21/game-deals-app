@@ -15,7 +15,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDeal
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventRepository
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHubRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleShelf
 import pm.bam.gamedeals.logging.Logger
@@ -26,6 +30,9 @@ import pm.bam.gamedeals.logging.error
 internal data class WinterSaleListState(
     val shelf: WinterSaleShelf?,
     val saleEndEpochMillis: Long?,
+    /** The sale's name for the countdown strip ("Spring Sale"); null until known, when the strip says "Sale". */
+    val saleName: String? = null,
+    val look: SaleLook = SaleLook.Neutral,
     val storeName: String? = null,
     val storeDeals: Int? = null,
     val deals: ImmutableList<WinterSaleDeal> = persistentListOf(),
@@ -46,6 +53,7 @@ internal class WinterSaleListViewModel(
     settings: SettingsRepository,
     private val analytics: Analytics,
     private val logger: Logger,
+    private val events: WinterSaleEventRepository,
 ) : ViewModel() {
     private val shelf = WinterSaleShelf.fromKey(savedStateHandle.get<String>("shelf").orEmpty())
     private val mutableState = MutableStateFlow(initialState(savedStateHandle.get<Long>("saleEndEpochMillis")))
@@ -59,6 +67,21 @@ internal class WinterSaleListViewModel(
     private var load: Job? = null
 
     init {
+        // Opened from the hub, the sale is already known. After the app was closed in the background it isn't, so check
+        // once; until then (or if that fails) the strip uses a plain name and look.
+        if (events.lastEvent == null) {
+            viewModelScope.launch {
+                val event = try {
+                    (events.refresh() as? WinterSaleEventState.Available)?.event
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (t: Throwable) {
+                    error(logger, t)
+                    null
+                }
+                if (event != null) mutableState.update { it.withSale(event) }
+            }
+        }
         if (shelf != null) {
             viewModelScope.launch {
                 combine(region.observeSelectedCountry(), settings.observeMatureOptIn()) { country, adult -> Context(country.code, adult) }
@@ -76,6 +99,8 @@ internal class WinterSaleListViewModel(
         return WinterSaleListState(
             shelf = shelf,
             saleEndEpochMillis = saleEnd,
+            saleName = events.lastEvent?.name,
+            look = events.lastEvent?.look ?: SaleLook.Neutral,
             storeName = store?.name,
             storeDeals = store?.dealCount,
             loading = shelf != null,
@@ -155,3 +180,5 @@ internal class WinterSaleListViewModel(
 
     private companion object { const val MAX_EMPTY_PAGES_IN_A_ROW = 3 }
 }
+
+private fun WinterSaleListState.withSale(event: WinterSaleEvent) = copy(saleName = event.name, look = event.look)

@@ -39,6 +39,7 @@ import pm.bam.gamedeals.domain.models.Country
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleCandidate
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealTotals
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleGuideCard
@@ -375,7 +376,7 @@ class WinterSaleGuideScreenTest {
     }
 
     private fun available(phase: WinterSalePhase) = WinterSaleEventState.Available(
-        event = WinterSaleEvent("steam-winter-2026", SALE_START - DAY, SALE_START, SALE_END, EVENT_TITLE, BEFORE_COPY, DURING_COPY),
+        event = WinterSaleEvent("steam-winter-2026", SALE_START - DAY, SALE_START, SALE_END, EVENT_TITLE, BEFORE_COPY, DURING_COPY, "Winter Sale", SaleLook.Winter),
         phase = phase,
         observedServerNowEpochMillis = if (phase == WinterSalePhase.BeforeSale) SALE_START - HOUR else SALE_START + HOUR,
         usingCachedDocument = false,

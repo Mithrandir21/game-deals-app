@@ -18,7 +18,7 @@ class WinterSaleEventHttpSourceTest {
     @Test
     fun requests_the_event_without_caching_and_reads_the_server_date() = runTest {
         val client = HttpClient(MockEngine { request ->
-            assertEquals("/events/winter-sale-2026.json", request.url.encodedPath)
+            assertEquals("/events/sale.json", request.url.encodedPath)
             assertEquals("no-cache, no-store", request.headers[HttpHeaders.CacheControl])
             assertEquals("no-cache", request.headers["Pragma"])
             respond("""{"enabled":false}""", headers = headersOf(HttpHeaders.Date, "Tue, 03 Nov 2026 18:10:00 GMT"))
@@ -34,7 +34,7 @@ class WinterSaleEventHttpSourceTest {
     @Test
     fun the_developer_test_switch_reads_the_test_document() = runTest {
         val client = HttpClient(MockEngine { request ->
-            assertEquals("/events/winter-sale-2026-test.json", request.url.encodedPath)
+            assertEquals("/events/sale-test.json", request.url.encodedPath)
             respond("""{"enabled":false}""", headers = headersOf(HttpHeaders.Date, DATE))
         })
 

@@ -120,6 +120,17 @@ internal fun winterSaleDay(epochMillis: Long, zone: TimeZone = TimeZone.currentS
     return "${time.day}\u00A0${MONTH_ABBREV[time.month.ordinal]}"
 }
 
+/**
+ * The guide's and hub's top bar: the sale file's title ("Spring Sale guide"). Blank until the first check, so it never
+ * flips from a stand-in to the real title; a plain "Sale guide" when no sale is showing.
+ */
+@Composable
+internal fun saleGuideTitle(eventChecked: Boolean, event: WinterSaleEventState): String = when {
+    !eventChecked -> ""
+    event is WinterSaleEventState.Available -> event.event.title
+    else -> stringResource(Res.string.winter_sale_title)
+}
+
 
 /**
  * The guide's entry on Home: the sale's blue card in its compact form. During the sale it leads with the deal total
@@ -187,7 +198,7 @@ internal fun WinterSaleGuideContent(
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text(stringResource(Res.string.winter_sale_title)) }, navigationIcon = {
+                TopAppBar(title = { Text(saleGuideTitle(state.eventChecked, state.event)) }, navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.winter_sale_back))
                     }
