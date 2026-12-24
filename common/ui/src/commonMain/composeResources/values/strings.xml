@@ -143,7 +143,7 @@
     <string name="device_spoken_linux_proton">Runs on Linux through Proton, by Valve's SteamOS rating</string>
     <string name="device_picker_title">Where do you play?</string>
     <string name="device_picker_body">Deals show Valve's ratings for the devices you pick, and the Deals tab can hide games Valve says won't run on them. Your choice stays on this phone.</string>
-    <string name="device_picker_body_computers">Deals show what works on the devices you pick: Mac and Linux versions, and Valve's ratings for its own devices. The Deals tab can hide games that won't run on them. Your choice stays on this phone.</string>
+    <string name="device_picker_body_computers">Deals show what works on the devices you pick: Mac and Linux versions, and Valve's ratings for its own devices. The Deals tab can hide games that won't run on them. Your choice is saved only on this phone.</string>
     <string name="device_picker_steamos_other">Other SteamOS device</string>
     <string name="device_picker_none">None of these</string>
     <string name="device_picker_save">Save</string>

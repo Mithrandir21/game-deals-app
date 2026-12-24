@@ -7,9 +7,10 @@ import pm.bam.gamedeals.domain.models.runsOnNoneOf
 import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
 
 /**
- * Marks the games in [alerts] that are known not to run on any of the user's devices ([runsOnNoneOf]), using only ratings this phone already has on disk: the background poll makes no extra calls for this. Waitlist,
- * bundle and giveaway alerts get a note; followed-series alerts don't. Nothing is filtered, and with the feature off,
- * no devices picked or nothing known, the alerts come back unchanged.
+ * Marks the games in [alerts] that are known not to run on any of the user's devices ([runsOnNoneOf]), using only ratings
+ * this phone already has on disk: the background poll makes no extra calls for this. Waitlist, bundle and giveaway alerts
+ * get a note; followed-series alerts don't. Nothing is filtered, and with the feature off, no devices picked or nothing
+ * known, the alerts come back unchanged.
  */
 internal suspend fun annotateDeviceNotes(alerts: List<PendingNotificationAlert>, devices: DeviceRatingsRepository?): List<PendingNotificationAlert> {
     if (devices == null || alerts.isEmpty() || !devices.isEnabled()) return alerts

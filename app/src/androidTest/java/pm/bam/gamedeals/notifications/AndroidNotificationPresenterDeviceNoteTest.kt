@@ -39,6 +39,11 @@ class AndroidNotificationPresenterDeviceNoteTest {
                 .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         }
         ids.forEach(manager::cancel)
+        // The system clears them a moment later; without waiting, a test could read the previous test's notification.
+        repeat(50) {
+            if (manager.activeNotifications.none { it.id in ids }) return
+            Thread.sleep(100)
+        }
     }
 
     @After

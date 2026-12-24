@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.Deal
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.Store
@@ -72,6 +73,7 @@ class StoreScreenTest {
         every { deal.isNewHistoricalLow } returns false
         every { deal.isStoreLow } returns false
         every { deal.isLowestEver } returns false
+        every { deal.platforms } returns CopyPlatforms.Unknown
         every { deal.artwork } returns GameArtwork(banner300 = dealThumb)
         val deals: StateFlow<ImmutableList<Deal>> = MutableStateFlow(persistentListOf(deal))
         val gamePeek: StateFlow<GamePeekSheetData?> = MutableStateFlow(null)

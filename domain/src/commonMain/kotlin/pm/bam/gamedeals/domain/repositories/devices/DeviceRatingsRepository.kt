@@ -25,8 +25,9 @@ import pm.bam.gamedeals.logging.featureflags.FeatureFlags
  * The Steam Deck and Linux feature's phone-side state: which devices the user plays on, the Deals tab's
  * "only games that work on my devices" switch, the ratings this phone has already seen, and a game's Deck checks.
  *
- * The device choice never leaves the phone: ratings ride in the per-game signals every phone already fetches, and
- * filtering happens here.
+ * The device choice is saved only on the phone: ratings ride in the per-game signals every phone already fetches, and
+ * filtering happens here. The one request that hints at it is [observeMacDealsOnly]'s, which asks IsThereAnyDeal for Mac
+ * deals the way any Deals filter does, with nothing about the user.
  */
 interface DeviceRatingsRepository {
     /** Whether the feature shows at all: the [FeatureFlag.DeviceRatings] and [FeatureFlag.GameSignals] switches are both on. */
