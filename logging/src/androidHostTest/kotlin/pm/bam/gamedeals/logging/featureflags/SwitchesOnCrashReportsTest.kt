@@ -51,13 +51,13 @@ class SwitchesOnCrashReportsTest {
         runCurrent()
 
         verify { scope.setContext(SWITCHES_CONTEXT, switchReport(flags.values.value).context) }
-        // Both are off by default.
-        verify { scope.setTag(SWITCHES_OFF_TAG, "force_update,device_ratings") }
+        // All three are off by default.
+        verify { scope.setTag(SWITCHES_OFF_TAG, "force_update,device_ratings,platform_labels") }
 
         flags.values.value = flags.values.value + (FeatureFlag.DealSwipe to false)
         runCurrent()
 
-        verify { scope.setTag(SWITCHES_OFF_TAG, "force_update,deal_swipe,device_ratings") }
+        verify { scope.setTag(SWITCHES_OFF_TAG, "force_update,deal_swipe,device_ratings,platform_labels") }
     }
 
     @Test

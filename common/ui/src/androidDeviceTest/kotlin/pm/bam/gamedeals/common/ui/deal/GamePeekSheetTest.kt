@@ -45,9 +45,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import pm.bam.gamedeals.common.ui.signals.LocalGameSignals
 import pm.bam.gamedeals.common.ui.devices.DeviceFeature
 import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.DeviceRating
 import pm.bam.gamedeals.domain.models.DeviceRatings
-import pm.bam.gamedeals.domain.models.ValveDevice
+import pm.bam.gamedeals.domain.models.PlayDevice
 import pm.bam.gamedeals.domain.models.GameSignals
 import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepository
 import org.junit.Rule
@@ -245,7 +246,7 @@ class GamePeekSheetTest {
         setContent(
             dataState,
             signals = mapOf(GAME_ID to rated),
-            deviceFeature = DeviceFeature(enabled = true, myDevices = setOf(ValveDevice.SteamDeck, ValveDevice.SteamOsLinux, ValveDevice.SteamMachine), answered = true),
+            deviceFeature = DeviceFeature(enabled = true, myDevices = setOf(PlayDevice.SteamDeck, PlayDevice.SteamOs, PlayDevice.SteamMachine), answered = true),
         )
 
         composeTestRule.onNodeWithText("Deck", useUnmergedTree = true).assertIsDisplayed()
@@ -253,6 +254,19 @@ class GamePeekSheetTest {
         // Unsupported on the Machine: no mark, as on the row.
         composeTestRule.onAllNodesWithText("Machine", useUnmergedTree = true).assertCountEquals(0)
         composeTestRule.onNodeWithContentDescription("Verified on Steam Deck, Compatible on SteamOS / Linux", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // The Mac and Linux marks describe the copy on sale: here a store that lists a Mac version, and no Steam key.
+    @Test
+    fun theSheetShowsAMacVersionFromTheBestDealsStore() {
+        val deal = dataState.bestDeal!!
+        setContent(
+            dataState.copy(bestDeal = deal.copy(deal = deal.deal.copy(platforms = CopyPlatforms.of(mac = true)))),
+            deviceFeature = DeviceFeature(enabled = true, myDevices = setOf(PlayDevice.Mac, PlayDevice.LinuxPc), answered = true, computers = true),
+        )
+
+        composeTestRule.onNodeWithContentDescription("Mac version", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Linux", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

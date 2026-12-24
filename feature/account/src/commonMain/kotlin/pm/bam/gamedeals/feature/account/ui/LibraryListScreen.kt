@@ -392,7 +392,7 @@ private fun WaitlistRow(row: WaitlistRowUi, onClick: () -> Unit) {
             isWaitlisted = true,
             isRare = row.salePrice != null && LocalRowSignals.current.isRare(row.gameId, row.discountPercent),
             reviewText = LocalRowSignals.current.reviewText(row.gameId),
-            deviceChips = LocalRowSignals.current.deviceChips(row.gameId),
+            deviceChips = LocalRowSignals.current.deviceChips(row.gameId, row.platforms),
         )
         if (ago != null) {
             Row(

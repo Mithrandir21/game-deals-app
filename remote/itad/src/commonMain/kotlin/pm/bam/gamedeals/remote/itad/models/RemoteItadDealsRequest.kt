@@ -45,6 +45,8 @@ data class RemoteItadDealsFilter(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val steamPerc: RemoteFilterIntRange? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val releaseDays: Int? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val releaseYear: RemoteFilterIntRange? = null,
+    /** Systems the store must list: 1 Windows, 2 Mac, 3 Linux (native versions only). */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val platform: List<Int>? = null,
 )
 
 /** Inclusive numeric range; both keys are always emitted (`null` = open bound). */

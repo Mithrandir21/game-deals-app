@@ -29,6 +29,8 @@ data class WaitlistDisplayItem(
     val hasVoucher: Boolean = false,
     val isNewHistoricalLow: Boolean = false,
     val isStoreLow: Boolean = false,
+    /** The systems [bestShopName] lists for its copy. */
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 ) {
     /** True when there is a current deal to show prices for. */
     val hasDeal: Boolean get() = bestPriceDenominated != null

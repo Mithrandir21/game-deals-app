@@ -96,6 +96,8 @@ internal data class RemoteDeviceRatings(
     @SerialName("frame") val frame: Int = 0,
     @SerialName("linux") val linux: Boolean = false,
     @SerialName("baseGame") val baseGame: Boolean = false,
+    /** Steam lists a Mac version; absent from ratings the Worker saved before it kept this. */
+    @SerialName("mac") val mac: Boolean = false,
 ) {
     fun toDomain() = DeviceRatings(
         deck = DeviceRating.fromCode(deck),
@@ -104,6 +106,7 @@ internal data class RemoteDeviceRatings(
         frame = DeviceRating.fromCode(frame),
         nativeLinux = linux,
         fromBaseGame = baseGame,
+        mac = mac,
     )
 }
 

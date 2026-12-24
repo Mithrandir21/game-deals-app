@@ -33,4 +33,6 @@ data class BundleGamePrice(
     val currency: String? = null,
     /** The best deal's regular (undiscounted) price as a number, or its price when ITAD gives no regular one. */
     val bestRegularValue: Double? = null,
+    /** The systems the best deal's store lists for its copy. */
+    val bestPlatforms: CopyPlatforms = CopyPlatforms.Unknown,
 )

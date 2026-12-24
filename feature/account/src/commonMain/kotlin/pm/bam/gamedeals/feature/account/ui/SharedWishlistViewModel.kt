@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import pm.bam.gamedeals.common.links.ShareLinks
 import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.AuthState
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.thumbnail
 import pm.bam.gamedeals.domain.repositories.account.AccountRepository
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
@@ -49,6 +50,8 @@ internal data class SharedWishlistRowUi(
     val isWaitlisted: Boolean,
     /** The best price as a number, for cheapest-first; null when the game isn't on sale anywhere. */
     val bestPriceValue: Double?,
+    /** The systems the best price's store lists for its copy. */
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 )
 
 @Immutable
@@ -181,5 +184,6 @@ private fun SharedWishlistGame.toRowUi(isWaitlisted: Boolean, iconsByStore: Map<
         isLowestEver = deal?.bestIsLowestEver == true,
         isWaitlisted = isWaitlisted,
         bestPriceValue = deal?.bestPriceValue,
+        platforms = deal?.bestPlatforms ?: CopyPlatforms.Unknown,
     )
 }

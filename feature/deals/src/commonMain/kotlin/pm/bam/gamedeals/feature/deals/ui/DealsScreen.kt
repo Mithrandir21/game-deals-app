@@ -112,6 +112,7 @@ import pm.bam.gamedeals.common.ui.devices.rememberDeviceFilter
 import org.jetbrains.compose.resources.pluralStringResource
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_filter
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_hidden
+import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_mac_only
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_not_loading
 import pm.bam.gamedeals.feature.deals.generated.resources.deals_device_show_all
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
@@ -132,6 +133,7 @@ import pm.bam.gamedeals.domain.models.ProductType
 import pm.bam.gamedeals.domain.models.ReleaseWindow
 import pm.bam.gamedeals.domain.models.SavedSearch
 import pm.bam.gamedeals.domain.models.Store
+import pm.bam.gamedeals.domain.models.counted
 import pm.bam.gamedeals.domain.models.thumbnail
 import pm.bam.gamedeals.feature.deals.generated.resources.Res
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
@@ -610,10 +612,11 @@ private fun DealsListPane(
     // Load-more: fire once the user scrolls within LOAD_MORE_THRESHOLD rows of the end. The VM guards
     // against duplicate/exhausted calls (appending / endReached / non-Data state). Browse mode only.
     val signals = rememberGameSignals(visibleDeals.map { it.gameID })
-    // Steam Deck and Linux: with "Works on my devices" on, hide only games Valve rated Unsupported on every one of the
-    // user's devices. Games without known ratings stay, so a slow or failed ratings load never empties the list. That
+    // Steam Deck and Linux: with "Works on my devices" on, hide only games known not to run on any of the user's devices
+    // (Valve rates them Unsupported there). For Mac alone the page itself holds only Mac deals. Games without known ratings stay, so a slow or failed ratings load never empties the list. That
     // is rarely more than one game in ten, so a whole page is practically never hidden and paging can't run away.
-    val deviceFilter = rememberDeviceFilter(visibleDeals.map { it.gameID }, signals)
+    val copies = remember(visibleDeals) { visibleDeals.associate { it.gameID to it.platforms } }
+    val deviceFilter = rememberDeviceFilter(visibleDeals.map { it.gameID }, signals, copies)
     val listedDeals = remember(visibleDeals, deviceFilter.hidden) { visibleDeals.filter { it.gameID !in deviceFilter.hidden } }
     val shouldLoadMore by remember(listedDeals.size, data.deals.size, searching) {
         derivedStateOf {
@@ -745,7 +748,7 @@ private fun DealsListPane(
                             isCollected = isCollected,
                             isRare = signals.isRare(deal.gameID, deal.savings.roundToInt()),
                             reviewText = signals.reviewText(deal.gameID),
-                            deviceChips = signals.deviceChips(deal.gameID),
+                            deviceChips = signals.deviceChips(deal.gameID, deal.platforms),
                         )
                     }
                     if (data.appending) {
@@ -959,7 +962,7 @@ private fun SearchResultsBody(
                         store = storesById[group.cheapestDeal.storeID],
                         isRare = signals.isRare(group.gameID, group.cheapestDeal.savings.roundToInt()),
                         reviewText = signals.reviewText(group.gameID),
-                        deviceChips = signals.deviceChips(group.gameID),
+                        deviceChips = signals.deviceChips(group.gameID, group.cheapestDeal.platforms),
                         onGame = { onPeekGame(group.gameID, group.cheapestDeal.title, group.cheapestDeal.artwork.thumbnail) },
                     )
                 }
@@ -1460,14 +1463,14 @@ private fun DealsContent_Empty_Preview() {
 
 /**
  * The Deals tab's "Works on my devices" switch (Steam Deck and Linux), with what it is doing: how many Unsupported
- * games it hides (and a way to show them), or that ratings aren't loading so nothing is hidden. Hidden while the
- * feature is off. With no devices picked yet, turning it on opens the picker first.
+ * games it hides (and a way to show them), that only Mac deals are listed, or that ratings aren't loading so nothing is
+ * hidden. Hidden while the feature is off, and for someone who only plays on a Windows PC: every deal works there. With no devices picked yet, turning it on opens the picker first.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
     val feature = LocalDeviceFeature.current
-    if (!feature.enabled) return
+    if (!feature.enabled || (feature.myDevices.isNotEmpty() && feature.myDevices.counted().isEmpty())) return
     val repository = LocalDeviceRatings.current
     val scope = rememberCoroutineScope()
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -1493,6 +1496,12 @@ internal fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f).politeLiveRegion(),
             )
+            state.macOnly -> Text(
+                text = stringResource(Res.string.deals_device_mac_only),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
             state.active && hiddenCount > 0 -> Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = pluralStringResource(Res.plurals.deals_device_hidden, hiddenCount, hiddenCount),
@@ -1510,9 +1519,10 @@ internal fun DeviceFilterRow(state: DeviceFilterState, hiddenCount: Int) {
         MyDevicesSheet(
             onDismiss = {
                 picking = false
-                // Closed without a device (dismissed, or "None of these"): turn the switch back off, or it stays lit while
-                // filtering nothing (Pixel test pass, 15 Dec 2026). Save has already stored its choice by now.
-                scope.launch { if (repository.getMyDevices().isEmpty()) repository.setOnlyWorking(false) }
+                // Closed without a device that counts (dismissed, "None of these", or only Windows PC): turn the switch back
+                // off, or it stays lit while filtering nothing (Pixel test pass, 15 Dec 2026). Save has already stored its
+                // choice by now.
+                scope.launch { if (repository.getMyDevices().counted().isEmpty()) repository.setOnlyWorking(false) }
             },
         )
     }

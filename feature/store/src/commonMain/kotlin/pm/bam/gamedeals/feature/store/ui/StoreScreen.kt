@@ -224,7 +224,7 @@ private fun StoreDeals(
                     isCollected = isCollected,
                     isRare = signals.isRare(deal.gameID, deal.savings.roundToInt()),
                     reviewText = signals.reviewText(deal.gameID),
-                    deviceChips = signals.deviceChips(deal.gameID),
+                    deviceChips = signals.deviceChips(deal.gameID, deal.platforms),
                 )
             }
         }

@@ -19,7 +19,8 @@
     <string name="notification_device_deck">Deck</string>
     <string name="notification_device_steamos">SteamOS / Linux</string>
     <string name="notification_device_machine">Steam Machine</string>
-    <string name="notification_device_frame">Steam Frame</string>
+    <string name="notification_device_steamos_only">SteamOS</string>
+    <string name="notification_device_linux">Linux PC</string>
     <string name="notification_device_yours">your devices</string>
     <string name="notification_more_games">+%1$d more</string>
     <!-- Tray notification action buttons. -->

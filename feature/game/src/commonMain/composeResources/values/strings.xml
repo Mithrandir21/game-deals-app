@@ -163,10 +163,12 @@
     <!-- Steam Deck and Linux section (GamePageDevicesSection.kt). The check texts are our own wording, not Valve's. -->
     <string name="game_devices_title">Plays on</string>
     <string name="game_devices_source">Ratings from Valve, for the Steam version.</string>
+    <string name="game_devices_source_computers">Ratings from Valve, for the Steam version. Mac and Linux versions as listed by Steam and the stores.</string>
     <string name="game_devices_not_on_steam">This game isn't on Steam, so Valve hasn't rated it.</string>
     <string name="game_devices_not_yet">Valve's ratings for this game haven't been fetched yet. Check back in an hour.</string>
     <string name="game_devices_unavailable">Device ratings aren't loading right now.</string>
     <string name="game_devices_linux_native">Native Linux version</string>
+    <string name="game_devices_mac">Mac version</string>
     <string name="game_devices_linux_yes">Yes</string>
     <string name="game_devices_linux_no">No</string>
     <string name="game_devices_base_game">Valve doesn't rate DLC, so these are the base game's ratings.</string>

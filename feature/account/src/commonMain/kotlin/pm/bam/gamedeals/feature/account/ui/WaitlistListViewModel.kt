@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pm.bam.gamedeals.common.links.ShareLinks
 import pm.bam.gamedeals.common.ui.share.DealShareBuilder
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.WaitlistDisplayItem
 import pm.bam.gamedeals.domain.models.WaitlistDisplaySnapshot
 import pm.bam.gamedeals.domain.models.thumbnail
@@ -66,6 +67,8 @@ internal data class WaitlistRowUi(
     val isAtHistoricalLow: Boolean,
     /** Raw best price for price sorting; null when there is no (shown) deal. */
     val bestPriceValue: Double?,
+    /** The systems the best price's store lists for its copy. */
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 )
 
 @Immutable
@@ -257,5 +260,6 @@ private fun WaitlistDisplayItem.toRowUi(iconsByStore: Map<String, String>, suppr
         isStoreLow = showPrice && isStoreLow,
         isAtHistoricalLow = showPrice && isAtHistoricalLow,
         bestPriceValue = if (showPrice) bestPriceValue else null,
+        platforms = if (showPrice) platforms else CopyPlatforms.Unknown,
     )
 }

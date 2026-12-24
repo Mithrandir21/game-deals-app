@@ -74,7 +74,7 @@ internal fun sampleDeviceRatings(gameId: String): DeviceRatings {
     }
     val machine = listOf(Verified, Playable, Unsupported, NotTested)[(seed / 7) % 4]
     val frame = listOf(NotTested, NotTested, Verified, Unsupported)[(seed / 11) % 4]
-    return DeviceRatings(deck, steamOs, machine, frame, nativeLinux = (seed / 13) % 4 == 0, fromBaseGame = (seed / 17) % 9 == 0)
+    return DeviceRatings(deck, steamOs, machine, frame, nativeLinux = (seed / 13) % 4 == 0, fromBaseGame = (seed / 17) % 9 == 0, mac = (seed / 19) % 3 == 0)
 }
 
 /** Made-up Deck checks that match [sampleDeviceRatings]'s Deck rating. */

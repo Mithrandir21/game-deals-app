@@ -2,6 +2,7 @@
 
 package pm.bam.gamedeals.feature.deals.ui
 
+import pm.bam.gamedeals.domain.models.PlayDevice
 import dev.mokkery.MockMode
 import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
@@ -43,6 +44,7 @@ import pm.bam.gamedeals.domain.repositories.stores.StoresRepository
 import pm.bam.gamedeals.domain.repositories.collection.CollectionRepository
 import pm.bam.gamedeals.domain.repositories.waitlist.WaitlistRepository
 import pm.bam.gamedeals.logging.featureflags.FeatureFlag
+import pm.bam.gamedeals.testing.FakeDeviceRatingsRepository
 import pm.bam.gamedeals.testing.FakeFeatureFlags
 import pm.bam.gamedeals.testing.MainDispatcherTest
 import pm.bam.gamedeals.testing.TestingLoggingListener
@@ -87,6 +89,7 @@ class DealsViewModelTest : MainDispatcherTest() {
     private val dealsFilterFlow = MutableStateFlow(DealsFilter())
     private val settingsRepository: SettingsRepository = mock(MockMode.autoUnit) {
         every { observeMatureOptIn() } returns matureFlow
+        everySuspend { getMatureOptIn() } calls { matureFlow.value }
         everySuspend { setMatureOptIn(any()) } calls { (enabled: Boolean) -> matureFlow.value = enabled }
         every { observeDealsFilter() } returns dealsFilterFlow
         everySuspend { getDealsFilter() } calls { dealsFilterFlow.value }
@@ -106,6 +109,7 @@ class DealsViewModelTest : MainDispatcherTest() {
     }
 
     private val featureFlags = FakeFeatureFlags()
+    private val deviceRatings = FakeDeviceRatingsRepository()
 
     @BeforeTest fun setUp() = installMainDispatcher()
     @AfterTest fun tearDown() = resetMainDispatcher()
@@ -123,7 +127,34 @@ class DealsViewModelTest : MainDispatcherTest() {
         settingsRepository = settingsRepository,
         searchHistoryRepository = searchHistoryRepository,
         featureFlags = featureFlags,
+        deviceRatingsRepository = deviceRatings,
     )
+
+    @Test
+    fun with_mac_alone_and_the_device_switch_on_every_page_asks_for_mac_deals_only() = runTest {
+        val asked = mutableListOf<DealsQuery>()
+        everySuspend { dealsRepository.getDeals(any()) } calls { (query: DealsQuery) ->
+            asked += query
+            List(DealsQuery.DEALS_PAGE_SIZE) { deal("d${query.offset + it}") }
+        }
+        deviceRatings.devices.value = setOf(PlayDevice.Mac)
+        val vm = createViewModel()
+        advanceUntilIdle()
+        assertEquals(listOf(false), asked.map { it.macOnly }, "the switch is off")
+
+        deviceRatings.onlyWorking.value = true
+        advanceUntilIdle()
+        vm.loadNextPage()
+        advanceUntilIdle()
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(listOf(false to 0, true to 0, true to 30, true to 0), asked.map { it.macOnly to it.offset })
+        assertEquals(DealsFilter(), vm.filter.value, "the user's own filter is untouched")
+
+        deviceRatings.devices.value = setOf(PlayDevice.Mac, PlayDevice.SteamDeck)
+        advanceUntilIdle()
+        assertFalse(asked.last().macOnly)
+    }
 
     @Test
     fun loads_first_page_into_data_state() = runTest {

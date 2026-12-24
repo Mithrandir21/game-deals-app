@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import pm.bam.gamedeals.domain.models.NotificationDealGame
-import pm.bam.gamedeals.domain.models.ValveDevice
+import pm.bam.gamedeals.domain.models.PlayDevice
 import pm.bam.gamedeals.domain.repositories.notifications.AlertKind
 import pm.bam.gamedeals.domain.repositories.notifications.DeviceNote
 import pm.bam.gamedeals.domain.repositories.notifications.PendingNotificationAlert
@@ -56,7 +56,7 @@ class AndroidNotificationPresenterDeviceNoteTest {
     @Test
     fun only_the_noted_game_says_it_is_not_for_the_deck() = runBlocking {
         AndroidNotificationPresenter(context, NoOpAnalytics).present(
-            listOf(waitlistAlert("g1" to "Destiny 2", "g2" to "Hades", note = DeviceNote(setOf("g1"), listOf(ValveDevice.SteamDeck)))),
+            listOf(waitlistAlert("g1" to "Destiny 2", "g2" to "Hades", note = DeviceNote(setOf("g1"), listOf(PlayDevice.SteamDeck)))),
         )
 
         assertEquals(
@@ -71,7 +71,7 @@ class AndroidNotificationPresenterDeviceNoteTest {
             listOf(
                 waitlistAlert(
                     "g1" to "Destiny 2",
-                    note = DeviceNote(setOf("g1"), listOf(ValveDevice.SteamDeck, ValveDevice.SteamOsLinux)),
+                    note = DeviceNote(setOf("g1"), listOf(PlayDevice.SteamDeck, PlayDevice.SteamOs)),
                 ),
             ),
         )
@@ -92,7 +92,7 @@ class AndroidNotificationPresenterDeviceNoteTest {
                     games = emptyList(),
                     gameId = "g1",
                     kind = AlertKind.WAITLIST_BUNDLE,
-                    deviceNote = DeviceNote(setOf("g1"), listOf(ValveDevice.SteamOsLinux)),
+                    deviceNote = DeviceNote(setOf("g1"), listOf(PlayDevice.LinuxPc, PlayDevice.SteamOs)),
                 ),
             ),
         )

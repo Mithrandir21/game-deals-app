@@ -41,6 +41,7 @@ import pm.bam.gamedeals.remote.itad.mappers.toGame
 import pm.bam.gamedeals.remote.itad.mappers.toGameDetails
 import pm.bam.gamedeals.remote.itad.mappers.toGameHistoryLow
 import pm.bam.gamedeals.remote.itad.mappers.toGameMeta
+import pm.bam.gamedeals.remote.itad.mappers.ITAD_PLATFORM_MAC
 import pm.bam.gamedeals.remote.itad.mappers.toItadDeal
 import pm.bam.gamedeals.remote.itad.mappers.toItadGamePrices
 import pm.bam.gamedeals.remote.itad.mappers.toItadGameSearchResult
@@ -121,6 +122,7 @@ internal class ItadSourceImpl(
             // Only send `mature=true` to opt in; the default (param omitted) excludes adult titles.
             mature = query.mature.takeIf { it },
             filter = query.filter,
+            macOnly = query.macOnly,
         ).map { it.toDeal() }
 
     override suspend fun fetchDealDetails(id: String): DealDetails {
@@ -247,6 +249,7 @@ internal class ItadSourceImpl(
         shops: List<Int>? = null,
         mature: Boolean? = null,
         filter: DealsFilter? = null,
+        macOnly: Boolean = false,
     ): List<ItadDeal> =
         dealsApi.getDeals(
             RemoteItadDealsRequest(
@@ -256,7 +259,7 @@ internal class ItadSourceImpl(
                 sort = sort,
                 mature = mature,
                 shops = shops?.takeIf { it.isNotEmpty() },
-                filter = dealsFilterWithExclusion(filter),
+                filter = dealsFilterWithExclusion(filter).copy(platform = if (macOnly) listOf(ITAD_PLATFORM_MAC) else null),
             )
         )
             .log(logger, tag = TAG)

@@ -1,6 +1,7 @@
 package pm.bam.gamedeals.remote.itad.models
 
 import kotlinx.collections.immutable.ImmutableList
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.GameArtwork
 
 /**
@@ -52,6 +53,8 @@ data class ItadDeal(
     val hasVoucher: Boolean = false,
     /** When the sale price ends, or null when the store gives no end time. */
     val expiryEpochMs: Long? = null,
+    /** The systems the store lists for this copy, and whether it is for Steam. */
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 )
 
 data class ItadGamePrices(

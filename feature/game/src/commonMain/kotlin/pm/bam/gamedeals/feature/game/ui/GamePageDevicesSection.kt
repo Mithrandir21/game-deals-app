@@ -47,6 +47,7 @@ import pm.bam.gamedeals.common.ui.devices.labelRes
 import pm.bam.gamedeals.common.ui.devices.nameRes
 import pm.bam.gamedeals.common.ui.signals.LocalGameSignals
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.DeviceCheck
 import pm.bam.gamedeals.domain.models.DeviceChecks
 import pm.bam.gamedeals.domain.models.DeviceRating
@@ -76,11 +77,13 @@ import pm.bam.gamedeals.feature.game.generated.resources.game_devices_checks_sho
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_linux_native
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_linux_no
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_linux_yes
+import pm.bam.gamedeals.feature.game.generated.resources.game_devices_mac
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_not_on_steam
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_not_yet
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_pick
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_prompt
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_source
+import pm.bam.gamedeals.feature.game.generated.resources.game_devices_source_computers
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_title
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_unavailable
 
@@ -102,10 +105,11 @@ internal sealed interface DevicesLoad {
 
 /**
  * The Steam Deck and Linux section of the game page, shown to everyone while the feature is on: Valve's rating on each
- * device, the native Linux build, Valve's Deck checks, and a prompt to pick devices (or change them).
+ * device, the Mac and Linux versions, Valve's Deck checks, and a prompt to pick devices (or change them). [stores] is what
+ * any store selling the game lists.
  */
 @Composable
-internal fun DevicesSection(gameId: String, modifier: Modifier = Modifier) {
+internal fun DevicesSection(gameId: String, stores: CopyPlatforms, modifier: Modifier = Modifier) {
     val feature = LocalDeviceFeature.current
     if (!feature.enabled) return
     val signalsRepository = LocalGameSignals.current
@@ -143,6 +147,8 @@ internal fun DevicesSection(gameId: String, modifier: Modifier = Modifier) {
         answered = feature.answered,
         onPickDevices = { picking = true },
         modifier = modifier,
+        computers = feature.computers,
+        stores = stores,
     )
     if (picking) MyDevicesSheet(onDismiss = { picking = false })
 }
@@ -155,6 +161,9 @@ internal fun DevicesSectionContent(
     answered: Boolean,
     onPickDevices: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether Mac and Linux PC are choices of their own ([DeviceFeature.computers]). */
+    computers: Boolean = false,
+    stores: CopyPlatforms = CopyPlatforms.Unknown,
 ) {
     // Laid out like the Links card below it: the heading inside the card, the device prompt at its foot.
     Card(modifier = modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.large)) {
@@ -164,9 +173,12 @@ internal fun DevicesSectionContent(
         ) {
             SectionHeader(stringResource(Res.string.game_devices_title))
             when (load) {
-                is DevicesLoad.Loaded -> RatingsTable(load.ratings, checks)
+                is DevicesLoad.Loaded -> RatingsTable(load.ratings, checks, computers, stores)
                 DevicesLoad.Loading -> Unit
-                DevicesLoad.NotOnSteam -> Note(stringResource(Res.string.game_devices_not_on_steam))
+                DevicesLoad.NotOnSteam -> {
+                    if (computers && (stores.linux || stores.mac)) RatingLines(versionLines(linux = stores.linux, mac = stores.mac, showNoLinux = false))
+                    Note(stringResource(Res.string.game_devices_not_on_steam))
+                }
                 DevicesLoad.NotYet -> Note(stringResource(Res.string.game_devices_not_yet))
                 DevicesLoad.Unavailable -> Note(stringResource(Res.string.game_devices_unavailable))
             }
@@ -174,7 +186,7 @@ internal fun DevicesSectionContent(
             // loading either, as it may turn out not to be on Steam.
             if (load != DevicesLoad.NotOnSteam && load != DevicesLoad.Loading) {
                 Text(
-                    text = stringResource(Res.string.game_devices_source),
+                    text = stringResource(if (computers) Res.string.game_devices_source_computers else Res.string.game_devices_source),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -202,15 +214,15 @@ internal fun DevicesSectionContent(
 }
 
 @Composable
-private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?) {
+private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?, computers: Boolean, stores: CopyPlatforms) {
     var showChecks by rememberSaveable { mutableStateOf(false) }
     val lines = ValveDevice.entries.map { device ->
         val rating = ratings.ratingFor(device)
-        RatingLine(stringResource(device.nameRes()), stringResource(rating.labelRes(device)), rating.color(device))
-    } + RatingLine(
-        name = stringResource(Res.string.game_devices_linux_native),
-        value = stringResource(if (ratings.nativeLinux) Res.string.game_devices_linux_yes else Res.string.game_devices_linux_no),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        RatingLine(stringResource(device.nameRes(computers)), stringResource(rating.labelRes(device)), rating.color(device))
+    } + versionLines(
+        linux = ratings.nativeLinux || (computers && stores.linux),
+        mac = computers && (ratings.mac || stores.mac),
+        showNoLinux = true,
     )
     RatingLines(lines)
     if (ratings.fromBaseGame) Note(stringResource(Res.string.game_devices_base_game))
@@ -233,7 +245,21 @@ private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?) {
     }
 }
 
-/** A device (or the Linux fact) and Valve's rating for it, in the rating's colour. */
+/**
+ * Whether the game has a version made for Linux and for Mac. A missing Mac version isn't listed as "No": the app may just not
+ * know of it yet. Steam's word on Linux is complete, so "No" shows for games on Steam ([showNoLinux]).
+ */
+@Composable
+private fun versionLines(linux: Boolean, mac: Boolean, showNoLinux: Boolean): List<RatingLine> {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val yes = stringResource(Res.string.game_devices_linux_yes)
+    return listOfNotNull(
+        if (linux || showNoLinux) RatingLine(stringResource(Res.string.game_devices_linux_native), if (linux) yes else stringResource(Res.string.game_devices_linux_no), color) else null,
+        if (mac) RatingLine(stringResource(Res.string.game_devices_mac), yes, color) else null,
+    )
+}
+
+/** A device (or a version made for a system) and Valve's rating for it, in the rating's colour. */
 private data class RatingLine(val name: String, val value: String, val color: Color)
 
 /**

@@ -192,7 +192,15 @@ data class RemoteItadDealEntry(
     @SerialName("voucher") val voucher: String? = null,
     /** When the sale price ends (ISO-8601), or null when the store gives no end time. */
     @SerialName("expiry") val expiry: String? = null,
+    /** The systems the store lists for this copy (1 Windows, 2 Mac, 3 Linux, plus VR headsets); often incomplete. */
+    @SerialName("platforms") val platforms: List<RemoteItadIdRef>? = null,
+    /** What the copy activates on (61 Steam, 1000 DRM-free, …). */
+    @SerialName("drm") val drm: List<RemoteItadIdRef>? = null,
 )
+
+/** One entry of a deal's `platforms` or `drm` list; only the id matters. */
+@Serializable
+data class RemoteItadIdRef(@SerialName("id") val id: Int? = null)
 
 @Serializable
 data class RemoteItadDealsGame(

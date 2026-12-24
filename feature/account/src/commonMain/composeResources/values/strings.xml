@@ -181,4 +181,5 @@
     <string name="account_row_my_devices">My devices</string>
     <string name="account_row_my_devices_not_set">Not set</string>
     <string name="account_row_my_devices_none">None of Valve's devices</string>
+    <string name="account_row_my_devices_none_computers">None of the listed devices</string>
 </resources>

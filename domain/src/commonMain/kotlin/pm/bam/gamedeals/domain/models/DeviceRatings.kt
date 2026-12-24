@@ -3,23 +3,17 @@ package pm.bam.gamedeals.domain.models
 import androidx.compose.runtime.Immutable
 
 /**
- * Valve's devices the app shows compatibility ratings for (the Steam Deck and Linux feature). [pickable] devices can go
- * in the user's "My devices" and drive chips and the Deals filter; the Steam Frame is shown on the game page only for
- * now, since Valve hasn't tested most games on it yet.
+ * Valve's devices the app shows compatibility ratings for (the Steam Deck and Linux feature). The user picks from
+ * [PlayDevice], which leaves out the Steam Frame: it is shown on the game page only for now, since Valve hasn't tested most
+ * games on it yet.
  */
-enum class ValveDevice(val key: String, val pickable: Boolean) {
-    SteamDeck("deck", pickable = true),
+enum class ValveDevice {
+    SteamDeck,
 
     /** Other handhelds and PCs running SteamOS, and Linux PCs, which run Windows games the same way (Proton). */
-    SteamOsLinux("steamos", pickable = true),
-    SteamMachine("machine", pickable = true),
-    SteamFrame("frame", pickable = false);
-
-    companion object {
-        val pickable: List<ValveDevice> = entries.filter { it.pickable }
-
-        fun fromKey(key: String): ValveDevice? = entries.firstOrNull { it.key == key }
-    }
+    SteamOsLinux,
+    SteamMachine,
+    SteamFrame,
 }
 
 /**
@@ -61,6 +55,8 @@ data class DeviceRatings(
     val nativeLinux: Boolean = false,
     /** A DLC, rated by the game it belongs to (Valve doesn't rate DLC). */
     val fromBaseGame: Boolean = false,
+    /** Steam lists a Mac version. False also means "not known yet": the Worker's older ratings don't carry it. */
+    val mac: Boolean = false,
 ) {
     fun ratingFor(device: ValveDevice): DeviceRating = when (device) {
         ValveDevice.SteamDeck -> deck
@@ -69,32 +65,26 @@ data class DeviceRatings(
         ValveDevice.SteamFrame -> frame
     }
 
-    /** Valve rated the game Unsupported on every one of [devices]; false for no devices. */
-    fun unsupportedOnAll(devices: Collection<ValveDevice>): Boolean =
-        devices.isNotEmpty() && devices.all { ratingFor(it) == DeviceRating.Unsupported }
-
-    /** The [devices] the game works on, in [ValveDevice] order. */
-    fun worksOn(devices: Collection<ValveDevice>): List<ValveDevice> =
-        ValveDevice.entries.filter { it in devices && ratingFor(it).works }
-
-    /** A compact form for the phone's cache: one digit per device in [ValveDevice] order, then L and B flags. */
+    /** A compact form for the phone's cache: one digit per device in [ValveDevice] order, then L, B and M flags. */
     fun encode(): String = buildString {
         ValveDevice.entries.forEach { append(ratingFor(it).ordinal) }
         append(if (nativeLinux) 'L' else '-')
         append(if (fromBaseGame) 'B' else '-')
+        append(if (mac) 'M' else '-')
     }
 
     companion object {
-        /** Reads [encode]'s form; null for anything else. */
+        /** Reads [encode]'s form, also as saved before the M flag was added; null for anything else. */
         fun decode(encoded: String): DeviceRatings? {
-            if (encoded.length != ValveDevice.entries.size + 2) return null
+            if (encoded.length !in ValveDevice.entries.size + 2..ValveDevice.entries.size + 3) return null
             val ratings = encoded.take(ValveDevice.entries.size).map { digit ->
                 DeviceRating.entries.getOrNull(digit - '0') ?: return null
             }
             val linux = encoded[ValveDevice.entries.size]
             val base = encoded[ValveDevice.entries.size + 1]
-            if (linux !in "L-" || base !in "B-") return null
-            return DeviceRatings(ratings[0], ratings[1], ratings[2], ratings[3], nativeLinux = linux == 'L', fromBaseGame = base == 'B')
+            val mac = encoded.getOrElse(ValveDevice.entries.size + 2) { '-' }
+            if (linux !in "L-" || base !in "B-" || mac !in "M-") return null
+            return DeviceRatings(ratings[0], ratings[1], ratings[2], ratings[3], nativeLinux = linux == 'L', fromBaseGame = base == 'B', mac = mac == 'M')
         }
     }
 }

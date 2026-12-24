@@ -29,8 +29,8 @@ import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.DeviceChecks
 import pm.bam.gamedeals.domain.models.DeviceRating
 import pm.bam.gamedeals.domain.models.DeviceRatings
-import pm.bam.gamedeals.domain.models.ValveDevice
-import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
+import pm.bam.gamedeals.domain.models.PlayDevice
+import pm.bam.gamedeals.testing.FakeDeviceRatingsRepository
 import pm.bam.gamedeals.feature.deals.ui.DealsViewModel.DealsScreenData
 
 // Steam Deck and Linux: the Deals tab's "Works on my devices" switch when no devices are picked yet.
@@ -39,7 +39,7 @@ class DealsDeviceFilterTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val repository = FakeDeviceRatings()
+    private val repository = FakeDeviceRatingsRepository()
 
     private fun show() {
         composeTestRule.setContent {
@@ -78,8 +78,44 @@ class DealsDeviceFilterTest {
         composeTestRule.waitUntil(5_000) { repository.devices.value.isNotEmpty() }
         composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodesWithText("Where do you play?").fetchSemanticsNodes().isEmpty() }
 
-        assertEquals(setOf(ValveDevice.SteamDeck), repository.devices.value)
+        assertEquals(setOf(PlayDevice.SteamDeck), repository.devices.value)
         assertTrue(repository.onlyWorking.value)
+    }
+
+    // Every deal runs on Windows, so there is nothing to switch.
+    @Test
+    fun the_switch_is_gone_for_someone_who_only_plays_on_a_windows_pc() {
+        repository.devices.value = setOf(PlayDevice.WindowsPc)
+        show()
+        composeTestRule.onNodeWithText("Works on my devices").assertDoesNotExist()
+
+        repository.devices.value = setOf(PlayDevice.WindowsPc, PlayDevice.SteamDeck)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Works on my devices").assertExists()
+    }
+
+    @Test
+    fun picking_only_windows_from_the_switch_turns_it_back_off() {
+        show()
+        composeTestRule.onNodeWithText("Works on my devices").performClick()
+        composeTestRule.onNodeWithText("Windows PC").performClick()
+        composeTestRule.onNodeWithText("Save").performScrollTo().performClick()
+
+        composeTestRule.waitUntil(5_000) { repository.devices.value == setOf(PlayDevice.WindowsPc) && !repository.onlyWorking.value }
+    }
+
+    @Test
+    fun for_mac_alone_the_row_says_only_mac_deals_are_listed_and_nothing_is_hidden_here() {
+        repository.devices.value = setOf(PlayDevice.Mac)
+        repository.onlyWorking.value = true
+        repository.known = (1..30).associate {
+            "g$it" to DeviceRatings(DeviceRating.Unsupported, DeviceRating.Unsupported, DeviceRating.Unsupported, DeviceRating.NotTested)
+        }
+        showDeals({ page(30) }) {}
+
+        composeTestRule.onNodeWithText("Only deals listed for Mac.").assertExists()
+        composeTestRule.onNodeWithText("Show all").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Game 1").assertExists()
     }
 
     // Device test pass, 17 Dec 2026: with the switch on, a page whose games are all Unsupported adds no rows, so the
@@ -87,7 +123,7 @@ class DealsDeviceFilterTest {
     // past the load-more point, so with the switch off nothing loads.
     @Test
     fun pages_whose_games_are_all_hidden_load_the_next_page_by_themselves() {
-        repository.devices.value = setOf(ValveDevice.SteamDeck)
+        repository.devices.value = setOf(PlayDevice.SteamDeck)
         repository.onlyWorking.value = true
         val unsupported = DeviceRatings(DeviceRating.Unsupported, DeviceRating.Unsupported, DeviceRating.NotTested, DeviceRating.NotTested)
         repository.known = (1..60).associate { "g$it" to unsupported }
@@ -104,7 +140,7 @@ class DealsDeviceFilterTest {
 
     @Test
     fun with_the_switch_off_a_full_page_does_not_load_more() {
-        repository.devices.value = setOf(ValveDevice.SteamDeck)
+        repository.devices.value = setOf(PlayDevice.SteamDeck)
         repository.known = (1..30).associate {
             "g$it" to DeviceRatings(DeviceRating.Unsupported, DeviceRating.Unsupported, DeviceRating.NotTested, DeviceRating.NotTested)
         }
@@ -144,28 +180,4 @@ class DealsDeviceFilterTest {
             }
         }
     }
-}
-
-/** The feature switched on, with devices, the filter switch and the on-disk ratings kept in memory. */
-private class FakeDeviceRatings : DeviceRatingsRepository {
-    val devices = MutableStateFlow<Set<ValveDevice>>(emptySet())
-    val onlyWorking = MutableStateFlow(false)
-    private val answered = MutableStateFlow(false)
-
-    override fun observeEnabled(): Flow<Boolean> = flowOf(true)
-    override fun isEnabled(): Boolean = true
-    override fun observeMyDevices(): Flow<Set<ValveDevice>> = devices
-    override suspend fun getMyDevices(): Set<ValveDevice> = devices.value
-    override fun observeDevicesAnswered(): Flow<Boolean> = answered.map { it }
-    override suspend fun setMyDevices(devices: Set<ValveDevice>) {
-        this.devices.value = devices
-        answered.value = true
-    }
-    override fun observeOnlyWorking(): Flow<Boolean> = onlyWorking
-    override suspend fun setOnlyWorking(on: Boolean) {
-        onlyWorking.value = on
-    }
-    var known: Map<String, DeviceRatings> = emptyMap()
-    override suspend fun knownRatings(gameIds: Collection<String>): Map<String, DeviceRatings> = known.filterKeys { it in gameIds }
-    override suspend fun getChecks(gameId: String): DeviceChecks? = null
 }

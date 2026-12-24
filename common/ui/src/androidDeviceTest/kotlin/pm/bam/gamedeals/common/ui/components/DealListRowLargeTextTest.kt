@@ -20,9 +20,10 @@ import org.junit.Rule
 import org.junit.Test
 import kotlin.test.assertFailsWith
 import pm.bam.gamedeals.common.ui.devices.DeviceChip
+import pm.bam.gamedeals.common.ui.devices.DeviceMark
 import pm.bam.gamedeals.common.ui.layout.ProvideTextScale
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
-import pm.bam.gamedeals.domain.models.ValveDevice
+import pm.bam.gamedeals.domain.models.PlayDevice
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.testing.largetext.assertTextFits
@@ -49,7 +50,7 @@ class DealListRowLargeTextTest {
                         isNewHistoricalLow = true,
                         storeName = "GreenManGaming",
                         reviewText = "95% positive",
-                        deviceChips = listOf(DeviceChip(ValveDevice.SteamDeck, top = false), DeviceChip(ValveDevice.SteamOsLinux, top = true)),
+                        deviceChips = listOf(DeviceChip(PlayDevice.Mac, DeviceMark.Version), DeviceChip(PlayDevice.LinuxPc, DeviceMark.Proton), DeviceChip(PlayDevice.SteamDeck, DeviceMark.Playable), DeviceChip(PlayDevice.SteamMachine, DeviceMark.Top)),
                     )
                 }
             }
