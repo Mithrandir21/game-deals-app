@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheetData
 import pm.bam.gamedeals.common.ui.deal.StoreDealPair
 import pm.bam.gamedeals.common.ui.share.DealShare
@@ -221,6 +222,7 @@ class HomeViewModelTest : MainDispatcherTest() {
                 bestIsLowestEver = true,
                 historicalLowValue = 9.99,
                 historicalLowDenominated = "$9.99",
+                bestPlatforms = CopyPlatforms.of(mac = true),
             )
         )
 
@@ -228,6 +230,7 @@ class HomeViewModelTest : MainDispatcherTest() {
         advanceUntilIdle()
 
         val ranked = vm.uiState.value.mostWaitlisted.first()
+        assertEquals(CopyPlatforms.of(mac = true), ranked.platforms)
         assertTrue(ranked.isLowestEver)
         assertFalse(ranked.isNewHistoricalLow)
         assertFalse(ranked.isStoreLow)
