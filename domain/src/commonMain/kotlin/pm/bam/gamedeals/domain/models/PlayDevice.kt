@@ -15,15 +15,18 @@ enum class PlayDevice(val key: String, val valve: ValveDevice?) {
     Mac("mac", null),
     LinuxPc("linux", null),
     SteamDeck("deck", ValveDevice.SteamDeck),
-    SteamOs("steamos", ValveDevice.SteamOsLinux),
-    SteamMachine("machine", ValveDevice.SteamMachine);
+    SteamMachine("machine", ValveDevice.SteamMachine),
+    SteamOs("steamos", ValveDevice.SteamOsLinux);
 
     /** A computer, offered only while the platform labels are on. */
     val isComputer: Boolean get() = valve == null
 
     companion object {
-        /** The devices offered while the platform labels are off: Valve's only, with SteamOS standing for Linux PCs too. */
-        val valveOnly: List<PlayDevice> = entries.filterNot { it.isComputer }
+        /**
+         * The devices offered while the platform labels are off, in the order they have had since 1.8.0: Valve's only, with
+         * SteamOS standing for Linux PCs too.
+         */
+        val valveOnly: List<PlayDevice> = listOf(SteamDeck, SteamOs, SteamMachine)
 
         fun fromKey(key: String): PlayDevice? = entries.firstOrNull { it.key == key }
     }

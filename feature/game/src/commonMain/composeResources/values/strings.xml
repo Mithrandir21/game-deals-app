@@ -175,6 +175,7 @@
     <string name="game_devices_checks_show">Valve's Steam Deck checks</string>
     <string name="game_devices_checks_hide">Hide Valve's checks</string>
     <string name="game_devices_prompt">Play on one of these?</string>
+    <string name="game_devices_prompt_computers">Where do you play?</string>
     <string name="game_devices_pick">Pick your devices</string>
     <string name="game_devices_change">Change my devices</string>
     <string name="game_devices_check_performance_ok">Runs well with the default graphics settings</string>

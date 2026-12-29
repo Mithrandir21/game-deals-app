@@ -177,7 +177,7 @@ data class DeviceChip(val device: PlayDevice, val mark: DeviceMark)
  */
 fun deviceChipsFor(ratings: DeviceRatings?, feature: DeviceFeature, copy: CopyPlatforms = CopyPlatforms.Unknown): List<DeviceChip> {
     if (!feature.enabled) return emptyList()
-    return PlayDevice.entries.filter { it in feature.myDevices }.mapNotNull { device ->
+    return feature.choices.filter { it in feature.myDevices }.mapNotNull { device ->
         val mark = when (device) {
             PlayDevice.WindowsPc -> null
             PlayDevice.Mac -> DeviceMark.Version.takeIf { copy.hasMacVersion(ratings) }

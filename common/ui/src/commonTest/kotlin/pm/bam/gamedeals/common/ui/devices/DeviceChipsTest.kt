@@ -77,6 +77,15 @@ class DeviceChipsTest {
     }
 
     @Test
+    fun chips_come_in_the_order_the_picker_lists_the_devices() {
+        val everywhere = DeviceRatings(deck = Verified, steamOs = Playable, machine = Verified, frame = NotTested, nativeLinux = true, mac = true)
+        val all = feature(*PlayDevice.entries.toTypedArray())
+        assertEquals(listOf(Mac, LinuxPc, SteamDeck, SteamMachine, SteamOs), deviceChipsFor(everywhere, all, steamKey).map { it.device })
+        val valve = feature(SteamDeck, SteamOs, SteamMachine).copy(computers = false)
+        assertEquals(listOf(SteamDeck, SteamOs, SteamMachine), deviceChipsFor(everywhere, valve, steamKey).map { it.device })
+    }
+
+    @Test
     fun the_picker_offers_the_computers_only_while_they_are_switched_on() {
         assertEquals(PlayDevice.entries.toList(), feature().choices)
         assertEquals(listOf(SteamDeck, SteamOs, SteamMachine), feature().copy(computers = false).choices)

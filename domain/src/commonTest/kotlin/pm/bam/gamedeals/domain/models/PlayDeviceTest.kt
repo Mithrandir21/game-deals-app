@@ -80,7 +80,14 @@ class PlayDeviceTest {
     // Saved on phones since 1.8.0 (deck, steamos, machine): renaming one would lose people's answers.
     @Test
     fun the_saved_names_never_change() {
-        assertEquals(listOf("windows", "mac", "linux", "deck", "steamos", "machine"), PlayDevice.entries.map { it.key })
+        assertEquals(setOf("windows", "mac", "linux", "deck", "steamos", "machine"), PlayDevice.entries.map { it.key }.toSet())
+    }
+
+    // Bam's order, 29 Dec 2026: "Other SteamOS device" comes after the devices it is other than. While the computers aren't
+    // offered it is "SteamOS / Linux", which stays where it has been since 1.8.0.
+    @Test
+    fun the_picker_lists_other_steamos_devices_last() {
+        assertEquals(listOf("windows", "mac", "linux", "deck", "machine", "steamos"), PlayDevice.entries.map { it.key })
         assertEquals(listOf(SteamDeck, SteamOs, SteamMachine), PlayDevice.valveOnly)
     }
 }

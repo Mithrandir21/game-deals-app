@@ -91,6 +91,8 @@ class GamePageDevicesSectionTest {
         composeTestRule.onNodeWithText("Native Linux version").assertIsDisplayed()
         composeTestRule.onNodeWithText("Mac version").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Yes").assertCountEquals(2)
+        // Mac before Linux, as in the picker and on the rows.
+        assertTrue("Mac comes first", top("Mac version") < top("Native Linux version"))
     }
 
     @Test
@@ -181,6 +183,16 @@ class GamePageDevicesSectionTest {
         show(DevicesLoad.Unavailable)
         composeTestRule.onNodeWithText("Device ratings aren't loading right now.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Play on one of these?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pick your devices").performClick()
+        assertEquals(1, picks)
+    }
+
+    // The card above it lists only Valve's devices, so "one of these" would tell a Windows player it isn't for them.
+    @Test
+    fun with_the_computers_on_the_prompt_asks_everyone() {
+        show(DevicesLoad.Unavailable, computers = true)
+        composeTestRule.onNodeWithText("Where do you play?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Play on one of these?").assertDoesNotExist()
         composeTestRule.onNodeWithText("Pick your devices").performClick()
         assertEquals(1, picks)
     }
@@ -296,6 +308,8 @@ class GamePageDevicesSectionTest {
         composeTestRule.onNodeWithText("Pick your devices").assertIsDisplayed().performClick()
         assertEquals(1, picks)
     }
+
+    private fun top(text: String): Float = composeTestRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
 
     private fun SemanticsNode.widestLine(): Float {
         val layouts = mutableListOf<TextLayoutResult>()

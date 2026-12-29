@@ -82,6 +82,7 @@ import pm.bam.gamedeals.feature.game.generated.resources.game_devices_not_on_ste
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_not_yet
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_pick
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_prompt
+import pm.bam.gamedeals.feature.game.generated.resources.game_devices_prompt_computers
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_source
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_source_computers
 import pm.bam.gamedeals.feature.game.generated.resources.game_devices_title
@@ -200,7 +201,7 @@ internal fun DevicesSectionContent(
             ) {
                 if (!answered) {
                     Text(
-                        text = stringResource(Res.string.game_devices_prompt),
+                        text = stringResource(if (computers) Res.string.game_devices_prompt_computers else Res.string.game_devices_prompt),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(end = GameDealsCustomTheme.spacing.medium),
                     )
@@ -246,7 +247,7 @@ private fun RatingsTable(ratings: DeviceRatings, checks: DeviceChecks?, computer
 }
 
 /**
- * Whether the game has a version made for Linux and for Mac. A missing Mac version isn't listed as "No": the app may just not
+ * Whether the game has a version made for Mac and for Linux, in the picker's order. A missing Mac version isn't listed as "No": the app may just not
  * know of it yet. Steam's word on Linux is complete, so "No" shows for games on Steam ([showNoLinux]).
  */
 @Composable
@@ -254,8 +255,8 @@ private fun versionLines(linux: Boolean, mac: Boolean, showNoLinux: Boolean): Li
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val yes = stringResource(Res.string.game_devices_linux_yes)
     return listOfNotNull(
-        if (linux || showNoLinux) RatingLine(stringResource(Res.string.game_devices_linux_native), if (linux) yes else stringResource(Res.string.game_devices_linux_no), color) else null,
         if (mac) RatingLine(stringResource(Res.string.game_devices_mac), yes, color) else null,
+        if (linux || showNoLinux) RatingLine(stringResource(Res.string.game_devices_linux_native), if (linux) yes else stringResource(Res.string.game_devices_linux_no), color) else null,
     )
 }
 
