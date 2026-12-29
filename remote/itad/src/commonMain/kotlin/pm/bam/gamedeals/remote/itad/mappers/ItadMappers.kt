@@ -2,6 +2,7 @@ package pm.bam.gamedeals.remote.itad.mappers
 
 import kotlinx.collections.immutable.toImmutableList
 import kotlin.time.Instant
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.models.isFreeWithoutDiscount
 import pm.bam.gamedeals.remote.itad.models.ItadDeal
@@ -62,7 +63,22 @@ internal fun RemoteItadDealEntry.toItadDeal(gameId: String, gameTitle: String, a
         isStoreLow = flag.isStoreLowFlag(),
         hasVoucher = voucher.isVoucherPresent(),
         expiryEpochMs = expiry?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() },
+        platforms = copyPlatforms(),
     )
+
+/** The systems this offer's store lists, and whether the copy is for Steam (sold by Steam, or a key that activates there). */
+internal fun RemoteItadDealEntry.copyPlatforms(): CopyPlatforms = CopyPlatforms.of(
+    mac = platforms.orEmpty().any { it.id == ITAD_PLATFORM_MAC },
+    linux = platforms.orEmpty().any { it.id == ITAD_PLATFORM_LINUX },
+    steam = shop.id == ITAD_STEAM_ID || drm.orEmpty().any { it.id == ITAD_STEAM_ID },
+)
+
+/** ITAD's ids in a deal's `platforms` list and its `platform` filter. */
+internal const val ITAD_PLATFORM_MAC = 2
+internal const val ITAD_PLATFORM_LINUX = 3
+
+/** Steam's id both as a shop and as a DRM. */
+internal const val ITAD_STEAM_ID = 61
 
 /**
  * ITAD's deal `flag` marks a price at its all-time low: `"N"` (just hit a new historical low) or

@@ -201,7 +201,7 @@ internal fun WinterSaleListContent(
                         isCollected = deal.gameId in collectionIds,
                         isRare = signals.isRare(deal.gameId, deal.cutPercent),
                         reviewText = signals.reviewText(deal.gameId),
-                        deviceChips = signals.deviceChips(deal.gameId),
+                        deviceChips = signals.deviceChips(deal.gameId, deal.platforms),
                     )
                 }
                 if (state.deals.isNotEmpty()) item(key = "footer") {

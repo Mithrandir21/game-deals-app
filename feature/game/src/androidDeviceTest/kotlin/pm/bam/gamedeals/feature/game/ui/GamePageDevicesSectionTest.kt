@@ -1,6 +1,8 @@
 package pm.bam.gamedeals.feature.game.ui
 
 
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +36,7 @@ import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepository
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.DeviceCheck
 import pm.bam.gamedeals.domain.models.DeviceChecks
 import pm.bam.gamedeals.domain.models.DeviceRating.NotTested
@@ -50,10 +53,16 @@ class GamePageDevicesSectionTest {
 
     private var picks = 0
 
-    private fun show(load: DevicesLoad, checks: DeviceChecks? = null, answered: Boolean = false) {
+    private fun show(
+        load: DevicesLoad,
+        checks: DeviceChecks? = null,
+        answered: Boolean = false,
+        computers: Boolean = false,
+        stores: CopyPlatforms = CopyPlatforms.Unknown,
+    ) {
         composeTestRule.setContent {
             GameDealsTheme {
-                DevicesSectionContent(load = load, checks = checks, answered = answered, onPickDevices = { picks++ })
+                DevicesSectionContent(load = load, checks = checks, answered = answered, onPickDevices = { picks++ }, computers = computers, stores = stores)
             }
         }
     }
@@ -70,6 +79,37 @@ class GamePageDevicesSectionTest {
         composeTestRule.onNodeWithText("Native Linux version").assertIsDisplayed()
         composeTestRule.onNodeWithText("Yes").assertIsDisplayed()
         composeTestRule.onNodeWithText("Ratings from Valve, for the Steam version.").assertIsDisplayed()
+    }
+
+    // Native Linux, but Valve calls it Unsupported on SteamOS: the card says both.
+    @Test
+    fun with_the_computers_on_the_card_lists_the_linux_and_mac_versions_beside_valves_word() {
+        show(DevicesLoad.Loaded(DeviceRatings(deck = Verified, steamOs = Unsupported, machine = Playable, frame = NotTested, nativeLinux = true, mac = true)), computers = true)
+
+        composeTestRule.onNodeWithText("SteamOS").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Unsupported").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Native Linux version").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Mac version").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Yes").assertCountEquals(2)
+        // Mac before Linux, as in the picker and on the rows.
+        assertTrue("Mac comes first", top("Mac version") < top("Native Linux version"))
+    }
+
+    @Test
+    fun a_mac_version_nobody_lists_is_left_out_rather_than_denied() {
+        show(DevicesLoad.Loaded(DeviceRatings(Verified, Playable, Playable, NotTested)), computers = true)
+
+        composeTestRule.onNodeWithText("Mac version").assertDoesNotExist()
+        composeTestRule.onNodeWithText("No").assertIsDisplayed() // the Linux line, which Steam answers for every game
+    }
+
+    @Test
+    fun a_game_not_on_steam_still_lists_what_its_stores_do() {
+        show(DevicesLoad.NotOnSteam, computers = true, stores = CopyPlatforms.of(mac = true))
+
+        composeTestRule.onNodeWithText("Mac version").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Native Linux version").assertDoesNotExist()
+        composeTestRule.onNodeWithText("This game isn't on Steam, so Valve hasn't rated it.").assertIsDisplayed()
     }
 
     @Test
@@ -115,7 +155,7 @@ class GamePageDevicesSectionTest {
         composeTestRule.setContent {
             GameDealsTheme {
                 CompositionLocalProvider(LocalDeviceFeature provides DeviceFeature(enabled = true), LocalGameSignals provides signals) {
-                    DevicesSection(gameId = "g1")
+                    DevicesSection(gameId = "g1", stores = CopyPlatforms.Unknown)
                 }
             }
         }
@@ -143,6 +183,16 @@ class GamePageDevicesSectionTest {
         show(DevicesLoad.Unavailable)
         composeTestRule.onNodeWithText("Device ratings aren't loading right now.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Play on one of these?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pick your devices").performClick()
+        assertEquals(1, picks)
+    }
+
+    // The card above it lists only Valve's devices, so "one of these" would tell a Windows player it isn't for them.
+    @Test
+    fun with_the_computers_on_the_prompt_asks_everyone() {
+        show(DevicesLoad.Unavailable, computers = true)
+        composeTestRule.onNodeWithText("Where do you play?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Play on one of these?").assertDoesNotExist()
         composeTestRule.onNodeWithText("Pick your devices").performClick()
         assertEquals(1, picks)
     }
@@ -258,6 +308,8 @@ class GamePageDevicesSectionTest {
         composeTestRule.onNodeWithText("Pick your devices").assertIsDisplayed().performClick()
         assertEquals(1, picks)
     }
+
+    private fun top(text: String): Float = composeTestRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
 
     private fun SemanticsNode.widestLine(): Float {
         val layouts = mutableListOf<TextLayoutResult>()

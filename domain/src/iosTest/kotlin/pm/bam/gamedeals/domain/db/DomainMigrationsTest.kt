@@ -62,6 +62,25 @@ class DomainMigrationsTest {
     }
 
     @Test
+    fun migration_4_5_keeps_deals_and_expires_them_with_no_systems_known() {
+        helper.createDatabase(4).use { connection ->
+            connection.execSQL(
+                "INSERT INTO `Deal` (`dealID`, `title`, `storeID`, `gameID`, `salePriceValue`, `salePriceDenominated`, " +
+                    "`normalPriceValue`, `normalPriceDenominated`, `isOnSale`, `savings`, `url`, `expires`, `currency`) " +
+                    "VALUES ('g1:61', 'Some Game', 61, 'g1', 4.99, '4.99', 9.99, '9.99', 1, 50.0, 'https://s', 9999999999999, 'USD')"
+            )
+        }
+
+        helper.runMigrationsAndValidate(5, listOf(MIGRATION_4_5)).use { connection ->
+            assertEquals(listOf(Triple("g1:61", 0L, "USD")), connection.deals())
+            connection.prepare("SELECT `platforms` FROM `Deal`").use { statement ->
+                statement.step()
+                assertEquals(0L, statement.getLong(0))
+            }
+        }
+    }
+
+    @Test
     fun every_registered_migration_reaches_the_current_schema() {
         helper.createDatabase(1).close()
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.common.links.ShareLinks
 import pm.bam.gamedeals.common.ui.share.DealShareBuilder
 import pm.bam.gamedeals.domain.models.Country
@@ -83,7 +84,7 @@ class WaitlistListViewModelTest : MainDispatcherTest() {
             WaitlistDisplayItem(gameId = "a", title = "Alpha", addedEpochMs = 2L),
             WaitlistDisplayItem(
                 gameId = "b", title = "Beta", addedEpochMs = 1L,
-                bestPriceDenominated = "€5.00", bestPriceValue = 5.0, discountPercent = 50,
+                bestPriceDenominated = "€5.00", bestPriceValue = 5.0, discountPercent = 50, platforms = CopyPlatforms.of(mac = true),
             ),
         ),
         regionCode = region,
@@ -172,6 +173,17 @@ class WaitlistListViewModelTest : MainDispatcherTest() {
         val beta = vm.uiState.value.rows.first { it.gameId == "b" }
         assertNull(beta.salePrice) // priced in DE but the user is in US — hidden until refresh
         assertEquals(0, beta.discountPercent)
+        assertEquals(CopyPlatforms.Unknown, beta.platforms, "the marks describe the hidden deal's copy")
+    }
+
+    @Test
+    fun a_row_carries_the_systems_its_store_lists() = runTest {
+        stubs(snapshot(), setOf("a", "b"))
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(mapOf("a" to CopyPlatforms.Unknown, "b" to CopyPlatforms.of(mac = true)), vm.uiState.value.rows.associate { it.gameId to it.platforms })
     }
 
     // ---------------------------------------------------------------- sharing the wishlist

@@ -78,4 +78,12 @@ enum class FeatureFlag(val key: String, val default: Boolean) {
      */
     DeviceRatings(key = "device_ratings", default = false),
 
+    /**
+     * Gates Windows PC, Mac and Linux PC in "Where do you play?", with the Mac and Linux labels on rows and Mac in the Deals
+     * tab's device switch. Off, only Valve's devices are offered, with "SteamOS / Linux" as one choice, and the ratings carry
+     * on as before; what the user picked stays saved. Defaults to off, so it shows only after a deliberate remote decision.
+     * Does nothing while [DeviceRatings] is off.
+     */
+    PlatformLabels(key = "platform_labels", default = false),
+
 }

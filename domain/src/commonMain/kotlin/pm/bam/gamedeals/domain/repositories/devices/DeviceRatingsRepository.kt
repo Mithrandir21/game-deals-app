@@ -15,34 +15,49 @@ import kotlinx.serialization.builtins.serializer
 import pm.bam.gamedeals.common.storage.Storage
 import pm.bam.gamedeals.domain.models.DeviceChecks
 import pm.bam.gamedeals.domain.models.DeviceRatings
-import pm.bam.gamedeals.domain.models.ValveDevice
+import pm.bam.gamedeals.domain.models.PlayDevice
+import pm.bam.gamedeals.domain.models.isMacOnly
 import pm.bam.gamedeals.domain.source.DeviceChecksSource
 import pm.bam.gamedeals.logging.featureflags.FeatureFlag
 import pm.bam.gamedeals.logging.featureflags.FeatureFlags
 
 /**
- * The Steam Deck and Linux feature's phone-side state: which of Valve's devices the user plays on, the Deals tab's
+ * The Steam Deck and Linux feature's phone-side state: which devices the user plays on, the Deals tab's
  * "only games that work on my devices" switch, the ratings this phone has already seen, and a game's Deck checks.
  *
- * The device choice never leaves the phone: ratings ride in the per-game signals every phone already fetches, and
- * filtering happens here.
+ * The device choice is saved only on the phone: ratings ride in the per-game signals every phone already fetches, and
+ * filtering happens here. The one request that hints at it is [observeMacDealsOnly]'s, which asks IsThereAnyDeal for Mac
+ * deals the way any Deals filter does, with nothing about the user.
  */
 interface DeviceRatingsRepository {
     /** Whether the feature shows at all: the [FeatureFlag.DeviceRatings] and [FeatureFlag.GameSignals] switches are both on. */
     fun observeEnabled(): Flow<Boolean>
     fun isEnabled(): Boolean
 
-    /** The user's devices; empty until they pick some (or after they said none). Only [ValveDevice.pickable] ones. */
-    fun observeMyDevices(): Flow<Set<ValveDevice>>
-    suspend fun getMyDevices(): Set<ValveDevice>
+    /** Whether Windows PC, Mac and Linux PC are offered too ([FeatureFlag.PlatformLabels]); otherwise only Valve's devices are. */
+    fun observeComputersOffered(): Flow<Boolean>
+    fun areComputersOffered(): Boolean
 
-    /** Whether the user has answered "which devices" at all (picked some, or said none), so prompts stop asking. */
+    /**
+     * The user's devices; empty until they pick some (or after they said none). While the computers aren't offered, only
+     * Valve's devices, with [PlayDevice.SteamOs] standing for Linux PCs too.
+     */
+    fun observeMyDevices(): Flow<Set<PlayDevice>>
+    suspend fun getMyDevices(): Set<PlayDevice>
+
+    /**
+     * Whether the user has answered "which devices" at all (picked some, or said none), so prompts stop asking. Someone who
+     * said none before the computers were offered hasn't answered yet: their own device may be on the list now.
+     */
     fun observeDevicesAnswered(): Flow<Boolean>
-    suspend fun setMyDevices(devices: Set<ValveDevice>)
+    suspend fun setMyDevices(devices: Set<PlayDevice>)
 
     /** The Deals tab's "Only games that work on my devices" switch. Off until turned on. */
     fun observeOnlyWorking(): Flow<Boolean>
     suspend fun setOnlyWorking(on: Boolean)
+
+    /** The switch is on and only Mac counts among the user's devices, so the Deals tab asks for deals listed for Mac. */
+    fun observeMacDealsOnly(): Flow<Boolean>
 
     /** Ratings this phone last saw for [gameIds], kept on disk: for alerts, and for lists before their signals arrive. */
     suspend fun knownRatings(gameIds: Collection<String>): Map<String, DeviceRatings>
@@ -56,7 +71,31 @@ internal data class DevicePrefs(
     /** Keys of the picked devices; null until the user answers. */
     val devices: List<String>? = null,
     val onlyWorking: Boolean = false,
-)
+    /** [devices] was answered with the computers offered too. Before that "steamos" meant SteamOS and Linux PCs alike. */
+    val computersOffered: Boolean = false,
+) {
+    /** The picked devices as they show now: with the computers not offered, SteamOS stands for Linux PCs again. */
+    fun picked(computers: Boolean): Set<PlayDevice> {
+        val saved = devices.orEmpty().mapNotNull { PlayDevice.fromKey(it) }.toSet()
+        val all = if (!computersOffered && PlayDevice.SteamOs in saved) saved + PlayDevice.LinuxPc else saved
+        if (computers) return all
+        val linux = if (PlayDevice.LinuxPc in all) setOf(PlayDevice.SteamOs) else emptySet()
+        return all.filterNot { it.isComputer }.toSet() + linux
+    }
+
+    fun isAnswered(computers: Boolean): Boolean = devices != null && (devices.isNotEmpty() || computersOffered || !computers)
+
+    /** A new answer. With the computers not offered, the ones picked before stay saved, and Linux PC follows SteamOS. */
+    fun withPicked(picked: Set<PlayDevice>, computers: Boolean): DevicePrefs {
+        val keep = when {
+            computers -> picked
+            !computersOffered -> picked.filterNot { it.isComputer }
+            else -> picked.filterNot { it.isComputer } + picked(computers = true).filter { it == PlayDevice.WindowsPc || it == PlayDevice.Mac } +
+                (if (PlayDevice.SteamOs in picked) listOf(PlayDevice.LinuxPc) else emptyList())
+        }
+        return copy(devices = PlayDevice.entries.filter { it in keep }.map { it.key }, computersOffered = computersOffered || computers)
+    }
+}
 
 internal class DeviceRatingsRepositoryImpl(
     private val storage: Storage,
@@ -79,19 +118,30 @@ internal class DeviceRatingsRepositoryImpl(
     override fun isEnabled(): Boolean =
         featureFlags.isEnabled(FeatureFlag.DeviceRatings) && featureFlags.isEnabled(FeatureFlag.GameSignals)
 
-    override fun observeMyDevices(): Flow<Set<ValveDevice>> = observePrefs().map { it.pickedDevices() }.distinctUntilChanged()
+    override fun observeComputersOffered(): Flow<Boolean> = featureFlags.observe(FeatureFlag.PlatformLabels).distinctUntilChanged()
 
-    override suspend fun getMyDevices(): Set<ValveDevice> = loaded().pickedDevices()
+    override fun areComputersOffered(): Boolean = featureFlags.isEnabled(FeatureFlag.PlatformLabels)
 
-    override fun observeDevicesAnswered(): Flow<Boolean> = observePrefs().map { it.devices != null }.distinctUntilChanged()
+    override fun observeMyDevices(): Flow<Set<PlayDevice>> =
+        combine(observePrefs(), observeComputersOffered()) { prefs, computers -> prefs.picked(computers) }.distinctUntilChanged()
 
-    override suspend fun setMyDevices(devices: Set<ValveDevice>) = update { current ->
-        current.copy(devices = ValveDevice.pickable.filter { it in devices }.map { it.key })
+    override suspend fun getMyDevices(): Set<PlayDevice> = loaded().picked(areComputersOffered())
+
+    override fun observeDevicesAnswered(): Flow<Boolean> =
+        combine(observePrefs(), observeComputersOffered()) { prefs, computers -> prefs.isAnswered(computers) }.distinctUntilChanged()
+
+    override suspend fun setMyDevices(devices: Set<PlayDevice>) {
+        val computers = areComputersOffered()
+        update { it.withPicked(devices, computers) }
     }
 
     override fun observeOnlyWorking(): Flow<Boolean> = observePrefs().map { it.onlyWorking }.distinctUntilChanged()
 
     override suspend fun setOnlyWorking(on: Boolean) = update { it.copy(onlyWorking = on) }
+
+    override fun observeMacDealsOnly(): Flow<Boolean> =
+        combine(observeEnabled(), observeOnlyWorking(), observeMyDevices()) { enabled, on, devices -> enabled && on && devices.isMacOnly() }
+            .distinctUntilChanged()
 
     override suspend fun knownRatings(gameIds: Collection<String>): Map<String, DeviceRatings> = cache.known(gameIds)
 
@@ -110,9 +160,6 @@ internal class DeviceRatingsRepositoryImpl(
         storage.save(PREFS_KEY, next, DevicePrefs.serializer())
         prefs.value = next
     }
-
-    private fun DevicePrefs.pickedDevices(): Set<ValveDevice> =
-        devices.orEmpty().mapNotNull { ValveDevice.fromKey(it) }.filter { it.pickable }.toSet()
 
     private companion object {
         const val PREFS_KEY = "device_prefs"

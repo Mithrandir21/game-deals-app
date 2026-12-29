@@ -884,7 +884,7 @@ private fun TrendingDealRow(
         isCollected = isCollected,
         isRare = LocalRowSignals.current.isRare(deal.gameID, deal.savings.roundToInt()),
         reviewText = LocalRowSignals.current.reviewText(deal.gameID),
-        deviceChips = LocalRowSignals.current.deviceChips(deal.gameID),
+        deviceChips = LocalRowSignals.current.deviceChips(deal.gameID, deal.platforms),
     )
 }
 
@@ -919,7 +919,7 @@ private fun RankedGameRow(
         isCollected = isCollected,
         isRare = game.priceDenominated != null && LocalRowSignals.current.isRare(game.gameId, game.cutPercent ?: 0),
         reviewText = LocalRowSignals.current.reviewText(game.gameId),
-        deviceChips = LocalRowSignals.current.deviceChips(game.gameId),
+        deviceChips = LocalRowSignals.current.deviceChips(game.gameId, game.platforms),
     )
 }
 

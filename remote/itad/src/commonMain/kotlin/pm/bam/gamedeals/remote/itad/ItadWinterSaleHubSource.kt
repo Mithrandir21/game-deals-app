@@ -13,6 +13,7 @@ import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.remote.exceptions.RemoteExceptionTransformer
 import pm.bam.gamedeals.remote.itad.api.ItadDealsApi
 import pm.bam.gamedeals.remote.itad.api.ItadShopsApi
+import pm.bam.gamedeals.remote.itad.mappers.copyPlatforms
 import pm.bam.gamedeals.remote.itad.models.RemoteFilterIntRange
 import pm.bam.gamedeals.remote.itad.models.RemoteItadDealsFilter
 import pm.bam.gamedeals.remote.itad.models.RemoteItadDealsRequest
@@ -75,6 +76,7 @@ internal class ItadWinterSaleHubSource(
                 voucher = game.deal.voucher,
                 flag = itadFlag(game.deal.flag),
                 mature = game.mature == true,
+                platforms = game.deal.copyPlatforms(),
             )
         }
         return WinterSaleDealPage(deals, response.nextOffset.takeIf { response.hasMore })

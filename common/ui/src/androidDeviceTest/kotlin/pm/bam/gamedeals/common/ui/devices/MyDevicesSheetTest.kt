@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.common.ui.devices
 
+import pm.bam.gamedeals.domain.models.PlayDevice
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,7 +39,7 @@ class MyDevicesSheetTest {
     fun at_large_text_the_sheet_opens_with_its_buttons_on_screen() {
         composeTestRule.setContent {
             GameDealsTheme {
-                CompositionLocalProvider(LocalAppTextScale provides LARGE_TEXT_FONT_SCALE) {
+                CompositionLocalProvider(LocalAppTextScale provides LARGE_TEXT_FONT_SCALE, LocalDeviceFeature provides sixChoices) {
                     MyDevicesSheet(onDismiss = {})
                 }
             }
@@ -55,8 +62,10 @@ class MyDevicesSheetTest {
         composeTestRule.setContent {
             GameDealsTheme {
                 ProvideTextScale(LARGE_TEXT_FONT_SCALE) {
-                    Box(Modifier.width(LARGE_TEXT_WIDTH)) {
-                        MyDevicesSheetContent(selected = emptySet(), onChange = {}, onNone = {}, onSave = {})
+                    CompositionLocalProvider(LocalDeviceFeature provides sixChoices) {
+                        Box(Modifier.width(LARGE_TEXT_WIDTH).verticalScroll(rememberScrollState())) {
+                            MyDevicesSheetContent(selected = emptySet(), onChange = {}, onNone = {}, onSave = {})
+                        }
                     }
                 }
             }
@@ -64,4 +73,25 @@ class MyDevicesSheetTest {
 
         composeTestRule.assertTextFits()
     }
+
+    @Test
+    fun the_picker_offers_every_device_while_the_computers_are_on_and_valves_alone_otherwise() {
+        var feature by mutableStateOf(sixChoices)
+        composeTestRule.setContent {
+            GameDealsTheme {
+                CompositionLocalProvider(LocalDeviceFeature provides feature) { MyDevicesPicker(selected = setOf(PlayDevice.LinuxPc, PlayDevice.SteamOs), onChange = {}) }
+            }
+        }
+        val computers = listOf("Windows PC", "Mac", "Linux PC", "Other SteamOS device")
+        (computers + listOf("Steam Deck", "Steam Machine")).forEach { composeTestRule.onNodeWithText(it).assertIsDisplayed() }
+        composeTestRule.onNodeWithText("Linux PC").assertIsOn()
+
+        feature = DeviceFeature(enabled = true)
+        composeTestRule.waitForIdle()
+
+        computers.forEach { composeTestRule.onNodeWithText(it).assertDoesNotExist() }
+        listOf("Steam Deck", "SteamOS / Linux", "Steam Machine").forEach { composeTestRule.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    private val sixChoices = DeviceFeature(enabled = true, computers = true)
 }

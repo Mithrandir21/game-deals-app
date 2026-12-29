@@ -74,6 +74,7 @@ import org.koin.compose.koinInject
 import pm.bam.gamedeals.common.ui.components.RareBadge
 import pm.bam.gamedeals.common.ui.components.formatMonthYear
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.GameSignals
 import pm.bam.gamedeals.common.ui.devices.deviceChipsContentSuffix
 import pm.bam.gamedeals.common.ui.devices.deviceChips
@@ -207,7 +208,7 @@ fun GamePeekContent(
         // The game's signals: the Rare line in the body, and the same device marks its row shows under the header.
         val signalsId = asData?.gameId?.takeIf { it.isNotEmpty() }
         val signals = rememberGameSignals(listOfNotNull(signalsId))
-        val deviceChips = signals.deviceChips(signalsId)
+        val deviceChips = signals.deviceChips(signalsId, bestDeal?.deal?.platforms ?: CopyPlatforms.Unknown)
         // Waitlist / ignore act on a real ITAD id; disabled for the "upcoming" state that never resolved one.
         val canAct = asData != null && data.gameId.isNotEmpty()
         BoxWithConstraints(

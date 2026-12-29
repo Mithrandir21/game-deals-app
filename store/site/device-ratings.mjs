@@ -1,6 +1,6 @@
 // Valve's device ratings for the app's "Steam Deck and Linux" feature: how well each game runs on the Steam Deck, on
 // SteamOS (other handhelds and Linux PCs), on the Steam Machine and on the Steam Frame, whether it has a native Linux
-// build, and Valve's checks behind the Deck rating (for the game page).
+// build and a Mac version, and Valve's checks behind the Deck rating (for the game page).
 //
 // These come straight from Steam, an exception to the "game data from ITAD only" rule (Bam, 2026-12-03). They are
 // fetched on a timer (the Worker's cron trigger, see wrangler.toml), never while a phone waits, and only for games
@@ -142,8 +142,8 @@ function parentOf(item) {
 
 /**
  * The stored ratings for [app]: Valve's codes (0 = not tested, 1 = Unsupported, 2 = Playable, or for SteamOS its top
- * tier "Compatible", 3 = Verified) for each device, the native Linux build, and for DLC the game whose ratings these
- * are. An app Steam didn't list, or listed without ratings, is "not tested" everywhere. [app] is kept so a row whose
+ * tier "Compatible", 3 = Verified) for each device, the native Linux build, the Mac version, and for DLC the game whose
+ * ratings these are (the Mac version is the DLC's own: a game can have one its DLC lacks). An app Steam didn't list, or listed without ratings, is "not tested" everywhere. [app] is kept so a row whose
  * Steam app changes is rated again.
  */
 export function ratingsFor(app, items) {
@@ -158,6 +158,7 @@ export function ratingsFor(app, items) {
     machine: category(platforms?.steam_machine_compat_category),
     frame: category(platforms?.steam_frame_compat_category),
     linux: platforms?.steamos_linux === true,
+    mac: item?.success === 1 && item.platforms?.mac === true,
     baseGame: rated !== item ? parent : null,
   };
 }
@@ -261,15 +262,16 @@ export async function handleDeviceChecksRequest(request, env) {
 export function deviceStore(db) {
   return {
     /**
-     * Up to [limit] games with a Steam app whose ratings are missing, older than [before], or for another app,
-     * never-rated first: `[{ id, app }]`.
+     * Up to [limit] games with a Steam app whose ratings are missing, older than [before], for another app, or saved before
+     * they carried the Mac version, never-rated first: `[{ id, app }]`.
      */
     async dueForRatings(before, limit) {
       const { results } = await db.prepare(
         `SELECT id, json_extract(data, '$.steamAppId') AS app FROM game_signals
          WHERE data IS NOT NULL AND json_extract(data, '$.steamAppId') IS NOT NULL
            AND (devices_at IS NULL OR devices_at <= ?1
-                OR json_extract(devices, '$.app') IS NOT json_extract(data, '$.steamAppId'))
+                OR json_extract(devices, '$.app') IS NOT json_extract(data, '$.steamAppId')
+                OR json_extract(devices, '$.mac') IS NULL)
          ORDER BY devices_at IS NOT NULL, devices_at
          LIMIT ?2`,
       ).bind(before, limit).all();

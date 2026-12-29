@@ -5,6 +5,7 @@ import kotlin.time.Instant
 import pm.bam.gamedeals.domain.models.Bundle
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.BundleGamePrice
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.Deal
 import pm.bam.gamedeals.domain.models.DealDetails
 import pm.bam.gamedeals.domain.models.Game
@@ -63,6 +64,7 @@ internal fun ItadDeal.toDeal(): Deal {
         isStoreLow = isStoreLow,
         hasVoucher = hasVoucher,
         currency = price.currency,
+        platforms = platforms,
         // CheapShark-only fields (internalName, metacritic*, steamRating*, releaseDate, lastChange,
         // dealRating) are nullable and default to null — ITAD does not provide them.
     )
@@ -158,6 +160,7 @@ internal fun ItadGamePrices.toBundleGamePrice(): BundleGamePrice {
         historicalLowDenominated = historyLowAll?.denominated(),
         currency = best?.price?.currency ?: historyLowAll?.currency,
         bestRegularValue = best?.let { it.regular?.amount ?: it.price.amount },
+        bestPlatforms = best?.platforms ?: CopyPlatforms.Unknown,
     )
 }
 
@@ -244,6 +247,7 @@ private fun ItadDeal.toGameDeal(): GameDetails.GameDeal {
         isStoreLow = isStoreLow,
         expiryEpochMs = expiryEpochMs,
         storeName = shop.name,
+        platforms = platforms,
     )
 }
 

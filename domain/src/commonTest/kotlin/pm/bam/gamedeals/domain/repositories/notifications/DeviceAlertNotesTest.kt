@@ -9,9 +9,12 @@ import pm.bam.gamedeals.domain.models.DeviceRating.Unsupported
 import pm.bam.gamedeals.domain.models.DeviceRating.Verified
 import pm.bam.gamedeals.domain.models.DeviceRatings
 import pm.bam.gamedeals.domain.models.NotificationDealGame
-import pm.bam.gamedeals.domain.models.ValveDevice
-import pm.bam.gamedeals.domain.models.ValveDevice.SteamDeck
-import pm.bam.gamedeals.domain.models.ValveDevice.SteamOsLinux
+import pm.bam.gamedeals.domain.models.PlayDevice
+import pm.bam.gamedeals.domain.models.PlayDevice.LinuxPc
+import pm.bam.gamedeals.domain.models.PlayDevice.Mac
+import pm.bam.gamedeals.domain.models.PlayDevice.SteamDeck
+import pm.bam.gamedeals.domain.models.PlayDevice.SteamOs
+import pm.bam.gamedeals.domain.models.PlayDevice.WindowsPc
 import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,16 +31,20 @@ class DeviceAlertNotesTest {
 
     private class Devices(
         var enabled: Boolean = true,
-        var mine: Set<ValveDevice> = setOf(SteamDeck),
+        var mine: Set<PlayDevice> = setOf(SteamDeck),
         var known: Map<String, DeviceRatings> = emptyMap(),
         var fail: Boolean = false,
+        var computers: Boolean = true,
     ) : DeviceRatingsRepository {
         override fun observeEnabled(): Flow<Boolean> = flowOf(enabled)
         override fun isEnabled() = enabled
-        override fun observeMyDevices(): Flow<Set<ValveDevice>> = flowOf(mine)
+        override fun observeComputersOffered(): Flow<Boolean> = flowOf(computers)
+        override fun areComputersOffered() = computers
+        override fun observeMacDealsOnly(): Flow<Boolean> = flowOf(false)
+        override fun observeMyDevices(): Flow<Set<PlayDevice>> = flowOf(mine)
         override suspend fun getMyDevices() = mine
         override fun observeDevicesAnswered(): Flow<Boolean> = flowOf(true)
-        override suspend fun setMyDevices(devices: Set<ValveDevice>) = Unit
+        override suspend fun setMyDevices(devices: Set<PlayDevice>) = Unit
         override fun observeOnlyWorking(): Flow<Boolean> = flowOf(false)
         override suspend fun setOnlyWorking(on: Boolean) = Unit
         override suspend fun knownRatings(gameIds: Collection<String>): Map<String, DeviceRatings> {
@@ -67,11 +74,40 @@ class DeviceAlertNotesTest {
     @Test
     fun a_game_that_works_on_one_of_several_devices_gets_no_note() = runTest {
         val mixed = DeviceRatings(Unsupported, Playable, Unsupported, Unsupported)
-        val devices = Devices(mine = setOf(SteamDeck, SteamOsLinux), known = mapOf(gta to mixed))
+        val devices = Devices(mine = setOf(SteamDeck, SteamOs), known = mapOf(gta to mixed))
         assertNull(annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote)
 
         devices.known = mapOf(gta to unsupported)
-        assertEquals(listOf(SteamDeck, SteamOsLinux), annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote?.devices)
+        assertEquals(listOf(SteamDeck, SteamOs), annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote?.devices)
+    }
+
+    @Test
+    fun windows_and_mac_are_never_named_and_do_not_silence_the_note() = runTest {
+        val devices = Devices(mine = setOf(WindowsPc, Mac, SteamDeck), known = mapOf(gta to unsupported))
+        assertEquals(listOf(SteamDeck), annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote?.devices)
+
+        devices.known = mapOf(gta to unsupported.copy(mac = true))
+        assertNull(annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote, "it has a Mac version")
+
+        for (computers in listOf(setOf(WindowsPc), setOf(Mac), setOf(WindowsPc, Mac))) {
+            assertNull(annotateDeviceNotes(listOf(waitlist(gta)), Devices(mine = computers, known = mapOf(gta to unsupported))).single().deviceNote)
+        }
+    }
+
+    @Test
+    fun a_linux_version_means_no_note_for_a_linux_pc() = runTest {
+        val devices = Devices(mine = setOf(LinuxPc, SteamOs), known = mapOf(gta to unsupported))
+        assertEquals(listOf(LinuxPc, SteamOs), annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote?.devices)
+
+        devices.known = mapOf(gta to unsupported.copy(nativeLinux = true))
+        assertNull(annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote)
+    }
+
+    @Test
+    fun while_the_computers_are_not_offered_the_note_says_steamos_and_linux_as_the_picker_does() = runTest {
+        val devices = Devices(mine = setOf(SteamOs), known = mapOf(gta to unsupported), computers = false)
+        val note = annotateDeviceNotes(listOf(waitlist(gta)), devices).single().deviceNote
+        assertEquals("not for SteamOS / Linux", deviceNoteText(note!!.devices))
     }
 
     @Test
@@ -91,8 +127,10 @@ class DeviceAlertNotesTest {
     @Test
     fun the_iphone_names_one_device_or_says_your_devices() {
         assertEquals("not for Deck", deviceNoteText(listOf(SteamDeck)))
-        assertEquals("not for SteamOS / Linux", deviceNoteText(listOf(SteamOsLinux)))
-        assertEquals("not for your devices", deviceNoteText(listOf(SteamDeck, SteamOsLinux)))
+        assertEquals("not for SteamOS", deviceNoteText(listOf(SteamOs)))
+        assertEquals("not for Linux PC", deviceNoteText(listOf(LinuxPc)))
+        assertEquals("not for SteamOS / Linux", deviceNoteText(listOf(LinuxPc, SteamOs)))
+        assertEquals("not for your devices", deviceNoteText(listOf(SteamDeck, SteamOs)))
     }
 
     @Test

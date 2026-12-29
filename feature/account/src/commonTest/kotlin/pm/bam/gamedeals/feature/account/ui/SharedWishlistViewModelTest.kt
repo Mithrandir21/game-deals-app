@@ -2,6 +2,7 @@
 
 package pm.bam.gamedeals.feature.account.ui
 
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.common.exceptions.HttpStatusFailure
 import androidx.lifecycle.SavedStateHandle
 import dev.mokkery.MockMode
@@ -94,6 +95,7 @@ class SharedWishlistViewModelTest : MainDispatcherTest() {
                 bestIsLowestEver = id == "cheap",
                 historicalLowValue = null,
                 historicalLowDenominated = null,
+                bestPlatforms = CopyPlatforms.of(linux = id == "cheap", steam = true),
             )
         },
     )
@@ -144,10 +146,12 @@ class SharedWishlistViewModelTest : MainDispatcherTest() {
         assertEquals("steam.png", cheap.storeIconUrl)
         assertEquals("art-cheap", cheap.imageUrl)
         assertTrue(cheap.isLowestEver)
+        assertEquals(CopyPlatforms.of(linux = true, steam = true), cheap.platforms)
         val none = vm.uiState.value.others.last()
         assertNull(none.salePrice)
         assertNull(none.storeName)
         assertEquals(0, none.discountPercent)
+        assertEquals(CopyPlatforms.Unknown, none.platforms)
     }
 
     @Test

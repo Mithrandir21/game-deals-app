@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.common.time.Clock
 import pm.bam.gamedeals.common.exceptions.StorageUnavailableException
 import pm.bam.gamedeals.domain.auth.AuthTokenStore
@@ -175,7 +176,7 @@ class WaitlistRepositoryTest {
             BundleGamePrice(
                 gameId = "a", bestShopName = "Steam", bestPriceValue = 9.99, bestPriceDenominated = "€9.99",
                 bestCutPercent = 75, bestRegularDenominated = "€39.99", historicalLowValue = 9.99,
-                historicalLowDenominated = "€9.99", currency = "EUR",
+                historicalLowDenominated = "€9.99", currency = "EUR", bestPlatforms = CopyPlatforms.of(linux = true, steam = true),
             ),
         )
         val store = FakeWaitlistDisplayStore()
@@ -185,6 +186,7 @@ class WaitlistRepositoryTest {
 
         val snapshot = repo.observeWaitlistDisplay().first()!!
         assertEquals(2, snapshot.items.size)
+        assertEquals(listOf(CopyPlatforms.of(linux = true, steam = true), CopyPlatforms.Unknown), snapshot.items.map { it.platforms })
         assertEquals("DE", snapshot.regionCode)
         assertEquals(snapshot, store.saved)
         val a = snapshot.items.first { it.gameId == "a" }
