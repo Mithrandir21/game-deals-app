@@ -10,6 +10,7 @@
     "bundle_watch": true,
     "discover_by_tag": true,
     "device_ratings": false,
+    "platform_labels": false,
     "force_update": { "enabled": false, "payload": { "minimum_version": "1.7.0", "blocking": false } }
   }
 }

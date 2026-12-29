@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import pm.bam.gamedeals.common.storage.Storage
 import pm.bam.gamedeals.common.time.Clock
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.logging.Logger
 import pm.bam.gamedeals.logging.error
@@ -31,6 +32,8 @@ data class WinterSaleDeal(
     val voucher: String?,
     val flag: WinterSaleDealFlag?,
     val mature: Boolean,
+    /** The systems the store lists for this copy, and whether it is for Steam. */
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 ) {
     val isBigCut: Boolean get() = cutPercent >= WINTER_SALE_BIG_CUT_PERCENT
 }

@@ -23,7 +23,9 @@ internal class WinterSaleEventHttpSource(private val client: HttpClient) : Winte
 
     private companion object {
         const val MAX_DOCUMENT_CHARS = 16_384
-        const val PATH = "/events/winter-sale-2026.json"
-        const val TEST_PATH = "/events/winter-sale-2026-test.json"
+        // The current-sale file, renamed per sale on the server, never in the app. Apps before it read
+        // "/events/winter-sale-2026.json".
+        const val PATH = "/events/sale.json"
+        const val TEST_PATH = "/events/sale-test.json"
     }
 }

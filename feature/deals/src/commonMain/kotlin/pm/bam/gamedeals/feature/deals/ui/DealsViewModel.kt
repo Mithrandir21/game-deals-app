@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -51,6 +52,7 @@ import pm.bam.gamedeals.domain.models.SavedSearch
 import pm.bam.gamedeals.domain.models.SearchParameters
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.repositories.deals.DealsRepository
+import pm.bam.gamedeals.domain.repositories.devices.DeviceRatingsRepository
 import pm.bam.gamedeals.domain.repositories.games.GamesRepository
 import pm.bam.gamedeals.domain.repositories.ignored.IgnoredRepository
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
@@ -97,6 +99,7 @@ internal class DealsViewModel(
     private val settingsRepository: SettingsRepository,
     private val searchHistoryRepository: SearchHistoryRepository,
     featureFlags: FeatureFlags,
+    private val deviceRatingsRepository: DeviceRatingsRepository,
 ) : ViewModel() {
 
     val waitlistIds: StateFlow<ImmutableSet<String>> = waitlistRepository.observeWaitlistIds()
@@ -214,9 +217,10 @@ internal class DealsViewModel(
                 selectedShopIds,
                 settingsRepository.observeMatureOptIn(),
                 regionRepository.observeSelectedCountry().map { it.code }.distinctUntilChanged(),
-                settingsRepository.observeDealsFilter(),
-            ) { selectedSort, shops, mature, region, dealsFilter ->
-                BrowseParams(selectedSort.field, selectedSort.direction, shops, mature, dealsFilter.forCountry(region), region)
+                // Paired up: `combine` takes at most five flows.
+                combine(settingsRepository.observeDealsFilter(), deviceRatingsRepository.observeMacDealsOnly(), ::Pair),
+            ) { selectedSort, shops, mature, region, (dealsFilter, macOnly) ->
+                BrowseParams(selectedSort.field, selectedSort.direction, shops, mature, dealsFilter.forCountry(region), region, macOnly)
             }
                 .collectLatest { loadFirstPage(it) }
         }
@@ -345,7 +349,7 @@ internal class DealsViewModel(
     fun retry() {
         viewModelScope.launch {
             val region = regionRepository.getSelectedCountryCode()
-            loadFirstPage(BrowseParams(sortSelection.value.field, sortSelection.value.direction, selectedShopIds.value, settingsRepository.getMatureOptIn(), settingsRepository.getDealsFilter().forCountry(region), region))
+            loadFirstPage(BrowseParams(sortSelection.value.field, sortSelection.value.direction, selectedShopIds.value, settingsRepository.getMatureOptIn(), settingsRepository.getDealsFilter().forCountry(region), region, deviceRatingsRepository.observeMacDealsOnly().first()))
         }
     }
 
@@ -360,11 +364,12 @@ internal class DealsViewModel(
                 shopIds = params.shopIds.toImmutableSet(),
                 mature = params.mature,
                 filter = params.filter,
+                macOnly = params.macOnly,
                 priceCurrency = knownCurrency,
             )
         }
         try {
-            val page = dealsRepository.getDeals(DealsQuery(sortField = params.sortField, sortDirection = params.sortDirection, shopIds = params.shopIds.toList(), mature = params.mature, filter = params.filter, offset = 0))
+            val page = dealsRepository.getDeals(DealsQuery(sortField = params.sortField, sortDirection = params.sortDirection, shopIds = params.shopIds.toList(), mature = params.mature, filter = params.filter, macOnly = params.macOnly, offset = 0))
             val currency = page.firstOrNull { it.currency.isNotEmpty() }?.currency ?: knownCurrency
             currency?.let { lastPriceCurrency = params.region to it }
             uiState.update {
@@ -375,6 +380,7 @@ internal class DealsViewModel(
                     shopIds = params.shopIds.toImmutableSet(),
                     mature = params.mature,
                     filter = params.filter,
+                    macOnly = params.macOnly,
                     deals = page.distinctBy { it.dealID }.toImmutableList(),
                     endReached = page.size < DealsQuery.DEALS_PAGE_SIZE,
                     loadedCount = page.size,
@@ -386,7 +392,7 @@ internal class DealsViewModel(
         } catch (t: Throwable) {
             error(logger, t) { "Failed to load deals (sort=${params.sortField}/${params.sortDirection}, shops=${params.shopIds}, mature=${params.mature}, filter=${params.filter})" }
             uiState.update {
-                DealsScreenData(status = DealsScreenData.Status.ERROR, sortField = params.sortField, sortDirection = params.sortDirection, shopIds = params.shopIds.toImmutableSet(), mature = params.mature, filter = params.filter, priceCurrency = knownCurrency)
+                DealsScreenData(status = DealsScreenData.Status.ERROR, sortField = params.sortField, sortDirection = params.sortDirection, shopIds = params.shopIds.toImmutableSet(), mature = params.mature, filter = params.filter, macOnly = params.macOnly, priceCurrency = knownCurrency)
             }
         }
     }
@@ -398,7 +404,7 @@ internal class DealsViewModel(
         appendJob = viewModelScope.launch {
             uiState.update { it.copy(appending = true) }
             try {
-                val page = dealsRepository.getDeals(DealsQuery(sortField = current.sortField, sortDirection = current.sortDirection, shopIds = current.shopIds.toList(), mature = current.mature, filter = current.filter, offset = current.loadedCount))
+                val page = dealsRepository.getDeals(DealsQuery(sortField = current.sortField, sortDirection = current.sortDirection, shopIds = current.shopIds.toList(), mature = current.mature, filter = current.filter, macOnly = current.macOnly, offset = current.loadedCount))
                 uiState.update { state ->
                     state.copy(
                         // ITAD's deal feed reorders as prices move, so an offset-paged fetch can re-serve a
@@ -459,7 +465,7 @@ internal class DealsViewModel(
 
     private data class SortSelection(val field: DealsSortField, val direction: DealsSortDirection)
 
-    private data class BrowseParams(val sortField: DealsSortField, val sortDirection: DealsSortDirection, val shopIds: Set<Int>, val mature: Boolean, val filter: DealsFilter, val region: String)
+    private data class BrowseParams(val sortField: DealsSortField, val sortDirection: DealsSortDirection, val shopIds: Set<Int>, val mature: Boolean, val filter: DealsFilter, val region: String, val macOnly: Boolean)
 
     /** Runs a remote-first library write, routing sign-in and failure outcomes to one-shot events. */
     private fun launchLibraryWrite(write: suspend () -> RepoUpdateResult) {
@@ -498,6 +504,8 @@ internal class DealsViewModel(
         val shopIds: ImmutableSet<Int> = persistentSetOf(),
         val mature: Boolean = false,
         val filter: DealsFilter = DealsFilter(),
+        /** This page holds only deals listed for Mac ([DealsQuery.macOnly]). */
+        val macOnly: Boolean = false,
         val deals: ImmutableList<Deal> = persistentListOf(),
         val appending: Boolean = false,
         val endReached: Boolean = false,

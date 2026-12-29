@@ -32,4 +32,6 @@ data class RankedGame(
     val isNewHistoricalLow: Boolean = false,
     val isStoreLow: Boolean = false,
     val isLowestEver: Boolean = false,
+    /** The systems [storeName] lists for its copy. */
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 )

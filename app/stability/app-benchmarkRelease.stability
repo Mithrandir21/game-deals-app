@@ -18,13 +18,13 @@ private fun pm.bam.gamedeals.navigation.GameDetailPane(gameId: kotlin.String, ca
 
 @Composable
 internal fun pm.bam.gamedeals.navigation.NavGraph(modifier: androidx.compose.ui.Modifier, navController: androidx.navigation.NavHostController, startDestination: kotlin.Any, navActions: pm.bam.gamedeals.navigation.NavigationActions): kotlin.Unit
-  skippable: false
+  skippable: true
   restartable: true
   params:
     - modifier: STABLE (marked @Stable or @Immutable)
-    - navController: UNKNOWN (interface or non-final class; concrete implementation unknown)
-    - startDestination: UNKNOWN (interface or non-final class; concrete implementation unknown)
-    - navActions: RUNTIME (requires runtime check)
+    - navController: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - startDestination: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - navActions: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
 private fun pm.bam.gamedeals.widget.CompactSaleCountdownLines(state: pm.bam.gamedeals.widget.SaleCountdownUi, withName: kotlin.Boolean, headlineSp: kotlin.Float, maxHeadlineLines: kotlin.Int): kotlin.Unit
@@ -55,7 +55,7 @@ private fun pm.bam.gamedeals.widget.FreeGamesContent(state: pm.bam.gamedeals.wid
   skippable: true
   restartable: true
   params:
-    - state: STABLE (class with no mutable properties)
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
 private fun pm.bam.gamedeals.widget.GameRow(game: pm.bam.gamedeals.widget.WidgetGame): kotlin.Unit
@@ -66,12 +66,12 @@ private fun pm.bam.gamedeals.widget.GameRow(game: pm.bam.gamedeals.widget.Widget
 
 @Composable
 internal fun pm.bam.gamedeals.widget.LiveSaleCountdownContent(loaded: pm.bam.gamedeals.widget.SaleCountdownState, switchedOn: kotlinx.coroutines.flow.Flow<kotlin.Boolean>, reload: kotlin.coroutines.SuspendFunction0<pm.bam.gamedeals.widget.SaleCountdownState>): kotlin.Unit
-  skippable: false
+  skippable: true
   restartable: true
   params:
-    - loaded: STABLE (class with no mutable properties)
+    - loaded: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - switchedOn: UNKNOWN (interface or non-final class; concrete implementation unknown)
-    - reload: STABLE (function type)
+    - reload: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
 private fun pm.bam.gamedeals.widget.LowestEver(): kotlin.Unit
@@ -91,7 +91,7 @@ internal fun pm.bam.gamedeals.widget.SaleCountdownContent(state: pm.bam.gamedeal
   skippable: true
   restartable: true
   params:
-    - state: STABLE (class with no mutable properties)
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
 private fun pm.bam.gamedeals.widget.SaleCountdownLines(state: pm.bam.gamedeals.widget.SaleCountdownUi): kotlin.Unit
@@ -119,7 +119,7 @@ private fun pm.bam.gamedeals.widget.WaitlistDealsContent(state: pm.bam.gamedeals
   skippable: true
   restartable: true
   params:
-    - state: STABLE (class with no mutable properties)
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
 internal fun pm.bam.gamedeals.widget.WidgetHeader(text: kotlin.Int, icon: kotlin.Int): kotlin.Unit
@@ -149,7 +149,7 @@ internal fun pm.bam.gamedeals.widget.WidgetMessage(text: kotlin.Int, maxLines: k
 
 @Composable
 internal fun pm.bam.gamedeals.widget.WidgetThumbnail(bitmap: android.graphics.Bitmap?, modifier: androidx.glance.GlanceModifier): kotlin.Unit
-  skippable: false
+  skippable: true
   restartable: true
   params:
     - bitmap: UNSTABLE (Java class; stability cannot be inferred)

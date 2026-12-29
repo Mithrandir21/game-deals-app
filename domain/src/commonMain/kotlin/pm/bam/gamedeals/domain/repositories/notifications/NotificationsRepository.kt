@@ -86,6 +86,9 @@ internal const val MAX_LIST_AGE_MILLIS = 3L * 60 * 60 * 1000
 /** How long a failed waitlist-art fetch is remembered, so parallel detail loads don't each retry it. */
 internal const val WAITLIST_ART_RETRY_MILLIS = 60L * 1000
 
+/** How long a failed per-game art lookup is remembered, so every notification naming the game doesn't retry it. */
+internal const val ART_LOOKUP_RETRY_MILLIS = 60L * 1000
+
 /** How long a local mark-read is remembered against list answers that left before it. Longer than any one fetch. */
 private const val MARK_READ_MEMORY_MILLIS = 10L * 60 * 1000
 
@@ -122,6 +125,7 @@ internal class NotificationsRepositoryImpl(
     // Serialises art resolution so details resolving in parallel share one waitlist fetch and one lookup per game.
     private val artMutex = Mutex()
     private var waitlistArtFailedAtMillis: Long? = null
+    private val artLookupFailedAtMillis = mutableMapOf<String, Long>()
 
     // One waitlist download serves every detail resolving in the same burst (e.g. a first load of many notifications).
     private val recentWaitlistArt = RecentResult<Map<String, GameArtwork>>(clock, LIBRARY_REUSE_MILLIS)
@@ -222,14 +226,19 @@ internal class NotificationsRepositoryImpl(
             markedReadAtMillis.clear()
             allMarkedReadAtMillis = Long.MIN_VALUE
         }
-        artMutex.withLock { waitlistArtFailedAtMillis = null }
+        artMutex.withLock {
+            waitlistArtFailedAtMillis = null
+            artLookupFailedAtMillis.clear()
+        }
         recentWaitlistArt.invalidate()
     }
 
     /**
      * Fills in art for any of [gameIds] not yet known: from the waitlist first (one fetch covers every followed game), then
-     * a `/games/info` lookup for the rest (e.g. games unfollowed since). Failures are left out and retried on a later read;
-     * while the waitlist is unreachable no per-game lookups are made, since it would cover most of them.
+     * a `/games/info` lookup for the rest (e.g. games unfollowed since). A failed lookup is left out and remembered for
+     * [ART_LOOKUP_RETRY_MILLIS]: every notification naming the game resolves through here, so without it each one asked
+     * ITAD again while ITAD was refusing (Sentry, 3 Dec 2026: one game 25 times in 34 s). It's retried on a later read.
+     * While the waitlist is unreachable no per-game lookups are made, since it would cover most of them.
      */
     private suspend fun resolveArt(gameIds: List<String>) {
         if (gameIds.all { it in loaded().art }) return
@@ -243,16 +252,21 @@ internal class NotificationsRepositoryImpl(
                 return
             }
             waitlistArtFailedAtMillis = null
+            val now = clock.nowMillis()
             val fromWaitlist = waitlistArt.filterKeys { it in missing }
             val lookedUp = coroutineScope {
-                missing.filter { it !in fromWaitlist }
-                    .map { id -> async { runCatching { id to dealsSource.fetchGame(id).artwork }.getOrNull() } }
+                missing.filter { it !in fromWaitlist && !artLookupFailedRecently(it, now) }
+                    .map { id -> async { id to runCatching { dealsSource.fetchGame(id).artwork }.getOrNull() } }
                     .awaitAll()
-                    .filterNotNull()
             }
-            mutate { it.copy(art = it.art + fromWaitlist + lookedUp) }
+            lookedUp.forEach { (id, art) -> if (art == null) artLookupFailedAtMillis[id] = now else artLookupFailedAtMillis.remove(id) }
+            mutate { it.copy(art = it.art + fromWaitlist + lookedUp.mapNotNull { (id, art) -> art?.let { id to it } }) }
         }
     }
+
+    /** Whether [gameId]'s art lookup failed less than [ART_LOOKUP_RETRY_MILLIS] ago. Call under [artMutex]. */
+    private fun artLookupFailedRecently(gameId: String, now: Long): Boolean =
+        artLookupFailedAtMillis[gameId]?.let { now - it < ART_LOOKUP_RETRY_MILLIS } == true
 
     private suspend fun loaded(): NotificationCache =
         cache.value ?: cacheMutex.withLock { cache.value ?: (cacheStore.get() ?: NotificationCache()).also { cache.value = it } }

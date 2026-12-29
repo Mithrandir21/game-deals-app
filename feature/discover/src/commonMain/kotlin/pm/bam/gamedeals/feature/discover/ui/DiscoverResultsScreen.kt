@@ -54,6 +54,7 @@ import pm.bam.gamedeals.common.ui.share.rememberDealSharer
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.domain.models.BundleGamePrice
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.TagDiscoveryResult
 import pm.bam.gamedeals.feature.discover.generated.resources.Res
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
@@ -238,7 +239,7 @@ private fun DiscoverResultsContent(
                                 isCollected = result.gameId in collectionIds,
                                 isRare = salePrice != null && signals.isRare(result.gameId, price?.bestCutPercent ?: 0),
                                 reviewText = signals.reviewText(result.gameId),
-                                deviceChips = signals.deviceChips(result.gameId),
+                                deviceChips = signals.deviceChips(result.gameId, price?.bestPlatforms ?: CopyPlatforms.Unknown),
                             )
                         }
                         if (state.appending) {

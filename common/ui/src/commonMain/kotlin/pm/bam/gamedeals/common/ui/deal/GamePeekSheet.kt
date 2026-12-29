@@ -74,6 +74,11 @@ import org.koin.compose.koinInject
 import pm.bam.gamedeals.common.ui.components.RareBadge
 import pm.bam.gamedeals.common.ui.components.formatMonthYear
 import pm.bam.gamedeals.common.ui.signals.rememberGameSignals
+import pm.bam.gamedeals.domain.models.CopyPlatforms
+import pm.bam.gamedeals.domain.models.GameSignals
+import pm.bam.gamedeals.common.ui.devices.deviceChipsContentSuffix
+import pm.bam.gamedeals.common.ui.devices.deviceChips
+import pm.bam.gamedeals.common.ui.devices.DeviceChipRow
 import pm.bam.gamedeals.domain.models.RareDiscount
 import pm.bam.gamedeals.domain.models.rareDiscount
 import pm.bam.gamedeals.common.ui.generated.resources.game_peek_rare_title
@@ -200,6 +205,10 @@ fun GamePeekContent(
             asData?.upcoming == true -> stringResource(Res.string.game_peek_no_deals_label)
             else -> ""
         }
+        // The game's signals: the Rare line in the body, and the same device marks its row shows under the header.
+        val signalsId = asData?.gameId?.takeIf { it.isNotEmpty() }
+        val signals = rememberGameSignals(listOfNotNull(signalsId))
+        val deviceChips = signals.deviceChips(signalsId, bestDeal?.deal?.platforms ?: CopyPlatforms.Unknown)
         // Waitlist / ignore act on a real ITAD id; disabled for the "upcoming" state that never resolved one.
         val canAct = asData != null && data.gameId.isNotEmpty()
         BoxWithConstraints(
@@ -228,6 +237,13 @@ fun GamePeekContent(
                     if (subtitle.isNotEmpty()) {
                         // Keeps the store's name whole: at normal size on iPhone it split as "Gree" / "nManGaming".
                         BreakableText(text = subtitle, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
+                    }
+                    if (deviceChips.isNotEmpty()) {
+                        val spoken = deviceChipsContentSuffix(deviceChips).removePrefix(", ")
+                        DeviceChipRow(
+                            chips = deviceChips,
+                            modifier = Modifier.padding(top = GameDealsCustomTheme.spacing.extraSmall).clearAndSetSemantics { contentDescription = spoken },
+                        )
                     }
                 }
             }
@@ -317,7 +333,7 @@ fun GamePeekContent(
                 }
             }
 
-            is GamePeekSheetData.Data -> PeekBody(data, goToWeb, onViewGamePage)
+            is GamePeekSheetData.Data -> PeekBody(data, signals, goToWeb, onViewGamePage)
             is GamePeekSheetData.Error -> PeekError(onRetry)
         }
     }
@@ -397,6 +413,7 @@ private fun RareLine(rare: RareDiscount) {
 @Composable
 private fun PeekBody(
     data: GamePeekSheetData.Data,
+    signals: Map<String, GameSignals>,
     goToWeb: (url: String, gameTitle: String) -> Unit,
     onViewGamePage: (data: GamePeekSheetData.Data) -> Unit,
 ) {
@@ -421,7 +438,6 @@ private fun PeekBody(
         verticalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.medium),
     ) {
         val lowFlags = peekLowFlags(data.bestDeal?.deal, data.otherStores.map { it.deal })
-        val signals = rememberGameSignals(listOfNotNull(data.gameId.takeIf { it.isNotEmpty() }))
         val rare = data.bestDeal?.let { best -> signals[data.gameId]?.rareDiscount(best.deal.savings) }
         if (lowFlags.isNotEmpty() || rare != null) {
             // One soft grey box holds the letters' explanations, so they read as a note about the prices below.

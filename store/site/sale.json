@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "eventId": "steam-spring-2027",
+  "enabled": false,
+  "visibleFrom": "2027-03-11T00:00:00Z",
+  "saleStart": "2027-03-18T17:00:00Z",
+  "end": "2027-03-25T17:00:00Z",
+  "name": "Spring Sale",
+  "look": "spring",
+  "copy": {
+    "title": "Spring Sale guide",
+    "beforeSale": "The Spring Sale starts soon. Explore games already discounted across stores.",
+    "duringSale": "Find discounted games from your waitlist, followed series, and popular picks."
+  }
+}

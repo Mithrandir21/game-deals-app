@@ -321,6 +321,7 @@ internal class HomeViewModel(
                 isNewHistoricalLow = price.bestIsNewHistoricalLow,
                 isStoreLow = price.bestIsStoreLow,
                 isLowestEver = price.bestIsLowestEver,
+                platforms = price.bestPlatforms,
             )
         }.toImmutableList()
 

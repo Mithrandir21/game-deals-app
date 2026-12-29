@@ -17,6 +17,11 @@ data class DealsQuery(
     val shopIds: List<Int> = emptyList(),
     val mature: Boolean = false,
     val filter: DealsFilter = DealsFilter(),
+    /**
+     * Only deals whose store lists a Mac version: "Works on my devices" with Mac as the only device that counts. Kept
+     * out of [filter], which is the user's own saved filter.
+     */
+    val macOnly: Boolean = false,
     val offset: Int = 0,
     val limit: Int = DEALS_PAGE_SIZE,
 ) {

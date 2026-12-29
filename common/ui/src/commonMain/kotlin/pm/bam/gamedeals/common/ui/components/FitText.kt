@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -36,7 +37,7 @@ fun FitText(
                 Text(text = text, style = shown, maxLines = 1, overflow = TextOverflow.Ellipsis)
             shown.fontSize.isSp && full * minScale <= maxWidth -> Text(
                 text = text,
-                style = shown.shrunkTo(maxWidth / full * FIT_MARGIN),
+                style = shown.shrunkTo(maxWidth / full * FIT_MARGIN, LocalDensity.current),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

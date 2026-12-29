@@ -43,19 +43,26 @@ class AndroidWinterSaleReminderPresenterTest {
     fun posts_one_auto_cancelling_reminder_on_the_sale_channel() = runBlocking {
         val presenter = AndroidWinterSaleReminderPresenter(context)
 
-        presenter.present()
-        presenter.present() // a second fire replaces the first rather than stacking
+        presenter.present("Spring Sale")
+        presenter.present("Spring Sale") // a second fire replaces the first rather than stacking
 
         val posted = waitForReminder()
         assertEquals(1, manager.activeNotifications.count { it.id == AndroidWinterSaleReminderPresenter.NOTIFICATION_ID })
         assertEquals(AndroidWinterSaleReminderPresenter.CHANNEL_ID, posted.channelId)
-        assertEquals(context.getString(R.string.notification_sale_reminder_title), posted.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("The Spring Sale is on", posted.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(posted.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertNotNull(posted.contentIntent)
         assertEquals(
             context.getString(R.string.notification_channel_sale_reminder),
             manager.getNotificationChannel(AndroidWinterSaleReminderPresenter.CHANNEL_ID).name,
         )
+    }
+
+    @Test
+    fun a_reminder_without_a_sale_name_says_the_sale_is_on() = runBlocking {
+        AndroidWinterSaleReminderPresenter(context).present(null)
+
+        assertEquals("The sale is on", waitForReminder().extras.getString(Notification.EXTRA_TITLE))
     }
 
     @Test

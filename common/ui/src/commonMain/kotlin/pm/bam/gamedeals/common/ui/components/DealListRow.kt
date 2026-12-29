@@ -247,14 +247,13 @@ fun DealListRow(
     }
 }
 
+/** Shown whole: cut at two lines, it lost the end of "Offer ends 3 Jan 2027, 18:00", at normal text size too. */
 @Composable
 private fun SupportingText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
     )
 }
 

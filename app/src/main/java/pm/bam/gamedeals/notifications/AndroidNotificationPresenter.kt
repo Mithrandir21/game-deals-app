@@ -1,7 +1,7 @@
 package pm.bam.gamedeals.notifications
 
 import android.annotation.SuppressLint
-import pm.bam.gamedeals.domain.models.ValveDevice
+import pm.bam.gamedeals.domain.repositories.notifications.DeviceNoteName
 import pm.bam.gamedeals.domain.repositories.notifications.devicesNotFor
 import android.app.PendingIntent
 import android.content.Context
@@ -176,11 +176,12 @@ internal class AndroidNotificationPresenter(
     /** " · not for Deck" when the poll noted [gameId] as not running on the user's devices (Steam Deck and Linux). */
     private fun List<PendingNotificationAlert>.noteFor(gameId: String?): String {
         val devices = devicesNotFor(gameId) ?: return ""
-        val device = when (devices.singleOrNull()) {
-            ValveDevice.SteamDeck -> context.getString(R.string.notification_device_deck)
-            ValveDevice.SteamOsLinux -> context.getString(R.string.notification_device_steamos)
-            ValveDevice.SteamMachine -> context.getString(R.string.notification_device_machine)
-            ValveDevice.SteamFrame -> context.getString(R.string.notification_device_frame)
+        val device = when (DeviceNoteName.of(devices)) {
+            DeviceNoteName.Deck -> context.getString(R.string.notification_device_deck)
+            DeviceNoteName.SteamOs -> context.getString(R.string.notification_device_steamos_only)
+            DeviceNoteName.LinuxPc -> context.getString(R.string.notification_device_linux)
+            DeviceNoteName.SteamOsAndLinux -> context.getString(R.string.notification_device_steamos)
+            DeviceNoteName.SteamMachine -> context.getString(R.string.notification_device_machine)
             null -> context.getString(R.string.notification_device_yours)
         }
         return context.getString(R.string.notification_not_for_device, device)

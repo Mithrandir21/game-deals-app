@@ -59,3 +59,36 @@ test("the sales dates are served as public JSON for the countdown widgets", asyn
   const head = handleSiteRequest(request("/events/sales.json", "HEAD"), "", eventJson, testEventJson, salesJson);
   assert.equal(await head.text(), "");
 });
+
+const saleJson = readFileSync(new URL("./sale.json", import.meta.url), "utf8");
+const saleTestJson = readFileSync(new URL("./sale-test.json", import.meta.url), "utf8");
+const site = (path, method = "GET") =>
+  handleSiteRequest(request(path, method), "<html></html>", eventJson, testEventJson, "{}", saleJson, saleTestJson);
+
+test("the current-sale file is served like the winter one: no-store, with a server date", async () => {
+  const response = site("/events/sale.json");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.ok(Number.isFinite(Date.parse(response.headers.get("date"))));
+  const document = JSON.parse(await response.text());
+  assert.equal(document.schemaVersion, 2);
+  assert.equal(document.enabled, false);
+  assert.equal(await site("/events/sale.json", "HEAD").text(), "");
+});
+
+test("the current-sale test file is served apart from the real one", async () => {
+  const response = site("/events/sale-test.json");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.match(JSON.parse(await response.text()).eventId, /-test$/);
+});
+
+test("older apps still get the winter file next to the current-sale file", async () => {
+  assert.equal(JSON.parse(await site("/events/winter-sale-2026.json").text()).eventId, "steam-winter-2026");
+});
+
+test("without the current-sale files their paths redirect like any unknown path", () => {
+  const response = handleSiteRequest(request("/events/sale.json"), "<html></html>", eventJson, testEventJson, "{}");
+  assert.equal(response.status, 302);
+  assert.equal(site("/events/sale.json", "POST").status, 405);
+});

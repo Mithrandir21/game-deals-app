@@ -115,5 +115,8 @@ data class GameDetails(
         val expiryEpochMs: Long? = null,
         /** The shop's name as ITAD gave it with the price, so the deal can still be shown when the shop list isn't cached. */
         val storeName: String? = null,
+        /** The systems the store lists for this copy, and whether it is for Steam. */
+        @SerialName("platforms")
+        val platforms: CopyPlatforms = CopyPlatforms.Unknown,
     )
 }

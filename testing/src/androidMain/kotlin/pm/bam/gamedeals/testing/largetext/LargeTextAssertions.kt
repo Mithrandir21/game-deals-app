@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.text.TextLayoutResult
@@ -22,7 +23,7 @@ val LARGE_TEXT_WIDTH = 277.dp
 
 /**
  * Fails when any text on screen is squeezed: a line break inside a word ("Waitli-sted", "$131. / 17"), text clipped
- * at its edge, text running past the edge of the card or row that holds it, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
+ * at its edge or after its last line, text running past the edge of the card or row that holds it, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
  * after a hyphen, a slash, a dash or an invisible break point counts as between words.
  */
 fun SemanticsNodeInteractionsProvider.assertTextFits() {
@@ -32,10 +33,14 @@ fun SemanticsNodeInteractionsProvider.assertTextFits() {
     check(problems.isEmpty()) { "Text doesn't fit:\n" + problems.joinToString("\n") }
 }
 
-/** Fails when the text [text] is shown cut short with "…" (for labels that must be read whole, such as tab names). */
-fun SemanticsNodeInteractionsProvider.assertNotShortened(text: String) {
+/**
+ * Fails when the text [text] is shown cut short with "…" (for labels that must be read whole, such as tab names). Checks
+ * the first one on screen, or the first one inside an element matching [within].
+ */
+fun SemanticsNodeInteractionsProvider.assertNotShortened(text: String, within: SemanticsMatcher? = null) {
     // By its text, or by its description where long names got break points (BreakableText).
-    val node = onAllNodes(hasText(text) or hasContentDescription(text), useUnmergedTree = true)
+    val shown = hasText(text) or hasContentDescription(text)
+    val node = onAllNodes(if (within == null) shown else shown and hasAnyAncestor(within), useUnmergedTree = true)
         .fetchSemanticsNodes().firstOrNull() ?: error("No text \"$text\" on screen")
     val layouts = mutableListOf<TextLayoutResult>()
     node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
@@ -77,6 +82,11 @@ private fun SemanticsNode.textProblems(): List<String> {
         if (!before.isWhitespace() && !after.isWhitespace() && before !in BREAKABLE) {
             problems += "\"$text\" breaks inside a word: \"${text.substring(0, end)}\" / \"${text.substring(end)}\""
         }
+    }
+    // Past its line limit without a "…": the rest is just missing, so a badge read "-8" for "-80%" (iPhone, December 2026).
+    val shownTo = layout.getLineEnd(lastLine)
+    if (!layout.isLineEllipsized(lastLine) && text.substring(shownTo.coerceIn(0, text.length)).isNotBlank()) {
+        problems += "\"$text\" shows only \"${text.substring(0, shownTo)}\""
     }
     outsideItsContainer()?.let { problems += "\"$text\" runs past the edge of what holds it ($it)" }
     return problems

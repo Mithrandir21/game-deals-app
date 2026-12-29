@@ -38,6 +38,7 @@ import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.models.GameDetails
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleCandidate
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleGuideCard
@@ -182,7 +183,7 @@ class WinterSaleGuidePeekScreenTest {
             WinterSaleGuideSection(WinterSaleGuideSectionKind.Series, emptyList()),
             WinterSaleGuideSection(WinterSaleGuideSectionKind.Popular, emptyList()))
         val event = WinterSaleEventState.Available(
-            event = WinterSaleEvent("steam-winter-2026", SALE_START - HOUR, SALE_START, SALE_START + 10 * HOUR, "Winter Sale guide", "Soon.", "On."),
+            event = WinterSaleEvent("steam-winter-2026", SALE_START - HOUR, SALE_START, SALE_START + 10 * HOUR, "Winter Sale guide", "Soon.", "On.", "Winter Sale", SaleLook.Winter),
             phase = WinterSalePhase.OnSale,
             observedServerNowEpochMillis = SALE_START + HOUR,
             usingCachedDocument = false,

@@ -22,7 +22,13 @@ import pm.bam.gamedeals.domain.models.Country
 import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDeal
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventRepository
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHiddenReason
+import pm.bam.gamedeals.domain.repositories.wintersale.WinterSalePhase
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealPage
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHub
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHubRepository
@@ -206,11 +212,33 @@ class WinterSaleListViewModelTest {
         )
     }
 
+    @Test
+    fun the_strip_names_the_sale_the_hub_already_knows() = withList("lows", events = ListEvents(last = SPRING)) { fixture ->
+        assertEquals("Spring Sale", fixture.vm.state.value.saleName)
+        assertEquals(SaleLook.Spring, fixture.vm.state.value.look)
+        assertEquals(0, fixture.events.refreshes, "opened from the hub, the sale isn't checked again")
+    }
+
+    @Test
+    fun after_the_app_was_closed_the_list_checks_the_sale_once() = withList("lows", events = ListEvents(next = SPRING)) { fixture ->
+        assertEquals("Spring Sale", fixture.vm.state.value.saleName)
+        assertEquals(SaleLook.Spring, fixture.vm.state.value.look)
+        assertEquals(1, fixture.events.refreshes)
+    }
+
+    @Test
+    fun a_failed_sale_check_leaves_a_plain_strip() = withList("lows", events = ListEvents(fail = true)) { fixture ->
+        assertNull(fixture.vm.state.value.saleName)
+        assertEquals(SaleLook.Neutral, fixture.vm.state.value.look)
+        assertFalse(fixture.vm.state.value.failed, "the deals still load")
+    }
+
     private class Fixture(
         val vm: WinterSaleListViewModel,
         val hubs: FakeListHubs,
         val analytics: RecordingAnalytics,
         val country: MutableStateFlow<Country>,
+        val events: ListEvents,
     )
 
     private fun withList(
@@ -220,6 +248,7 @@ class WinterSaleListViewModelTest {
         emptyAt: Set<Int> = emptySet(),
         failFirst: Boolean = false,
         startPaused: Boolean = false,
+        events: ListEvents = ListEvents(last = SPRING),
         block: suspend TestScope.(Fixture) -> Unit,
     ) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -232,13 +261,14 @@ class WinterSaleListViewModelTest {
         val analytics = RecordingAnalytics()
         val vm = WinterSaleListViewModel(
             SavedStateHandle(mapOf("shelf" to shelf, "saleEndEpochMillis" to SALE_END)), hubs, region, settings, analytics, TestingLoggingListener(),
+            events,
         )
         try {
             if (!startPaused) {
                 runCurrent()
                 hubs.fail = false
             }
-            block(Fixture(vm, hubs, analytics, country))
+            block(Fixture(vm, hubs, analytics, country, events))
         } finally {
             vm.viewModelScope.cancel()
             Dispatchers.resetMain()
@@ -271,6 +301,26 @@ private class FakeListHubs(private val pageCount: Int, private val overlap: Int,
 
     override fun cachedStore(shopId: Int): WinterSaleHubStore? =
         if (shopId == 35) WinterSaleHubStore(35, "GOG", 6_127, emptyList()) else null
+}
+
+private val SPRING = WinterSaleEvent(
+    "steam-spring-2027", 0L, 1L, 2L, "Spring Sale guide", "Soon", "On", "Spring Sale", SaleLook.Spring,
+)
+
+/** The sale check as the list sees it: [last] is what the hub left in memory, [next] what a fresh check finds. */
+private class ListEvents(
+    private val last: WinterSaleEvent? = null,
+    private val next: WinterSaleEvent? = null,
+    private val fail: Boolean = false,
+) : WinterSaleEventRepository {
+    var refreshes = 0
+    override val lastEvent: WinterSaleEvent? get() = last
+    override suspend fun refresh(): WinterSaleEventState {
+        refreshes++
+        if (fail) error("offline")
+        return next?.let { WinterSaleEventState.Available(it, WinterSalePhase.OnSale, 1L, false) }
+            ?: WinterSaleEventState.Hidden(WinterSaleHiddenReason.Unavailable)
+    }
 }
 
 private fun saleDeal(id: String, shopId: Int) = WinterSaleDeal(

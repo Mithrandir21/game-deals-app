@@ -32,6 +32,14 @@ fun rememberTextWidth(sample: String, style: TextStyle): Dp {
     }
 }
 
+/** The height of one line in [style] at the user's current text size. */
+@Composable
+fun rememberLineHeight(style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val density = LocalDensity.current
+    return remember(style, density) { with(density) { measurer.measure("X", style, maxLines = 1).size.height.toDp() } }
+}
+
 /**
  * [lines] at normal text size, growing with the user's text size so about as much of a title still shows (two lines
  * become four at 200%). For titles capped at a few lines, which large text otherwise cut short with "…".
@@ -55,11 +63,20 @@ fun rememberWidestTextWidth(samples: List<String>, style: TextStyle): Dp {
  * This style at [scale] of its size, letter spacing included, so text measured in this style takes exactly [scale] of
  * the width. Spacing set in sp doesn't shrink with the font on its own: "Giveaways" shrunk to its measured room came out
  * a few pixels wider and ended in "…" (Android 8 at 200% text, found in Test Lab).
+ *
+ * Shrunk as shown on screen ([density]), not in sp: from Android 14 the system enlarges big text by less than small text,
+ * so a smaller sp size gives back some of the shrinking.
  */
-fun TextStyle.shrunkTo(scale: Float): TextStyle = copy(
-    fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
-    letterSpacing = if (letterSpacing.isSp) letterSpacing * scale else letterSpacing,
-)
+fun TextStyle.shrunkTo(scale: Float, density: Density): TextStyle = with(density) {
+    copy(
+        fontSize = when {
+            !fontSize.isSpecified -> fontSize
+            fontSize.isSp -> (fontSize.toPx() * scale).toSp()
+            else -> fontSize * scale
+        },
+        letterSpacing = if (letterSpacing.isSp) (letterSpacing.toPx() * scale).toSp() else letterSpacing,
+    )
+}
 
 /** Shows [content] with text at [fontScale] (replacing the user's text size): previews, tests, and iPhone's own sizes. */
 @Composable

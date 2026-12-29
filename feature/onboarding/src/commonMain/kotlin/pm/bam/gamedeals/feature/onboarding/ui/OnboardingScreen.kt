@@ -127,6 +127,7 @@ import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
 import pm.bam.gamedeals.common.ui.devices.LocalDeviceRatings
 import pm.bam.gamedeals.common.ui.devices.MyDevicesPicker
 import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_body
+import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_body_computers
 import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_none
 import pm.bam.gamedeals.feature.onboarding.generated.resources.onboarding_devices_title
 import pm.bam.gamedeals.feature.onboarding.ui.OnboardingViewModel.OnboardingState
@@ -784,7 +785,7 @@ private fun DevicesSlide(onNoneOfThese: () -> Unit) {
     SlideScaffold(
         icon = Icons.Filled.SportsEsports,
         title = Res.string.onboarding_devices_title,
-        body = Res.string.onboarding_devices_body,
+        body = if (feature.computers) Res.string.onboarding_devices_body_computers else Res.string.onboarding_devices_body,
     ) {
         Spacer(modifier = Modifier.size(GameDealsCustomTheme.spacing.large))
         MyDevicesPicker(

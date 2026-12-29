@@ -18,6 +18,7 @@ import pm.bam.gamedeals.domain.db.cache.WaitlistGameIdEntry
 import pm.bam.gamedeals.domain.db.dao.WaitlistDao
 import pm.bam.gamedeals.domain.models.AuthState
 import pm.bam.gamedeals.domain.models.BundleGamePrice
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.RepoUpdateResult
 import pm.bam.gamedeals.domain.models.WaitlistDisplayItem
 import pm.bam.gamedeals.domain.models.WaitlistDisplaySnapshot
@@ -235,6 +236,7 @@ internal class WaitlistRepositoryImpl(
             hasVoucher = price?.bestHasVoucher ?: false,
             isNewHistoricalLow = price?.bestIsNewHistoricalLow ?: false,
             isStoreLow = price?.bestIsStoreLow ?: false,
+            platforms = price?.bestPlatforms ?: CopyPlatforms.Unknown,
         )
 
     override suspend fun toggleWaitlist(gameId: String): RepoUpdateResult {

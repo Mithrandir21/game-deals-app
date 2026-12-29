@@ -177,6 +177,38 @@ class WinterSaleReminderTest {
     }
 
     @Test
+    fun the_reminder_is_set_with_the_sales_name() = runTest {
+        reminder().reconcile(available(serverNow = SALE_START - HOUR, id = "steam-spring-2027", name = "Spring Sale"))
+
+        assertEquals(listOf("Spring Sale"), scheduler.names)
+    }
+
+    @Test
+    fun a_renamed_sale_sets_its_pending_reminder_again_under_the_new_name() = runTest {
+        val reminder = reminder()
+        reminder.reconcile(available(serverNow = SALE_START - HOUR, name = "Spring Sale"))
+        reminder.reconcile(available(serverNow = SALE_START - HOUR, name = "Spring Sale"))
+        reminder.reconcile(available(serverNow = SALE_START - HOUR, name = "Steam Spring Sale"))
+
+        assertEquals(listOf("Spring Sale", "Steam Spring Sale"), scheduler.names)
+        assertEquals(listOf(HOUR + OFFSET, HOUR + OFFSET), scheduler.scheduled)
+    }
+
+    @Test
+    fun the_next_sale_gets_its_own_reminder_after_the_last_one_was_shown() = runTest {
+        val reminder = reminder()
+        reminder.reconcile(available(serverNow = SALE_START - HOUR))
+        events.state = available(serverNow = SALE_START + OFFSET)
+        assertEquals(WinterSaleReminderDecision.Show, reminder.claimDelivery())
+        reminder.markDelivered()
+
+        val spring = SALE_START + 80 * DAY
+        reminder.reconcile(available(serverNow = spring - HOUR, saleStart = spring, id = "steam-spring-2027", name = "Spring Sale"))
+
+        assertEquals(listOf("Winter Sale", "Spring Sale"), scheduler.names)
+    }
+
+    @Test
     fun a_summary_within_the_hour_before_the_reminder_drops_it_for_good() = runTest {
         val reminder = reminder()
         reminder.reconcile(available(serverNow = SALE_START - HOUR))
@@ -302,9 +334,9 @@ class WinterSaleReminderTest {
         assertEquals(WinterSaleReminderDecision.Retry, reminder.claimDelivery())
     }
 
-    private fun available(serverNow: Long, saleStart: Long = SALE_START, id: String = "winter", cached: Boolean = false) =
+    private fun available(serverNow: Long, saleStart: Long = SALE_START, id: String = "winter", cached: Boolean = false, name: String = "Winter Sale") =
         WinterSaleEventState.Available(
-            WinterSaleEvent(id, saleStart - 7 * DAY, saleStart, saleStart + 18 * DAY, "Winter", "Before", "During"),
+            WinterSaleEvent(id, saleStart - 7 * DAY, saleStart, saleStart + 18 * DAY, "Winter", "Before", "During", name, SaleLook.Winter),
             if (serverNow < saleStart) WinterSalePhase.BeforeSale else WinterSalePhase.OnSale,
             serverNow,
             usingCachedDocument = cached,
@@ -330,9 +362,10 @@ class WinterSaleReminderTest {
 
     private class RecordingScheduler : WinterSaleReminderScheduler {
         val scheduled = mutableListOf<Long>()
+        val names = mutableListOf<String>()
         var cancels = 0
         var pending: Boolean? = true
-        override fun schedule(delayMillis: Long) { scheduled += delayMillis }
+        override fun schedule(delayMillis: Long, saleName: String) { scheduled += delayMillis; names += saleName }
         override fun cancel() { cancels++ }
         override suspend fun isPending(): Boolean = pending ?: error("WorkManager unavailable")
     }

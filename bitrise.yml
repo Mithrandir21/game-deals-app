@@ -101,7 +101,7 @@ workflows:
         - module: "$MODULE"
         - variant: "$VARIANT"
         - build_type: aab
-    - google-play-deploy@3:
+    - google-play-deploy@4:
         title: Deploy to Play Store (internal)
         inputs:
         - service_account_json_key_path: "$BITRISEIO_SERVICE_ACCOUNT_JSON_KEY_URL"
@@ -111,7 +111,7 @@ workflows:
         - status: completed
         - mapping_file: "$BITRISE_MAPPING_PATH"
         - whatsnews_dir: "$BITRISE_SOURCE_DIR/whatsnew"
-    - deploy-to-bitrise-io@2: {}
+    - deploy-to-bitrise-io@3: {}
     meta:
       bitrise.io:
         stack: ubuntu-resolute-26.04-bitrise-2026-android
@@ -196,7 +196,7 @@ workflows:
         # App Store Connect Apple ID of the app. v2 uses `altool --upload-package` with it, which
         # avoids Xcode 26 builds that upload fine but never appear in App Store Connect.
         - app_id: '6818586859'
-    - deploy-to-bitrise-io@2: {}
+    - deploy-to-bitrise-io@3: {}
     meta:
       bitrise.io:
         stack: osx-xcode-26.6.x

@@ -29,6 +29,7 @@ import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.settings.SettingsRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleCandidate
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
@@ -125,7 +126,7 @@ class WinterSaleGuideViewModelTest {
     fun the_open_guide_reloads_as_the_sale_starts_and_hides_at_the_end() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val fixture = fixture(Clock { 1_000 + testScheduler.currentTime })
-        val event = WinterSaleEvent("winter", 0L, 5 * 60 * 1000L, 10 * 60 * 1000L, "Winter", "Before", "During")
+        val event = WinterSaleEvent("winter", 0L, 5 * 60 * 1000L, 10 * 60 * 1000L, "Winter", "Before", "During", "Winter Sale", SaleLook.Winter)
         fixture.events.state = WinterSaleEventState.Available(event, WinterSalePhase.BeforeSale, 4 * 60 * 1000L, false)
         try {
             runCurrent()
@@ -188,7 +189,7 @@ class WinterSaleGuideViewModelTest {
     fun the_sale_copy_flips_at_once_but_the_price_reload_waits_for_its_spread() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val fixture = fixture(Clock { 1_000 + testScheduler.currentTime }, jitterMillis = 3 * 60 * 1000L)
-        val event = WinterSaleEvent("winter", 0L, 5 * 60 * 1000L, 60 * 60 * 1000L, "Winter", "Before", "During")
+        val event = WinterSaleEvent("winter", 0L, 5 * 60 * 1000L, 60 * 60 * 1000L, "Winter", "Before", "During", "Winter Sale", SaleLook.Winter)
         fixture.events.state = WinterSaleEventState.Available(event, WinterSalePhase.BeforeSale, 4 * 60 * 1000L, false)
         try {
             runCurrent()
@@ -329,7 +330,7 @@ class WinterSaleGuideViewModelTest {
 
     private class FakeEvents : WinterSaleEventRepository {
         var state: WinterSaleEventState = WinterSaleEventState.Available(
-            WinterSaleEvent("winter", 0L, 0L, 10_000_000_000L, "Winter", "Before", "During"),
+            WinterSaleEvent("winter", 0L, 0L, 10_000_000_000L, "Winter", "Before", "During", "Winter Sale", SaleLook.Winter),
             WinterSalePhase.OnSale, 1_000L, false,
         )
         override suspend fun refresh() = state

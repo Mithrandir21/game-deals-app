@@ -257,6 +257,19 @@ class ItadSourceImplTest {
         assertNull(filter.releaseYear)
     }
 
+    // ITAD's `platform` filter, tried live on 24 Dec 2026: 100 of 100 deals listed the system asked for.
+    @Test
+    fun fetchDeals_asks_for_mac_deals_only_when_told_to_and_keeps_the_users_filter() = runTest {
+        impl.fetchDeals(DealsQuery(filter = DealsFilter(minCutPercent = 50), macOnly = true))
+        val filter = assertNotNull(dealsRequestBody().filter)
+        assertEquals(listOf(2), filter.platform)
+        assertEquals(50, filter.cut?.min)
+        assertEquals(listOf(1, 2, 3), filter.type)
+
+        impl.fetchDeals(DealsQuery(filter = DealsFilter(minCutPercent = 50)))
+        assertNull(dealsRequestBody().filter?.platform)
+    }
+
     @Test
     fun fetchDeals_release_windows_map_to_bounded_releaseYear() = runTest {
         impl.fetchDeals(DealsQuery(filter = DealsFilter(release = ReleaseWindow.ThisYear)))

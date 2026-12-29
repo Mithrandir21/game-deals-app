@@ -17,7 +17,7 @@ internal class WinterSaleReminderWorker(
 
     override suspend fun doWork(): Result = when (get<WinterSaleReminder>().claimDelivery()) {
         WinterSaleReminderDecision.Show -> {
-            get<WinterSaleReminderPresenter>().present()
+            get<WinterSaleReminderPresenter>().present(inputData.getString(SALE_NAME_KEY))
             // Only once it is posted: a worker stopped before this runs again and posts it again, rather than never.
             get<WinterSaleReminder>().markDelivered()
             Result.success()
@@ -26,8 +26,11 @@ internal class WinterSaleReminderWorker(
         WinterSaleReminderDecision.Skip -> Result.success()
     }
 
-    private companion object {
+    internal companion object {
         /** With the scheduler's growing wait this covers about two hours of document-host outage. */
-        const val MAX_RETRIES = 6
+        private const val MAX_RETRIES = 6
+
+        /** The sale's name for the reminder's title, set by [AndroidWinterSaleReminderScheduler]. */
+        const val SALE_NAME_KEY = "sale_name"
     }
 }

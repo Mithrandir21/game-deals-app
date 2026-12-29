@@ -92,9 +92,9 @@ import pm.bam.gamedeals.feature.account.generated.resources.account_row_theme
 import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
 import pm.bam.gamedeals.common.ui.devices.MyDevicesSheet
 import pm.bam.gamedeals.common.ui.devices.nameRes
-import pm.bam.gamedeals.domain.models.ValveDevice
 import pm.bam.gamedeals.feature.account.generated.resources.account_row_my_devices
 import pm.bam.gamedeals.feature.account.generated.resources.account_row_my_devices_none
+import pm.bam.gamedeals.feature.account.generated.resources.account_row_my_devices_none_computers
 import pm.bam.gamedeals.feature.account.generated.resources.account_row_my_devices_not_set
 import pm.bam.gamedeals.feature.account.generated.resources.account_row_website_settings
 import pm.bam.gamedeals.feature.account.generated.resources.account_row_website_settings_desc
@@ -689,7 +689,7 @@ private fun AccountScreen_LoggedIn_Preview() {
 }
 
 /**
- * "My devices" for the Steam Deck and Linux feature: which of Valve's devices the user plays on, picked in the shared
+ * "My devices" for the Steam Deck and Linux feature: which devices the user plays on, picked in the shared
  * "Where do you play?" sheet. Hidden while the feature is switched off.
  */
 @Composable
@@ -697,10 +697,10 @@ private fun MyDevicesRow() {
     val feature = LocalDeviceFeature.current
     if (!feature.enabled) return
     var picking by rememberSaveable { mutableStateOf(false) }
-    val names = ValveDevice.pickable.filter { it in feature.myDevices }.map { stringResource(it.nameRes()) }
+    val names = feature.choices.filter { it in feature.myDevices }.map { stringResource(it.nameRes(feature.computers)) }
     val subtitle = when {
         names.isNotEmpty() -> names.joinToString(", ")
-        feature.answered -> stringResource(Res.string.account_row_my_devices_none)
+        feature.answered -> stringResource(if (feature.computers) Res.string.account_row_my_devices_none_computers else Res.string.account_row_my_devices_none)
         else -> stringResource(Res.string.account_row_my_devices_not_set)
     }
     HubRow(label = stringResource(Res.string.account_row_my_devices), subtitle = subtitle, onClick = { picking = true })

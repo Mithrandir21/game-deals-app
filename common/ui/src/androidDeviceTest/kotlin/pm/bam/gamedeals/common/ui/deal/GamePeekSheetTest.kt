@@ -43,6 +43,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
 import androidx.compose.runtime.CompositionLocalProvider
 import pm.bam.gamedeals.common.ui.signals.LocalGameSignals
+import pm.bam.gamedeals.common.ui.devices.DeviceFeature
+import pm.bam.gamedeals.common.ui.devices.LocalDeviceFeature
+import pm.bam.gamedeals.domain.models.CopyPlatforms
+import pm.bam.gamedeals.domain.models.DeviceRating
+import pm.bam.gamedeals.domain.models.DeviceRatings
+import pm.bam.gamedeals.domain.models.PlayDevice
 import pm.bam.gamedeals.domain.models.GameSignals
 import pm.bam.gamedeals.domain.repositories.signals.GameSignalsRepository
 import org.junit.Rule
@@ -112,6 +118,7 @@ class GamePeekSheetTest {
         snackbarHostState: SnackbarHostState? = null,
         signals: Map<String, GameSignals> = emptyMap(),
         appTextScale: Float? = null,
+        deviceFeature: DeviceFeature = DeviceFeature(),
     ) {
         val repository = object : GameSignalsRepository {
             override suspend fun getSignals(gameIds: Collection<String>) = signals.filterKeys { it in gameIds }
@@ -119,7 +126,7 @@ class GamePeekSheetTest {
         composeTestRule.setContent {
             labels = Labels.load()
             GameDealsTheme {
-                CompositionLocalProvider(LocalGameSignals provides repository, LocalAppTextScale provides appTextScale) {
+                CompositionLocalProvider(LocalGameSignals provides repository, LocalAppTextScale provides appTextScale, LocalDeviceFeature provides deviceFeature) {
                 GamePeekSheet(
                     snackbarHostState = snackbarHostState,
                     data = data,
@@ -228,6 +235,39 @@ class GamePeekSheetTest {
         updatedEpochMs = 1_800_000_000_000,
         weeklyMaxCut = List(104) { i -> if (i == 103) currentCut else if (weeksAgo != null && i == 103 - weeksAgo) cut else 0 },
     )
+
+    // iPhone design review, 11 Dec 2026: a row showed its Deck / SteamOS marks, but the sheet it opens didn't. Bam: add them.
+    @Test
+    fun theSheetShowsTheDeviceMarksItsRowShows() {
+        val rated = GameSignals(
+            gameId = GAME_ID, updatedEpochMs = 0, weeklyMaxCut = emptyList(),
+            devices = DeviceRatings(deck = DeviceRating.Verified, steamOs = DeviceRating.Playable, machine = DeviceRating.Unsupported, frame = DeviceRating.NotTested),
+        )
+        setContent(
+            dataState,
+            signals = mapOf(GAME_ID to rated),
+            deviceFeature = DeviceFeature(enabled = true, myDevices = setOf(PlayDevice.SteamDeck, PlayDevice.SteamOs, PlayDevice.SteamMachine), answered = true),
+        )
+
+        composeTestRule.onNodeWithText("Deck", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("SteamOS", useUnmergedTree = true).assertIsDisplayed()
+        // Unsupported on the Machine: no mark, as on the row.
+        composeTestRule.onAllNodesWithText("Machine", useUnmergedTree = true).assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription("Verified on Steam Deck, Compatible on SteamOS / Linux", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // The Mac and Linux marks describe the copy on sale: here a store that lists a Mac version, and no Steam key.
+    @Test
+    fun theSheetShowsAMacVersionFromTheBestDealsStore() {
+        val deal = dataState.bestDeal!!
+        setContent(
+            dataState.copy(bestDeal = deal.copy(deal = deal.deal.copy(platforms = CopyPlatforms.of(mac = true)))),
+            deviceFeature = DeviceFeature(enabled = true, myDevices = setOf(PlayDevice.Mac, PlayDevice.LinuxPc), answered = true, computers = true),
+        )
+
+        composeTestRule.onNodeWithContentDescription("Mac version", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Linux", useUnmergedTree = true).assertCountEquals(0)
+    }
 
     @Test
     fun aRareDiscountIsExplainedWithWhenItWasLastThisDeep() {

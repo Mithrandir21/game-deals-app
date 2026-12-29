@@ -104,8 +104,8 @@ test("games are rated in one batch with Valve's codes and the native Linux build
   assert.deepEqual(await run(db, steam), { rated: 2, checked: 2 });
 
   assert.deepEqual(steam.batches(), [[1145360, 1091500]]);
-  assert.deepEqual(devices(db, HADES), { app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, baseGame: null });
-  assert.deepEqual(devices(db, CYBERPUNK), { app: 1091500, deck: 3, steamOs: 2, machine: 3, frame: 2, linux: true, baseGame: null });
+  assert.deepEqual(devices(db, HADES), { app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, mac: true, baseGame: null });
+  assert.deepEqual(devices(db, CYBERPUNK), { app: 1091500, deck: 3, steamOs: 2, machine: 3, frame: 2, linux: true, mac: false, baseGame: null });
   assert.equal(db.row(HADES).devices_at, NOW);
   assert.equal(db.row(NO_STEAM).devices, null, "a game without a Steam app is never rated");
 });
@@ -118,14 +118,14 @@ test("DLC takes its base game's ratings, fetched in a second batch", async () =>
   await run(db, steam);
 
   assert.deepEqual(steam.batches(), [[2138330], [1091500]]);
-  assert.deepEqual(devices(db, DLC), { app: 2138330, deck: 3, steamOs: 2, machine: 3, frame: 2, linux: true, baseGame: 1091500 });
+  assert.deepEqual(devices(db, DLC), { app: 2138330, deck: 3, steamOs: 2, machine: 3, frame: 2, linux: true, mac: false, baseGame: 1091500 });
 });
 
 test("an app Steam doesn't list is stored as not tested, so it isn't asked about again for a week", async () => {
   const db = d1();
   db.add(HADES, { steamAppId: 999 });
   await run(db, fakeSteam());
-  assert.deepEqual(devices(db, HADES), { app: 999, deck: 0, steamOs: 0, machine: 0, frame: 0, linux: false, baseGame: null });
+  assert.deepEqual(devices(db, HADES), { app: 999, deck: 0, steamOs: 0, machine: 0, frame: 0, linux: false, mac: false, baseGame: null });
 });
 
 test("a failed Steam call keeps the old ratings and their date", async () => {
@@ -142,7 +142,7 @@ test("a failed Steam call keeps the old ratings and their date", async () => {
 
 test("fresh ratings wait a week, but a changed Steam app is rated again at once", async () => {
   const db = d1();
-  const fresh = JSON.stringify({ app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, baseGame: null });
+  const fresh = JSON.stringify({ app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, mac: true, baseGame: null });
   db.add(HADES, { steamAppId: 1145360 }, { devices: fresh, devicesAt: NOW - 1000 });
   db.add(CYBERPUNK, { steamAppId: 1091500 }, { devices: fresh, devicesAt: NOW - 1000 });
   const steam = fakeSteam();
@@ -151,6 +151,30 @@ test("fresh ratings wait a week, but a changed Steam app is rated again at once"
 
   assert.deepEqual(steam.batches(), [[1091500]]);
   assert.equal(devices(db, CYBERPUNK).app, 1091500);
+});
+
+test("ratings saved before they carried the Mac version are fetched again without waiting a week, after never-rated games", async () => {
+  const db = d1();
+  const before = JSON.stringify({ app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, baseGame: null });
+  db.add(HADES, { steamAppId: 1145360 }, { devices: before, devicesAt: NOW - 1000 });
+  db.add(CYBERPUNK, { steamAppId: 1091500 });
+  const steam = fakeSteam();
+
+  await run(db, steam);
+  assert.deepEqual(steam.batches(), [[1091500, 1145360]]);
+  assert.equal(devices(db, HADES).mac, true);
+
+  await run(db, steam);
+  assert.equal(steam.batches().length, 1, "once is enough, for games with and without a Mac version");
+});
+
+test("a DLC without a Mac version of its own doesn't take its base game's", () => {
+  const items = new Map([
+    [1, { success: 1, type: 4, related_items: { parent_appid: 2 }, platforms: { windows: true } }],
+    [2, { success: 1, type: 0, platforms: { windows: true, mac: true, steamos_linux: true } }],
+  ]);
+  assert.equal(ratingsFor(1, items).mac, false);
+  assert.equal(ratingsFor(2, items).mac, true);
 });
 
 test("never-rated games go first and a run rates at most one batch", async () => {
@@ -171,7 +195,7 @@ test("Deck checks are fetched for Deck-rated games, with Steam's prefix removed 
   const db = d1();
   db.add(HADES, { steamAppId: 1145360 });
   db.add(DLC, { steamAppId: 2138330 });
-  const untested = JSON.stringify({ app: 999, deck: 0, steamOs: 0, machine: 0, frame: 0, linux: false, baseGame: null });
+  const untested = JSON.stringify({ app: 999, deck: 0, steamOs: 0, machine: 0, frame: 0, linux: false, mac: false, baseGame: null });
   db.add(NO_STEAM, { steamAppId: 999 }, { devices: untested, devicesAt: NOW });
   const steam = fakeSteam();
 
@@ -189,7 +213,7 @@ test("a run fetches at most CHECKS_PER_RUN reports and stops when the Steam allo
   const db = d1();
   for (let n = 0; n < CHECKS_PER_RUN + 3; n++) {
     db.add(`018d937f-0000-7000-8000-${String(n).padStart(12, "0")}`, { steamAppId: 1145360 },
-      { devices: JSON.stringify({ app: 1145360, deck: 3 }), devicesAt: NOW });
+      { devices: JSON.stringify({ app: 1145360, deck: 3, mac: true }), devicesAt: NOW });
   }
   const steam = fakeSteam();
   await run(db, steam);
@@ -212,12 +236,12 @@ test("checksFrom keeps only well-formed Deck checks, at most twelve", () => {
 
 test("ratingsFor treats anything Steam didn't rate as not tested", () => {
   const items = new Map([[5, { success: 1, platforms: { steam_deck_compat_category: 7, steam_os_compat_category: "2" } }]]);
-  assert.deepEqual(ratingsFor(5, items), { app: 5, deck: 0, steamOs: 0, machine: 0, frame: 0, linux: false, baseGame: null });
+  assert.deepEqual(ratingsFor(5, items), { app: 5, deck: 0, steamOs: 0, machine: 0, frame: 0, linux: false, mac: false, baseGame: null });
 });
 
 test("phones get the ratings inside their signals, only for the row's current Steam app", async () => {
   const db = d1();
-  const rated = JSON.stringify({ app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, baseGame: null });
+  const rated = JSON.stringify({ app: 1145360, deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, mac: true, baseGame: null });
   const dlc = JSON.stringify({ app: 2138330, deck: 3, steamOs: 2, machine: 3, frame: 2, linux: true, baseGame: 1091500 });
   db.add(HADES, { updated: NOW, steamAppId: 1145360 }, { devices: rated, devicesAt: NOW });
   db.add(CYBERPUNK, { updated: NOW, steamAppId: 1091501 }, { devices: rated, devicesAt: NOW });
@@ -226,7 +250,7 @@ test("phones get the ratings inside their signals, only for the row's current St
 
   const body = await (await handleSignalsRequest(request, { SIGNALS_DB: db, ITAD_API_KEY: "k" }, null, { now: () => NOW, budget: null })).json();
 
-  assert.deepEqual(body.games[HADES].devices, { deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, baseGame: false });
+  assert.deepEqual(body.games[HADES].devices, { deck: 3, steamOs: 2, machine: 3, frame: 3, linux: false, mac: true, baseGame: false });
   assert.equal(body.games[CYBERPUNK].devices, undefined, "ratings for another Steam app aren't served");
   assert.deepEqual(body.games[DLC].devices, { deck: 3, steamOs: 2, machine: 3, frame: 2, linux: true, baseGame: true });
   assert.equal(servedRatings("{not json", { steamAppId: 1 }), null);

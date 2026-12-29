@@ -27,7 +27,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         pluginManager.apply("com.google.devtools.ksp")
 
         extensions.configure<ApplicationExtension> {
-            compileSdk = 37
+            // 37.1: Compose 1.13 (and Coil 3.7, Zoomable 2.17) require the API 37 minor release.
+            compileSdk { version = release(37) { minorApiLevel = 1 } }
             defaultConfig.minSdk = 26
             compileOptions.sourceCompatibility = JavaVersion.VERSION_21
             compileOptions.targetCompatibility = JavaVersion.VERSION_21

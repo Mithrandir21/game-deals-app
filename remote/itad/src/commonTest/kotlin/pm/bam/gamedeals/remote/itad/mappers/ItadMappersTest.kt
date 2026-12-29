@@ -1,5 +1,12 @@
 package pm.bam.gamedeals.remote.itad.mappers
 
+import pm.bam.gamedeals.remote.itad.models.RemoteItadIdRef
+import pm.bam.gamedeals.remote.itad.models.ItadMoney
+import pm.bam.gamedeals.remote.itad.models.ItadGamePrices
+import pm.bam.gamedeals.domain.models.GameArtwork
+import pm.bam.gamedeals.domain.models.CopyPlatforms
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.serialization.json.Json
 import pm.bam.gamedeals.remote.itad.models.RemoteItadBundle
 import pm.bam.gamedeals.remote.itad.models.RemoteItadBundleTier
 import pm.bam.gamedeals.remote.itad.models.RemoteItadDealEntry
@@ -175,6 +182,31 @@ class ItadMappersTest {
         assertEquals(1_797_786_000_000, ends.toItadDeal(gameId = "uuid", gameTitle = "Game").expiryEpochMs)
         assertNull(dealEntry(flag = null, voucher = null).toItadDeal(gameId = "uuid", gameTitle = "Game").expiryEpochMs)
         assertNull(dealEntry(flag = null, voucher = null).copy(expiry = "soon").toItadDeal(gameId = "uuid", gameTitle = "Game").expiryEpochMs)
+    }
+
+    // Shapes from the live replies checked on 24 Dec 2026.
+    @Test
+    fun toItadDeal_keeps_the_systems_a_store_lists_and_whether_the_copy_is_for_steam() {
+        fun platforms(fields: String, shop: Int = 35): CopyPlatforms = Json { ignoreUnknownKeys = true }
+            .decodeFromString<RemoteItadDealEntry>("""{"shop":{"id":$shop,"name":"S"},"price":{"amount":1.0},"url":"u"$fields}""")
+            .toItadDeal(gameId = "uuid", gameTitle = "Game").platforms
+
+        assertEquals(CopyPlatforms.of(mac = true, linux = true), platforms(""","drm":[{"id":1000,"name":"DRM Free"}],"platforms":[{"id":1,"name":"Windows"},{"id":2,"name":"Mac"},{"id":3,"name":"Linux"}]"""))
+        assertEquals(CopyPlatforms.of(steam = true), platforms(""","drm":[{"id":61,"name":"Steam"}],"platforms":[{"id":1,"name":"Windows"}]"""))
+        assertEquals(CopyPlatforms.of(steam = true), platforms("", shop = 61), "Steam's own copy")
+        assertEquals(CopyPlatforms.Unknown, platforms(""","drm":[],"platforms":[]"""), "Epic lists nothing")
+        assertEquals(CopyPlatforms.Unknown, platforms(""","drm":null,"platforms":null"""))
+    }
+
+    @Test
+    fun the_systems_reach_every_model_a_row_is_built_from() {
+        val deal = dealEntry(flag = null, voucher = null).copy(platforms = listOf(RemoteItadIdRef(2))).toItadDeal(gameId = "uuid", gameTitle = "Game")
+        val expected = CopyPlatforms.of(mac = true, steam = true)
+        val prices = ItadGamePrices("uuid", historyLowAll = null, deals = persistentListOf(deal, deal.copy(price = ItadMoney(99.0, "USD"), platforms = CopyPlatforms.Unknown)))
+
+        assertEquals(expected, deal.toDeal().platforms)
+        assertEquals(expected, prices.toBundleGamePrice().bestPlatforms, "the cheapest copy's, not another store's")
+        assertEquals(listOf(expected, CopyPlatforms.Unknown), prices.toGameDetails(title = "Game", artwork = GameArtwork(), steamAppId = null).deals.map { it.platforms })
     }
 
     private fun freeEntry(flag: String?, cut: Int): RemoteItadDealEntry =

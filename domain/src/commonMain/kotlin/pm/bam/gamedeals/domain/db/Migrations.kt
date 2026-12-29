@@ -60,7 +60,18 @@ internal val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
-internal val DOMAIN_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+/**
+ * v4 → v5: add `Deal.platforms`. Cached store deals are expired so the next refresh refetches them with the systems their
+ * store lists, as [MIGRATION_3_4] does for the currency.
+ */
+internal val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `Deal` ADD COLUMN `platforms` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("UPDATE `Deal` SET `expires` = 0")
+    }
+}
+
+internal val DOMAIN_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
 /** Auto-migrations (`@AutoMigration` spec pairs) — none today; add alongside [DOMAIN_MIGRATIONS]. */
 internal val DOMAIN_AUTO_MIGRATIONS: Set<Pair<Int, Int>> = emptySet()

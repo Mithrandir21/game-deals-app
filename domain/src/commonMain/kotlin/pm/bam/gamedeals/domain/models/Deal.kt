@@ -149,6 +149,11 @@ data class Deal(
     @SerialName("currency")
     @ColumnInfo(defaultValue = "")
     val currency: String = "",
+
+    /** The systems the store lists for this copy, and whether it is for Steam. Added in v5 (`MIGRATION_4_5`). */
+    @SerialName("platforms")
+    @ColumnInfo(defaultValue = "0")
+    val platforms: CopyPlatforms = CopyPlatforms.Unknown,
 )
 
 @Immutable

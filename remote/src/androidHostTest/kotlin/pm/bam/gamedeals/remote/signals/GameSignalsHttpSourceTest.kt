@@ -120,7 +120,7 @@ class GameSignalsHttpSourceTest {
     fun reads_valves_device_ratings_when_the_worker_has_them() = runTest {
         val answer = """
             {"games": {"$id": {"updated": 1, "steamAppId": 2138330,
-              "devices": {"deck": 3, "steamOs": 2, "machine": 1, "frame": 0, "linux": true, "baseGame": true}},
+              "devices": {"deck": 3, "steamOs": 2, "machine": 1, "frame": 0, "linux": true, "baseGame": true, "mac": true}},
              "$id2": {"updated": 1, "devices": {"deck": 9}}}}
         """.trimIndent()
 
@@ -134,9 +134,11 @@ class GameSignalsHttpSourceTest {
                 frame = pm.bam.gamedeals.domain.models.DeviceRating.NotTested,
                 nativeLinux = true,
                 fromBaseGame = true,
+                mac = true,
             ),
             games.getValue(id).devices,
         )
+        assertEquals("a server that doesn't send the Mac version yet", false, games.getValue(id2).devices?.mac)
         assertEquals("an unknown code is not tested", pm.bam.gamedeals.domain.models.DeviceRating.NotTested, games.getValue(id2).devices?.deck)
         assertEquals("no ratings yet", null, source(body = workerAnswer).fetch(listOf(id)).games.single().devices)
     }

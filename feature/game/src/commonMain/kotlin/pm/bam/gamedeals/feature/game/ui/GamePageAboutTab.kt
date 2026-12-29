@@ -65,6 +65,7 @@ import org.jetbrains.compose.resources.stringResource
 import pm.bam.gamedeals.common.ui.components.AgeRatingsRow
 import pm.bam.gamedeals.common.ui.platform.openUriIfPossible
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.models.IgdbGame
 import pm.bam.gamedeals.domain.models.IgdbImageSize
 import pm.bam.gamedeals.domain.models.hidesGooglePlayContent
@@ -176,7 +177,10 @@ internal fun AboutTab(
             }
         }
         // Steam Deck and Linux: Valve's ratings for everyone while the feature is on.
-        data.gameId?.let { DevicesSection(gameId = it) }
+        data.gameId?.let { gameId ->
+            val offers = data.gameDetailsOrNull?.deals
+            DevicesSection(gameId = gameId, stores = remember(offers) { offers.orEmpty().fold(CopyPlatforms.Unknown) { all, offer -> all + offer.platforms } })
+        }
         if (data.websites.isNotEmpty()) LinksSection(data.websites)
     }
 }

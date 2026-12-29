@@ -15,6 +15,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import pm.bam.gamedeals.domain.models.CopyPlatforms
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealFlag
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleMoney
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleShelf
@@ -69,6 +70,18 @@ class ItadWinterSaleHubSourceTest {
         assertEquals(listOf(1), filter["type"]?.jsonArray?.map { it.jsonPrimitive.int }, "full games only")
         assertNull(filter["flag"])
         assertNull(filter["cut"])
+        client.close()
+    }
+
+    @Test
+    fun a_sale_deal_keeps_the_systems_its_store_lists() = runTest {
+        val client = client(
+            """{"nextOffset":1,"hasMore":false,"list":[{"id":"g1","slug":"g","title":"G","type":"game","mature":false,"deal":{
+              "shop":{"id":61,"name":"Steam"},"price":{"amount":4.99,"amountInt":499,"currency":"USD"},"cut":50,"url":"u",
+              "drm":[{"id":61,"name":"Steam"}],"platforms":[{"id":1,"name":"Windows"},{"id":2,"name":"Mac"}]}}]}""",
+        )
+        val deal = source(client).deals(WinterSaleShelf.Store(61), "GB", includeAdult = false, offset = 0, limit = 10).deals.single()
+        assertEquals(CopyPlatforms.of(mac = true, steam = true), deal.platforms)
         client.close()
     }
 

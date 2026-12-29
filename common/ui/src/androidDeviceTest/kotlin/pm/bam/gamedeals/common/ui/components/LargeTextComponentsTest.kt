@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.LibraryAddCheck
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -28,7 +29,6 @@ import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_FONT_SCALE
 import pm.bam.gamedeals.testing.largetext.LARGE_TEXT_WIDTH
 import pm.bam.gamedeals.testing.largetext.assertTextFits
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasContentDescription
@@ -144,6 +144,17 @@ class LargeTextComponentsTest {
     fun at_200_percent_text_a_fitted_name_is_never_cut_short() {
         show(LARGE_TEXT_FONT_SCALE, 120.dp) { FitText("GreenManGaming") }
         composeTestRule.assertNotShortened("GreenManGaming")
+        composeTestRule.assertTextFits()
+    }
+
+    // Android 14 enlarges big text by less than small text, so 77% of a title's sp size is more than 77% of its width: a
+    // store list's title still ended in "…" after it was shrunk to fit (Pixel 5, December 2026).
+    @Test
+    fun at_200_percent_text_a_title_shrunk_a_lot_is_never_cut_short() {
+        show(LARGE_TEXT_FONT_SCALE, 213.dp) {
+            FitText("Epic Game Store", style = MaterialTheme.typography.titleLarge, minScale = 0.5f)
+        }
+        composeTestRule.assertNotShortened("Epic Game Store")
         composeTestRule.assertTextFits()
     }
 
