@@ -62,7 +62,13 @@ Deploys go through the Cloudflare connector, as in `docs/winter-sale/rollout-run
 
 Apps before the reusable guide read only `/events/winter-sale-2026.json`. The Worker keeps serving it. After the Winter Sale ends (4 Jan 2027, 18:00 UTC), switch it off and leave it off; those versions then show no guide, and there is no update prompt for them (Bam's call).
 
-**Before 4 Jan 2027, don't deploy this Worker from the repository without first setting `enabled` in `store/site/winter-sale-2026.json` to the live value (`true`).** The repository copy says `false`, so a deploy would end the live Winter Sale guide early.
+**Until 4 Jan 2027, 18:00 UTC, don't deploy this Worker from the repository as it is.** Since 29 Dec 2026 (v1.9.0) the live server differs from it on purpose, so every app version keeps the Winter Sale guide:
+
+- `winter-sale-2026.json` is live with `enabled: true`; the repository copy says `false`.
+- `sale.json` is live with the Winter Sale: the same id (`steam-winter-2026`, so nobody gets a second reminder), dates and wording, `name` "Winter Sale", `look` `winter`, `enabled: true`. The repository copy already holds the Spring Sale, switched off.
+- `device-ratings.mjs` is live without the Mac version of Steam games. Deploy the repository's copy before switching `platform_labels` on.
+
+After the sale ends, deploy the repository's copies: that switches the winter file off and puts the Spring Sale in place, still off.
 
 ## Testing with the test file
 
