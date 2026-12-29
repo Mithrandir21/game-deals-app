@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.text.TextLayoutResult
@@ -32,10 +33,14 @@ fun SemanticsNodeInteractionsProvider.assertTextFits() {
     check(problems.isEmpty()) { "Text doesn't fit:\n" + problems.joinToString("\n") }
 }
 
-/** Fails when the text [text] is shown cut short with "…" (for labels that must be read whole, such as tab names). */
-fun SemanticsNodeInteractionsProvider.assertNotShortened(text: String) {
+/**
+ * Fails when the text [text] is shown cut short with "…" (for labels that must be read whole, such as tab names). Checks
+ * the first one on screen, or the first one inside an element matching [within].
+ */
+fun SemanticsNodeInteractionsProvider.assertNotShortened(text: String, within: SemanticsMatcher? = null) {
     // By its text, or by its description where long names got break points (BreakableText).
-    val node = onAllNodes(hasText(text) or hasContentDescription(text), useUnmergedTree = true)
+    val shown = hasText(text) or hasContentDescription(text)
+    val node = onAllNodes(if (within == null) shown else shown and hasAnyAncestor(within), useUnmergedTree = true)
         .fetchSemanticsNodes().firstOrNull() ?: error("No text \"$text\" on screen")
     val layouts = mutableListOf<TextLayoutResult>()
     node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)

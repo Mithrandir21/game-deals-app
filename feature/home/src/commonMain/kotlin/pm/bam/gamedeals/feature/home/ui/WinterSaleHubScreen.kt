@@ -598,9 +598,9 @@ private fun DealShelf(
 }
 
 /**
- * A shelf's cards. At large text they widen, all alike, until the longest word in their titles and the highest price fit a
- * line, at most as much as the text grew and never past most of the screen; the old price goes under the sale price when
- * the two can't share a line. Unchanged at normal size.
+ * A shelf's cards. At large text they widen, all alike, until the longest word in their titles, the highest price and the
+ * longest store name (a little shrunk) fit a line, at most as much as the text grew and never past most of the screen; the
+ * old price goes under the sale price when the two can't share a line. Unchanged at normal size.
  */
 @Composable
 private fun SaleCardRow(
@@ -617,11 +617,13 @@ private fun SaleCardRow(
     val word = rememberWidestTextWidth(remember(deals) { deals.flatMap { it.title.split(' ') }.distinct() }, typography.titleSmall)
     val price = rememberWidestTextWidth(remember(deals) { deals.map { formatMoney(it.price.amount, it.price.currency) } }, typography.titleMedium)
     val regular = rememberWidestTextWidth(remember(deals) { deals.mapNotNull { it.regularPriceText() } }, typography.bodySmall)
+    val storeName = rememberWidestTextWidth(remember(deals) { deals.map { it.shopName }.distinct() }, typography.labelMedium)
     val inset = spacing.medium * 2
     val textScale = LocalDensity.current.fontScale
+    val store = if (showStore && textScale > 1f) spacing.storeIcon + spacing.small + storeName * STORE_NAME_SCALE else 0.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val widest = minOf(CARD_WIDTH * textScale, maxWidth * MAX_CARD_SHARE).coerceAtLeast(CARD_WIDTH)
-        val width = (maxOf(word, price) + inset + 1.dp).coerceIn(CARD_WIDTH, widest)
+        val width = (maxOf(word, price, store) + inset + 1.dp).coerceIn(CARD_WIDTH, widest)
         // At normal size a long old price is still cut short beside the sale price, as on every other row and tile.
         val pricesStacked = textScale > 1f && price + spacing.small + regular > width - inset
         LazyRow(contentPadding = PaddingValues(horizontal = sidePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -734,7 +736,7 @@ private fun SaleGameCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showStore) StoreLabel(storeName = deal.shopName, iconUrl = storeIconUrl)
+                if (showStore) StoreLabel(storeName = deal.shopName, iconUrl = storeIconUrl, fitName = LocalDensity.current.fontScale > 1f)
                 PriceBlock(
                     salePrice = formatMoney(deal.price.amount, deal.price.currency),
                     regularPrice = deal.regularPriceText().takeUnless { pricesStacked },
@@ -762,6 +764,9 @@ private const val CARD_COVER_RATIO = 1.5f
 
 /** The widest a card gets, as a share of its shelf, so the next one always peeks in. */
 private const val MAX_CARD_SHARE = 0.8f
+
+/** The size a shelf leaves room for its longest store name at, so the cards widen less; above where [FitText] would wrap. */
+private const val STORE_NAME_SCALE = 0.75f
 
 /** The covers on a store tile, and their width at normal text size. */
 private const val TILE_COVERS = 3

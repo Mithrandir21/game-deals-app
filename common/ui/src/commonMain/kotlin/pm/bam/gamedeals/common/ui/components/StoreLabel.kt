@@ -3,6 +3,7 @@ package pm.bam.gamedeals.common.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import pm.bam.gamedeals.common.ui.layout.rememberLineHeight
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
 
@@ -30,6 +32,9 @@ import pm.bam.gamedeals.common.ui.theme.GameDealsTheme
  *
  * String-agnostic: callers may pass a localized [contentDescription]; otherwise the visible
  * store name carries the semantics.
+ *
+ * A name too long for its line ends in "…", or with [fitName] shrinks to fit ([FitText]); the label then stays as tall
+ * as a name that didn't shrink, so what's under it lines up from card to card.
  */
 @Composable
 fun StoreLabel(
@@ -38,13 +43,17 @@ fun StoreLabel(
     iconUrl: String? = null,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     contentDescription: String? = null,
+    fitName: Boolean = false,
 ) {
     val semanticsModifier = contentDescription?.let { cd ->
         Modifier.clearAndSetSemantics { this.contentDescription = cd }
     } ?: Modifier
 
+    val nameStyle = MaterialTheme.typography.labelMedium
+    val heightModifier = if (fitName) Modifier.heightIn(min = rememberLineHeight(nameStyle)) else Modifier
+
     Row(
-        modifier = modifier.then(semanticsModifier),
+        modifier = modifier.then(semanticsModifier).then(heightModifier),
         horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -54,13 +63,17 @@ fun StoreLabel(
             color = color,
             contentDescription = null, // decorative; the name carries the spoken text
         )
-        Text(
-            text = storeName,
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (fitName) {
+            FitText(text = storeName, style = nameStyle, color = color)
+        } else {
+            Text(
+                text = storeName,
+                style = nameStyle,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

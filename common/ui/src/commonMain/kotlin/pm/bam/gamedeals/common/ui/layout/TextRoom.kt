@@ -32,6 +32,14 @@ fun rememberTextWidth(sample: String, style: TextStyle): Dp {
     }
 }
 
+/** The height of one line in [style] at the user's current text size. */
+@Composable
+fun rememberLineHeight(style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val density = LocalDensity.current
+    return remember(style, density) { with(density) { measurer.measure("X", style, maxLines = 1).size.height.toDp() } }
+}
+
 /**
  * [lines] at normal text size, growing with the user's text size so about as much of a title still shows (two lines
  * become four at 200%). For titles capped at a few lines, which large text otherwise cut short with "…".

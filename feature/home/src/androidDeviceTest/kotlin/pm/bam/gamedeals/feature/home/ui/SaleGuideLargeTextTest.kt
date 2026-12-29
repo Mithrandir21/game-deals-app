@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -116,6 +117,39 @@ class SaleGuideLargeTextTest {
         }
     }
 
+    // Left over from the first fix, found in the iPhone recheck of 29 Dec 2026: "Epic Ga…", "GreenM…", "GamesPlan…".
+    @Test
+    fun a_shelfs_cards_show_their_whole_store_names() {
+        show { WinterSaleHubContent(state = hubState(), onBack = {}) }
+        atEachWidth {
+            val shortened = listOf("Metro Exodus" to "GreenManGaming", "Fallout: New Vegas" to "GamesPlanet US", "Hades" to "Epic Game Store")
+                .mapNotNull { (title, store) ->
+                    val card = hasContentDescription(title, substring = true)
+                    composeTestRule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(card)
+                    composeTestRule.waitForIdle()
+                    runCatching { composeTestRule.assertNotShortened(store, within = card) }.exceptionOrNull()?.message
+                }
+            check(shortened.isEmpty()) { shortened.joinToString() }
+        }
+    }
+
+    // Store names shrink by different amounts, or not at all ("Steam"), and must not move the price under them.
+    @Test
+    fun a_shelfs_prices_line_up() {
+        show { WinterSaleHubContent(state = hubState(), onBack = {}) }
+        for (s in listOf(1.3f, LARGE_TEXT_FONT_SCALE)) {
+            composeTestRule.runOnIdle { scale = s }
+            atEachWidth(listOf(375.dp, 393.dp)) {
+                composeTestRule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasContentDescription("Metro Exodus", substring = true))
+                composeTestRule.waitForIdle()
+                val tops = listOf("$12.49", "$14.99").map { price ->
+                    composeTestRule.onNode(hasText(price), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+                }
+                check(tops[0] == tops[1]) { "at ${s}x the prices start at $tops" }
+            }
+        }
+    }
+
     @Test
     fun a_store_list_shows_its_whole_name_and_line() {
         show { WinterSaleListContent(state = listState(), onBack = {}, nowEpochMillis = { NOW }) }
@@ -182,8 +216,8 @@ class SaleGuideLargeTextTest {
             eventChecked = true,
             hub = WinterSaleHub(
                 country = "US", includeAdult = false, steam = steam, otherStores = stores,
-                allTimeLows = listOf(deal("metro", "Metro Exodus", 12.49, 90, WinterSaleDealFlag.AllTimeLow, 36), deal("rdr2", "Red Dead Redemption 2", 14.99, 75, WinterSaleDealFlag.AllTimeLow, 16)),
-                bigCuts = listOf(deal("fallout", "Fallout: New Vegas", 1.99, 80, shopId = 16)),
+                allTimeLows = listOf(deal("metro", "Metro Exodus", 12.49, 90, WinterSaleDealFlag.AllTimeLow, 36), deal("rdr2", "Red Dead Redemption 2", 14.99, 75, WinterSaleDealFlag.AllTimeLow, 61)),
+                bigCuts = listOf(deal("fallout", "Fallout: New Vegas", 1.99, 80, shopId = 64), deal("hades", "Hades", 9.99, 80, shopId = 16)),
                 totals = WinterSaleDealTotals(40_773, 8), partial = true, loadedAtEpochMillis = NOW,
             ),
         )
