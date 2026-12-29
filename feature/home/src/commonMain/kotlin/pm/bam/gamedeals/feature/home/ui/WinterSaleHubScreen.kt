@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,13 +51,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -67,6 +72,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.navigation.SignInPromptController
 import pm.bam.gamedeals.common.ui.SingleEventEffect
 import pm.bam.gamedeals.common.ui.components.DealBadgeCluster
+import pm.bam.gamedeals.common.ui.components.FitText
 import pm.bam.gamedeals.common.ui.components.GameStateBadges
 import pm.bam.gamedeals.common.ui.components.PriceBlock
 import pm.bam.gamedeals.common.ui.components.StoreLabel
@@ -75,6 +81,8 @@ import pm.bam.gamedeals.common.ui.components.discountColors
 import pm.bam.gamedeals.common.ui.components.StoreIcon
 import pm.bam.gamedeals.common.ui.components.gameStateContentSuffix
 import pm.bam.gamedeals.common.ui.deal.GamePeekSheet
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
 import pm.bam.gamedeals.common.ui.share.DealShareSheet
 import pm.bam.gamedeals.common.ui.share.rememberDealSharer
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
@@ -89,6 +97,7 @@ import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHub
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHubStore
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleShelf
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.utils.formatMoney
 import pm.bam.gamedeals.domain.utils.groupThousands
 import pm.bam.gamedeals.common.ui.generated.resources.Res as CommonRes
@@ -117,7 +126,6 @@ import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_store_d
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_store_description_no_count
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_row_description
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_stale
-import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_title
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_try_again
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_updating
 
@@ -235,7 +243,7 @@ internal fun WinterSaleHubContent(
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text(stringResource(Res.string.winter_sale_title)) }, navigationIcon = {
+                TopAppBar(title = { FitText(saleGuideTitle(state.eventChecked, state.event), minScale = BAR_TITLE_MIN_SCALE) }, navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.winter_sale_back))
                     }
@@ -255,7 +263,7 @@ internal fun WinterSaleHubContent(
             PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize().padding(padding)) {
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = bottomInset) {
                     item(key = "header") { HubHeader(event, hub) }
-                    item(key = "for-you") { ForYouTile(onForYou) }
+                    item(key = "for-you") { ForYouTile(event.event.look, onForYou) }
                     if (hub == null && state.failed) item(key = "failed") {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(GameDealsCustomTheme.spacing.large),
@@ -289,12 +297,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubShelves(
         item(key = "store:${steam.shopId}") { LeadStoreCard(steam, stores[steam.shopId]?.iconUrl, onShelf, onPeek, waitlistIds, collectionIds) }
     }
     if (hub.otherStores.isNotEmpty()) item(key = "stores") {
+        val coverWidth = rememberStoreCoverWidth(hub.otherStores)
         LazyRow(
             contentPadding = PaddingValues(horizontal = GameDealsCustomTheme.spacing.large),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(top = 12.dp),
         ) {
-            items(hub.otherStores, key = { it.shopId }) { store -> StoreTile(store, stores[store.shopId]?.iconUrl, onShelf) }
+            items(hub.otherStores, key = { it.shopId }) { store -> StoreTile(store, stores[store.shopId]?.iconUrl, coverWidth, onShelf) }
         }
     }
     if (hub.allTimeLows.isNotEmpty()) item(key = "lows") {
@@ -378,7 +387,7 @@ private fun HubHeader(event: WinterSaleEventState.Available, hub: WinterSaleHub?
 }
 
 @Composable
-private fun ForYouTile(onClick: () -> Unit) {
+private fun ForYouTile(look: SaleLook, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -390,7 +399,7 @@ private fun ForYouTile(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            val palette = winterSalePalette()
+            val palette = salePalette(look)
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                 Surface(color = palette.ice, shape = RoundedCornerShape(50), modifier = Modifier.size(40.dp)) {}
                 Icon(Icons.Filled.Favorite, contentDescription = null, tint = palette.onIce, modifier = Modifier.size(20.dp))
@@ -451,72 +460,90 @@ private fun LeadStoreCard(
     ) {
         Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val description = storeDescription(store)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onShelf(shelf) }
-                    .semantics(mergeDescendants = true) { contentDescription = description }
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                StoreIcon(storeName = store.name, iconUrl = iconUrl, iconSize = 32.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(store.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    storeCountText(store)?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            val count = storeCountText(store)
+            val seeAll = stringResource(Res.string.winter_sale_hub_see_all)
+            val nameStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            val nameRoom = maxOf(rememberTextWidth(store.name, nameStyle), rememberTextWidth(count.orEmpty(), MaterialTheme.typography.bodyMedium))
+            val seeAllRoom = rememberTextWidth(seeAll, MaterialTheme.typography.labelLarge)
+            BoxWithConstraints {
+                // Large text: when "See all" would squeeze the store's name, it goes under the deal count.
+                val beside = 32.dp + nameRoom + seeAllRoom + 24.dp + 12.dp * 3 + 16.dp * 2 <= maxWidth
+                val seeAllLink: @Composable () -> Unit = {
+                    Text(seeAll, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
-                Text(stringResource(Res.string.winter_sale_hub_see_all), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(store.deals, key = { it.gameId }) { deal ->
-                    SaleGameCard(
-                        deal,
-                        storeIconUrl = null,
-                        showStore = false,
-                        waitlisted = deal.gameId in waitlistIds,
-                        collected = deal.gameId in collectionIds,
-                    ) {
-                        onPeek(deal, shelf)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { onShelf(shelf) }
+                        .semantics(mergeDescendants = true) { contentDescription = description }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StoreIcon(storeName = store.name, iconUrl = iconUrl, iconSize = 32.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(store.name, style = nameStyle)
+                        if (count != null) Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!beside) Row(verticalAlignment = Alignment.CenterVertically) { seeAllLink() }
                     }
+                    if (beside) seeAllLink()
                 }
             }
+            SaleCardRow(
+                deals = store.deals,
+                sidePadding = 16.dp,
+                storeIconUrl = { null },
+                showStore = false,
+                waitlistIds = waitlistIds,
+                collectionIds = collectionIds,
+                onPeek = { onPeek(it, shelf) },
+            )
         }
     }
 }
 
+/** The width of a store tile's three covers: 40 dp, or more at large text, so the widest discount fits across one. */
 @Composable
-private fun StoreTile(store: WinterSaleHubStore, iconUrl: String?, onShelf: (WinterSaleShelf) -> Unit) {
+private fun rememberStoreCoverWidth(stores: List<WinterSaleHubStore>): Dp {
+    val badges = remember(stores) {
+        stores.flatMap { store -> store.deals.take(TILE_COVERS).filter { it.isBigCut }.map { "-${it.cutPercent}%" } }.distinct()
+    }
+    return maxOf(TILE_COVER_WIDTH, rememberWidestTextWidth(badges, tileBadgeStyle()) + 4.dp)
+}
+
+@Composable
+private fun tileBadgeStyle(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold)
+
+@Composable
+private fun StoreTile(store: WinterSaleHubStore, iconUrl: String?, coverWidth: Dp, onShelf: (WinterSaleShelf) -> Unit) {
     val description = storeDescription(store)
     Surface(
         onClick = { onShelf(WinterSaleShelf.Store(store.shopId)) },
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.width(156.dp).semantics(mergeDescendants = true) { contentDescription = description },
+        modifier = Modifier.width(156.dp + (coverWidth - TILE_COVER_WIDTH) * TILE_COVERS).semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A full line's height even when the name had to shrink, so the tiles stay equally tall.
+            val nameLine = with(LocalDensity.current) { MaterialTheme.typography.titleSmall.lineHeight.toDp() }
+            Row(Modifier.heightIn(min = nameLine), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StoreIcon(storeName = store.name, iconUrl = iconUrl, iconSize = 20.dp)
-                Text(store.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+                FitText(store.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
             }
             storeCountText(store)?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                store.deals.take(3).forEach { deal ->
-                    Box(Modifier.width(40.dp).height(60.dp).clip(RoundedCornerShape(5.dp))) {
+                store.deals.take(TILE_COVERS).forEach { deal ->
+                    Box(Modifier.width(coverWidth).height(coverWidth * 1.5f).clip(RoundedCornerShape(5.dp))) {
                         Cover(deal, Modifier.fillMaxSize())
                         if (deal.isBigCut) {
                             val colors = discountColors(deal.cutPercent)
                             Text(
                                 "-${deal.cutPercent}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                style = tileBadgeStyle(),
                                 color = colors.content,
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
@@ -558,16 +585,59 @@ private fun DealShelf(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = GameDealsCustomTheme.spacing.large), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SaleCardRow(
+            deals = deals,
+            sidePadding = GameDealsCustomTheme.spacing.large,
+            storeIconUrl = { deal -> stores[deal.shopId]?.iconUrl?.takeIf { it.isNotBlank() } },
+            showStore = true,
+            waitlistIds = waitlistIds,
+            collectionIds = collectionIds,
+            onPeek = { onPeek(it, shelf) },
+        )
+    }
+}
+
+/**
+ * A shelf's cards. At large text they widen, all alike, until the longest word in their titles, the highest price and the
+ * longest store name (a little shrunk) fit a line, at most as much as the text grew and never past most of the screen; the
+ * old price goes under the sale price when the two can't share a line. Unchanged at normal size.
+ */
+@Composable
+private fun SaleCardRow(
+    deals: List<WinterSaleDeal>,
+    sidePadding: Dp,
+    storeIconUrl: (WinterSaleDeal) -> String?,
+    showStore: Boolean,
+    waitlistIds: Set<String>,
+    collectionIds: Set<String>,
+    onPeek: (WinterSaleDeal) -> Unit,
+) {
+    val typography = MaterialTheme.typography
+    val spacing = GameDealsCustomTheme.spacing
+    val word = rememberWidestTextWidth(remember(deals) { deals.flatMap { it.title.split(' ') }.distinct() }, typography.titleSmall)
+    val price = rememberWidestTextWidth(remember(deals) { deals.map { formatMoney(it.price.amount, it.price.currency) } }, typography.titleMedium)
+    val regular = rememberWidestTextWidth(remember(deals) { deals.mapNotNull { it.regularPriceText() } }, typography.bodySmall)
+    val storeName = rememberWidestTextWidth(remember(deals) { deals.map { it.shopName }.distinct() }, typography.labelMedium)
+    val inset = spacing.medium * 2
+    val textScale = LocalDensity.current.fontScale
+    val store = if (showStore && textScale > 1f) spacing.storeIcon + spacing.small + storeName * STORE_NAME_SCALE else 0.dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widest = minOf(CARD_WIDTH * textScale, maxWidth * MAX_CARD_SHARE).coerceAtLeast(CARD_WIDTH)
+        val width = (maxOf(word, price, store) + inset + 1.dp).coerceIn(CARD_WIDTH, widest)
+        // At normal size a long old price is still cut short beside the sale price, as on every other row and tile.
+        val pricesStacked = textScale > 1f && price + spacing.small + regular > width - inset
+        LazyRow(contentPadding = PaddingValues(horizontal = sidePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(deals, key = { it.gameId }) { deal ->
                 SaleGameCard(
                     deal,
-                    storeIconUrl = stores[deal.shopId]?.iconUrl?.takeIf { it.isNotBlank() },
-                    showStore = true,
+                    width = width,
+                    pricesStacked = pricesStacked,
+                    storeIconUrl = storeIconUrl(deal),
+                    showStore = showStore,
                     waitlisted = deal.gameId in waitlistIds,
                     collected = deal.gameId in collectionIds,
                 ) {
-                    onPeek(deal, shelf)
+                    onPeek(deal)
                 }
             }
         }
@@ -619,6 +689,8 @@ internal fun WinterSaleDeal.regularPriceText(): String? =
 @Composable
 private fun SaleGameCard(
     deal: WinterSaleDeal,
+    width: Dp,
+    pricesStacked: Boolean,
     storeIconUrl: String?,
     showStore: Boolean,
     waitlisted: Boolean,
@@ -627,7 +699,7 @@ private fun SaleGameCard(
 ) {
     val description = saleDealDescription(deal, waitlisted, collected)
     Card(
-        modifier = Modifier.width(CARD_WIDTH),
+        modifier = Modifier.width(width),
         shape = MaterialTheme.shapes.medium,
         elevation = CardDefaults.cardElevation(defaultElevation = GameDealsElevation.card),
     ) {
@@ -636,7 +708,7 @@ private fun SaleGameCard(
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics(mergeDescendants = true) { contentDescription = description },
         ) {
-            Box(Modifier.width(CARD_WIDTH).height(CARD_COVER_HEIGHT)) {
+            Box(Modifier.width(width).height(width * CARD_COVER_RATIO)) {
                 Cover(deal, Modifier.fillMaxSize())
                 DealBadgeCluster(
                     discountPercent = deal.cutPercent,
@@ -664,16 +736,41 @@ private fun SaleGameCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showStore) StoreLabel(storeName = deal.shopName, iconUrl = storeIconUrl)
+                if (showStore) StoreLabel(storeName = deal.shopName, iconUrl = storeIconUrl, fitName = LocalDensity.current.fontScale > 1f)
                 PriceBlock(
                     salePrice = formatMoney(deal.price.amount, deal.price.currency),
-                    regularPrice = deal.regularPriceText(),
+                    regularPrice = deal.regularPriceText().takeUnless { pricesStacked },
                     horizontalAlignment = Alignment.Start,
                 )
+                // Its line stays, empty, on a card without an old price, so the shelf's cards are equally tall.
+                if (pricesStacked) {
+                    Text(
+                        deal.regularPriceText().orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = TextDecoration.LineThrough,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 private val CARD_WIDTH = 120.dp
-private val CARD_COVER_HEIGHT = 180.dp
+
+/** A cover's height for its width (120 by 180 dp at normal text size). */
+private const val CARD_COVER_RATIO = 1.5f
+
+/** The widest a card gets, as a share of its shelf, so the next one always peeks in. */
+private const val MAX_CARD_SHARE = 0.8f
+
+/** The size a shelf leaves room for its longest store name at, so the cards widen less; above where [FitText] would wrap. */
+private const val STORE_NAME_SCALE = 0.75f
+
+/** The covers on a store tile, and their width at normal text size. */
+private const val TILE_COVERS = 3
+private val TILE_COVER_WIDTH = 40.dp
+
+/** A top bar doesn't grow with the text, so its title may shrink to normal size (from 200%) before it wraps. */
+internal const val BAR_TITLE_MIN_SCALE = 0.5f

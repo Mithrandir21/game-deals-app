@@ -5,6 +5,7 @@ import pm.bam.gamedeals.domain.repositories.wintersale.STEAM_SHOP_ID
 import pm.bam.gamedeals.domain.repositories.wintersale.WINTER_SALE_HUB_STORES
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDeal
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealPage
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
@@ -30,7 +31,7 @@ object TestWinterSale : WinterSaleEventRepository {
     override suspend fun refresh(): WinterSaleEventState {
         if (!onSale) return WinterSaleEventState.Hidden(WinterSaleHiddenReason.Disabled)
         val now = System.currentTimeMillis()
-        val event = WinterSaleEvent("steam-winter-journey", now - 2 * DAY, now - DAY, now + 9 * DAY + HOUR, "Winter Sale guide", "Soon.", "On.")
+        val event = WinterSaleEvent("steam-winter-journey", now - 2 * DAY, now - DAY, now + 9 * DAY + HOUR, "Winter Sale guide", "Soon.", "On.", "Winter Sale", SaleLook.Winter)
         return WinterSaleEventState.Available(event, WinterSalePhase.OnSale, now, usingCachedDocument = false)
     }
 

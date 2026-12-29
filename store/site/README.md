@@ -1,6 +1,11 @@
-# Game Deals support Worker and Winter Sale event document
+# Game Deals support Worker and sale event documents
 
-`worker.js` serves the support page and the Winter Sale control document at `/events/winter-sale-2026.json`. The event route returns `Cache-Control: no-store` and a server `Date` header. It also serves a developer test document at `/events/winter-sale-2026-test.json` (event ID `steam-winter-2026-test`), which only debug builds with the developer screen's test switch read. The checked-in documents start with `enabled: false`; change it only for the intended soft launch and deploy this Worker to make the change live.
+`worker.js` serves the support page and the sale guide's event documents:
+
+- `/events/sale.json`: the **current-sale file** that apps from the reusable guide on read. It names the sale and sets its dates, wording and look, so each Steam seasonal sale needs a change here, not an app release. How to run a sale: `docs/sale-guide/running-a-sale.md`. Its developer test twin is `/events/sale-test.json`.
+- `/events/winter-sale-2026.json`: the 2026 Winter Sale's own control document, read by app versions before the reusable guide, with its test twin `/events/winter-sale-2026-test.json` (event ID `steam-winter-2026-test`). Keep serving it, switched off after the Winter Sale ends, so those versions hide their guide.
+
+Every event route returns `Cache-Control: no-store` and a server `Date` header. Only debug builds with the developer screen's test switch read a test document. The checked-in documents start with `enabled: false`; change it only for the intended launch and deploy this Worker to make the change live.
 
 Before a deployment, run:
 

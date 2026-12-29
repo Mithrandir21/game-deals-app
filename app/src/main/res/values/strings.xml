@@ -3,7 +3,9 @@
     <string name="app_name">Game Deals</string>
     <string name="notification_channel_waitlist">Waitlist alerts</string>
     <string name="notification_channel_sale_reminder">Sale reminders</string>
-    <string name="notification_sale_reminder_title">The Winter Sale is on</string>
+    <!-- %1$s is the sale's name from the sale file, e.g. "Spring Sale". -->
+    <string name="notification_sale_reminder_title">The %1$s is on</string>
+    <string name="notification_sale_reminder_title_unnamed">The sale is on</string>
     <string name="notification_sale_reminder_text">See discounted games from your waitlist, followed series and popular picks.</string>
     <string name="notification_summary_text">%1$d new deals</string>
     <!-- Bundled per-path tray summaries (#7 notification revamp): one each per poll. -->

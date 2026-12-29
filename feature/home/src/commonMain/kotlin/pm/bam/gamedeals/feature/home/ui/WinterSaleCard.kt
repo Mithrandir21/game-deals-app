@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
@@ -44,8 +43,9 @@ import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_total_u
 import pm.bam.gamedeals.feature.home.generated.resources.winter_sale_hub_until
 
 /**
- * The sale's blue card, used on Home ([compact]), at the top of the hub, and on the guide's own pages, so the sale
- * looks the same wherever it shows.
+ * The sale's card, used on Home ([compact]), at the top of the hub, and on the guide's own pages, so the sale looks the
+ * same wherever it shows. Its colours and icon follow the sale's look, and its first line names the sale ("The Spring
+ * Sale is on").
  *
  * During the sale the headline is the deal total ("64,000+ deals across 8 stores") with the countdown as a pill; with no
  * total, and before the sale, the countdown itself is the headline and the date becomes the pill. The event file's own
@@ -66,7 +66,7 @@ internal fun WinterSaleCard(
     extraChips: @Composable () -> Unit = {},
     footer: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val palette = winterSalePalette()
+    val palette = salePalette(event.event.look)
     val onSale = event.phase == WinterSalePhase.OnSale
     val countdown = if (onSale) {
         countdownText(saleCountdown(event.event.endEpochMillis - event.observedServerNowEpochMillis))
@@ -92,9 +92,9 @@ internal fun WinterSaleCard(
                 verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.AcUnit, contentDescription = null, tint = palette.heroAccent, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
+                    Icon(saleIcon(event.event.look), contentDescription = null, tint = palette.heroAccent, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
                     Text(
-                        stringResource(if (onSale) Res.string.winter_sale_hub_on else Res.string.winter_sale_card_coming),
+                        stringResource(if (onSale) Res.string.winter_sale_hub_on else Res.string.winter_sale_card_coming, event.event.name),
                         style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         color = palette.heroAccent,
                         fontWeight = FontWeight.SemiBold,
@@ -143,7 +143,7 @@ internal fun WinterSaleCard(
 }
 
 /**
- * A pill on the blue card: the countdown, a date, or the guide's region. One line at normal text sizes, so it never
+ * A pill on the sale card: the countdown, a date, or the guide's region. One line at normal text sizes, so it never
  * changes height; at large text it may wrap rather than cut the date short.
  */
 @Composable

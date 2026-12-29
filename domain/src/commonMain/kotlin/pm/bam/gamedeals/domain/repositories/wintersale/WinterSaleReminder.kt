@@ -19,7 +19,8 @@ import pm.bam.gamedeals.logging.error
  * `UNNotificationRequest`. [schedule] replaces any pending reminder, so there is never more than one.
  */
 interface WinterSaleReminderScheduler {
-    fun schedule(delayMillis: Long)
+    /** [saleName] goes into the reminder's title ("The Spring Sale is on"), so it is fixed when the reminder is set. */
+    fun schedule(delayMillis: Long, saleName: String)
     fun cancel()
 
     /**
@@ -32,13 +33,14 @@ interface WinterSaleReminderScheduler {
 
 /** Posts the reminder when the Android job fires; iOS posts it from the pending request without running app code. */
 fun interface WinterSaleReminderPresenter {
-    suspend fun present()
+    /** [saleName] is the event's name from when the reminder was set; null for a job set before names existed. */
+    suspend fun present(saleName: String?)
 }
 
 enum class WinterSaleReminderDecision { Show, Retry, Skip }
 
 /**
- * The one Winter Sale reminder per event for users with alerts on: sale start plus a stable random 1–3 hours.
+ * The one sale reminder per event for users with alerts on: sale start plus a stable random 1–3 hours.
  * Every entry point is best-effort and never throws, so a reminder problem can't break Home, the guide or the alert poll.
  */
 interface WinterSaleReminder {
@@ -165,12 +167,14 @@ internal class WinterSaleReminderImpl(
         }
         val delay = fireAt - serverNow
         val fireAtDevice = clock.nowMillis() + delay
+        // A renamed sale is set again too: the name is baked into the pending reminder's title.
         val unchanged = current.status == Status.Scheduled && current.fireAtServerEpochMillis == fireAt &&
-            current.fireAtDeviceEpochMillis?.let { abs(it - fireAtDevice) < RESCHEDULE_TOLERANCE_MILLIS } == true
+            current.fireAtDeviceEpochMillis?.let { abs(it - fireAtDevice) < RESCHEDULE_TOLERANCE_MILLIS } == true &&
+            current.saleName == event.name
         if (unchanged && !firing && pendingOrUnknown()) return
         // Save first: on Android re-arming replaces, and so cancels, a firing job that is calling this.
-        save(current.copy(status = Status.Scheduled, fireAtServerEpochMillis = fireAt, fireAtDeviceEpochMillis = fireAtDevice))
-        scheduler.schedule(delay)
+        save(current.copy(status = Status.Scheduled, fireAtServerEpochMillis = fireAt, fireAtDeviceEpochMillis = fireAtDevice, saleName = event.name))
+        scheduler.schedule(delay, event.name)
     }
 
     private suspend fun cancelPending(record: Record) {
@@ -215,6 +219,8 @@ internal class WinterSaleReminderImpl(
         val status: Status,
         val fireAtServerEpochMillis: Long? = null,
         val fireAtDeviceEpochMillis: Long? = null,
+        /** The name in the pending reminder's title. Null in records saved before names existed. */
+        val saleName: String? = null,
     )
 
     internal companion object {

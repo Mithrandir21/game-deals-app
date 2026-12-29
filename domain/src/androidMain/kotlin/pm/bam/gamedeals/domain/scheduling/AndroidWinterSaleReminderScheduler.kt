@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleReminderScheduler
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
@@ -19,9 +20,10 @@ internal const val WINTER_SALE_REMINDER_WORK = "winter-sale-reminder"
  */
 internal class AndroidWinterSaleReminderScheduler(private val context: Context) : WinterSaleReminderScheduler {
 
-    override fun schedule(delayMillis: Long) {
+    override fun schedule(delayMillis: Long, saleName: String) {
         val request = OneTimeWorkRequestBuilder<WinterSaleReminderWorker>()
             .setInitialDelay(delayMillis.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf(WinterSaleReminderWorker.SALE_NAME_KEY to saleName))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_MINUTES, TimeUnit.MINUTES)
             .build()

@@ -277,7 +277,7 @@ fun GameDealsAppShell(
                             label = {
                                 Text(
                                     text = stringResource(tab.label),
-                                    style = labelStyle.shrunkTo(labelScale),
+                                    style = labelStyle.shrunkTo(labelScale, LocalDensity.current),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,

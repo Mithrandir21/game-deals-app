@@ -19,9 +19,10 @@ import pm.bam.gamedeals.logging.error
  */
 internal class IosWinterSaleReminderScheduler(private val logger: Logger) : WinterSaleReminderScheduler {
 
-    override fun schedule(delayMillis: Long) {
+    override fun schedule(delayMillis: Long, saleName: String) {
         val content = UNMutableNotificationContent().apply {
-            setTitle("The Winter Sale is on")
+            // English only, like the Android title ("The %1$s is on"); the name comes from the sale file.
+            setTitle("The $saleName is on")
             setBody("See discounted games from your waitlist, followed series and popular picks.")
             setSound(UNNotificationSound.defaultSound)
             setUserInfo(mapOf<Any?, Any?>(ROUTE_USER_INFO_KEY to NotificationRoute.WinterSaleGuide.key))
@@ -30,7 +31,7 @@ internal class IosWinterSaleReminderScheduler(private val logger: Logger) : Wint
         val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval((delayMillis / 1_000.0).coerceAtLeast(1.0), repeats = false)
         val request = UNNotificationRequest.requestWithIdentifier(REMINDER_ID, content, trigger)
         UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(request) { err ->
-            if (err != null) error(logger) { "Failed to schedule the Winter Sale reminder: ${err.localizedDescription}" }
+            if (err != null) error(logger) { "Failed to schedule the sale reminder: ${err.localizedDescription}" }
         }
     }
 

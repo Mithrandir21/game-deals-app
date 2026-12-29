@@ -40,6 +40,7 @@ import pm.bam.gamedeals.domain.models.GameArtwork
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDeal
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealFlag
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealTotals
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEventState
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHub
@@ -197,10 +198,10 @@ class WinterSaleEntryScreenTest {
 
     @Test
     fun in_dark_mode_the_hub_uses_the_dark_sale_colours() {
-        var palette: WinterSalePalette? = null
+        var palette: SalePalette? = null
         composeTestRule.setContent {
             GameDealsTheme(darkTheme = true) {
-                palette = winterSalePalette()
+                palette = salePalette(SaleLook.Winter)
                 WinterSaleHubContent(state = onSaleState(), onBack = {})
             }
         }
@@ -213,12 +214,33 @@ class WinterSaleEntryScreenTest {
 
     @Test
     fun in_light_mode_the_hub_uses_the_light_sale_colours() {
-        var palette: WinterSalePalette? = null
+        var palette: SalePalette? = null
         composeTestRule.setContent {
-            GameDealsTheme(darkTheme = false) { palette = winterSalePalette() }
+            GameDealsTheme(darkTheme = false) { palette = salePalette(SaleLook.Winter) }
         }
 
         composeTestRule.runOnIdle { assertEquals(Color(0xFFDCEFFF), palette?.hero) }
+    }
+
+    @Test
+    fun each_look_picks_its_own_card_colours() {
+        val heroes = mutableMapOf<String, Color>()
+        var secondaryContainer = Color.Unspecified
+        composeTestRule.setContent {
+            GameDealsTheme(darkTheme = false) {
+                heroes["spring"] = salePalette(SaleLook.Spring).hero
+                heroes["neutral"] = salePalette(SaleLook.Neutral).hero
+                secondaryContainer = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+            }
+            GameDealsTheme(darkTheme = true) { heroes["spring dark"] = salePalette(SaleLook.Spring).hero }
+        }
+
+        composeTestRule.runOnIdle {
+            assertEquals(Color(0xFFDFF3DF), heroes["spring"])
+            assertEquals(Color(0xFF1D4A2B), heroes["spring dark"])
+            // A look this version doesn't know borrows the theme's own container colour.
+            assertEquals(secondaryContainer, heroes["neutral"])
+        }
     }
 
     @Test
@@ -271,7 +293,7 @@ class WinterSaleEntryScreenTest {
 
     private fun available(phase: WinterSalePhase, serverNow: Long = if (phase == WinterSalePhase.BeforeSale) SALE_START - 3 * DAY else SALE_END - 9 * DAY - HOUR) =
         WinterSaleEventState.Available(
-            event = WinterSaleEvent("steam-winter-2026", SALE_START - 7 * DAY, SALE_START, SALE_END, "Winter Sale guide", "Soon.", "On."),
+            event = WinterSaleEvent("steam-winter-2026", SALE_START - 7 * DAY, SALE_START, SALE_END, "Winter Sale guide", "Soon.", "On.", "Winter Sale", SaleLook.Winter),
             phase = phase,
             observedServerNowEpochMillis = serverNow,
             usingCachedDocument = false,

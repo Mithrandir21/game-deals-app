@@ -50,7 +50,8 @@
 
     <string name="home_screen_loading_indicator">Loading top deals</string>
 
-    <string name="winter_sale_title">Winter Sale guide</string>
+    <!-- The guide's top bar when no sale is showing; a showing sale uses its file's own title ("Spring Sale guide"). -->
+    <string name="winter_sale_title">Sale guide</string>
     <string name="winter_sale_starts">Sale starts %1$s</string>
     <string name="winter_sale_ends">Sale ends %1$s</string>
     <string name="winter_sale_region">Prices for %1$s · %2$s</string>
@@ -64,8 +65,8 @@
     <string name="winter_sale_more_series">Showing your ten newest followed series.</string>
     <string name="winter_sale_fewer_popular">Fewer popular games have discounted lowest offers right now.</string>
     <string name="winter_sale_unavailable">Couldn't check this part of the guide. Pull down to try again.</string>
-    <string name="winter_sale_hidden">Winter Sale guide isn't available right now.</string>
-    <string name="winter_sale_ended">The Winter Sale has ended.</string>
+    <string name="winter_sale_hidden">The sale guide isn't available right now.</string>
+    <string name="winter_sale_ended">This sale has ended.</string>
     <string name="winter_sale_try_again">Try again</string>
     <string name="winter_sale_back">Back</string>
     <string name="winter_sale_partial">Some prices couldn't load.</string>
@@ -92,8 +93,8 @@
     <string name="winter_sale_row_description">%1$s, %2$s, %3$d% off at %4$s</string>
     <string name="winter_sale_row_description_no_price">%1$s, price unavailable</string>
     <string name="winter_sale_attribution">Prices, stores, and links supplied by IsThereAnyDeal.</string>
-    <!-- Winter Sale hub: the guide's landing page while the sale is on. -->
-    <string name="winter_sale_hub_on">The Winter Sale is on</string>
+    <!-- Sale hub: the guide's landing page while the sale is on. %1$s is the sale's name from its file, e.g. "Spring Sale". -->
+    <string name="winter_sale_hub_on">The %1$s is on</string>
     <plurals name="winter_sale_hub_total">
         <item quantity="one">%1$s deals at %2$d store</item>
         <item quantity="other">%1$s deals across %2$d stores</item>
@@ -129,8 +130,8 @@
     <string name="winter_sale_hub_partial">Some shelves couldn't load. Pull down to try again.</string>
     <string name="winter_sale_hub_failed">Couldn't load the sale right now.</string>
     <string name="winter_sale_hub_empty">No sale deals found right now. Pull down to check again.</string>
-    <!-- Winter Sale list: every shelf's "See all". -->
-    <string name="winter_sale_list_banner">Winter Sale</string>
+    <!-- Sale list: every shelf's "See all". The banner is the stand-in until the sale's name is known. -->
+    <string name="winter_sale_list_banner">Sale</string>
     <string name="winter_sale_list_store_sub">%1$s deals · top games, most popular first</string>
     <string name="winter_sale_list_store_sub_no_count">Top games, most popular first</string>
     <string name="winter_sale_list_lows_sub">Lowest price ever · most popular first</string>
@@ -141,7 +142,7 @@
     <string name="winter_sale_list_empty">Nothing here right now.</string>
     <string name="winter_sale_list_store_fallback">Store deals</string>
     <!-- The sale's blue card before the sale starts (Home and the guide's "starts soon" page). -->
-    <string name="winter_sale_card_coming">The Winter Sale starts soon</string>
+    <string name="winter_sale_card_coming">The %1$s starts soon</string>
     <plurals name="winter_sale_card_starts_days">
         <item quantity="one">Starts in %1$d day</item>
         <item quantity="other">Starts in %1$d days</item>

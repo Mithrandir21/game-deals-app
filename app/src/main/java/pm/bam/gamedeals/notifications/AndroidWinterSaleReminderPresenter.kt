@@ -14,14 +14,14 @@ import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleReminderPresent
 internal const val ROUTE_WINTER_SALE_GUIDE = "winter_sale_guide"
 private const val WINTER_SALE_REMINDER_ID = Int.MIN_VALUE + 2
 
-/** Posts the single Winter Sale reminder; tapping it opens the guide, or Home if the event is off by then. */
+/** Posts the single sale reminder; tapping it opens the guide, or Home if the event is off by then. */
 internal class AndroidWinterSaleReminderPresenter(private val context: Context) : WinterSaleReminderPresenter {
 
     private val manager = NotificationManagerCompat.from(context)
 
     // POST_NOTIFICATIONS: bails on !areNotificationsEnabled() and catches a revoke between the check and notify().
     @SuppressLint("MissingPermission")
-    override suspend fun present() {
+    override suspend fun present(saleName: String?) {
         if (!manager.areNotificationsEnabled()) return
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
@@ -32,7 +32,10 @@ internal class AndroidWinterSaleReminderPresenter(private val context: Context) 
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(context.getString(R.string.notification_sale_reminder_title))
+            .setContentTitle(
+                saleName?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.notification_sale_reminder_title, it) }
+                    ?: context.getString(R.string.notification_sale_reminder_title_unnamed)
+            )
             .setContentText(context.getString(R.string.notification_sale_reminder_text))
             .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notification_sale_reminder_text)))
             .setAutoCancel(true)

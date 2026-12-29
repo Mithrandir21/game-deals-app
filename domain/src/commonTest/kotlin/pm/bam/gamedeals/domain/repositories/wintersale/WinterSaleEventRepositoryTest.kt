@@ -127,7 +127,7 @@ class WinterSaleEventRepositoryTest {
 
         source.response = WinterSaleEventPayload(ENABLED, deviceNow)
         repository().refresh()
-        source.response = WinterSaleEventPayload(ENABLED.replace("\"schemaVersion\":1", "\"schemaVersion\":2"), deviceNow)
+        source.response = WinterSaleEventPayload(ENABLED.replace("\"schemaVersion\":2", "\"schemaVersion\":3"), deviceNow)
         assertTrue((repository().refresh() as WinterSaleEventState.Available).usingCachedDocument)
     }
 
@@ -135,7 +135,7 @@ class WinterSaleEventRepositoryTest {
     fun missing_server_date_does_not_create_a_new_enabled_cache() = runTest {
         source.response = WinterSaleEventPayload(ENABLED, null)
         assertEquals(WinterSaleHiddenReason.Unavailable, (repository().refresh() as WinterSaleEventState.Hidden).reason)
-        assertFalse(storage.containsKey("winter_sale_event_document_v1"))
+        assertFalse(storage.containsKey("sale_event_document_v1"))
     }
 
     @Test
@@ -204,11 +204,91 @@ class WinterSaleEventRepositoryTest {
         assertEquals(listOf("Winter Sale event check timed out"), logger.at(LogLevel.WARN).map { it.message })
     }
 
+    @Test
+    fun a_sale_brings_its_own_name_and_look() = runTest {
+        source.response = WinterSaleEventPayload(SPRING, millis("2027-03-12T12:00:00Z"))
+
+        val event = (repository().refresh() as WinterSaleEventState.Available).event
+
+        assertEquals("steam-spring-2027", event.id)
+        assertEquals("Spring Sale", event.name)
+        assertEquals(SaleLook.Spring, event.look)
+        assertEquals("Spring Sale guide", event.title)
+    }
+
+    @Test
+    fun a_look_this_version_does_not_know_or_none_at_all_reads_as_neutral() = runTest {
+        source.response = WinterSaleEventPayload(SPRING.replace("\"look\":\"spring\"", "\"look\":\"summer\""), millis("2027-03-12T12:00:00Z"))
+        assertEquals(SaleLook.Neutral, (repository().refresh() as WinterSaleEventState.Available).event.look)
+
+        source.response = WinterSaleEventPayload(SPRING.replace("\"look\":\"spring\",", ""), millis("2027-03-12T12:00:00Z"))
+        assertEquals(SaleLook.Neutral, (repository().refresh() as WinterSaleEventState.Available).event.look)
+    }
+
+    @Test
+    fun a_sale_needs_a_name_and_a_well_formed_event_id() = runTest {
+        deviceNow = millis("2027-03-12T12:00:00Z")
+        val broken = listOf(
+            SPRING.replace("\"name\":\"Spring Sale\",", ""),
+            SPRING.replace("\"name\":\"Spring Sale\"", "\"name\":\"  \""),
+            SPRING.replace("\"name\":\"Spring Sale\"", "\"name\":\"${"x".repeat(41)}\""),
+            SPRING.replace("steam-spring-2027", "Steam Spring 2027"),
+            SPRING.replace("steam-spring-2027", ""),
+        )
+        for (body in broken) {
+            source.response = WinterSaleEventPayload(body, deviceNow)
+            assertEquals(WinterSaleHiddenReason.Unavailable, (repository().refresh() as WinterSaleEventState.Hidden).reason, body)
+        }
+    }
+
+    @Test
+    fun the_old_winter_file_and_its_saved_copy_are_not_the_current_sale() = runTest {
+        // The 2026 Winter Sale's own file (schema 1, no name) is what older apps read; this app never takes it as a sale.
+        source.response = WinterSaleEventPayload(WINTER_2026, deviceNow)
+        assertEquals(WinterSaleHiddenReason.Unavailable, (repository().refresh() as WinterSaleEventState.Hidden).reason)
+
+        // The current sale is saved under its own key, so the winter copy an older version left on this phone is never
+        // read back as the current sale when offline.
+        source.response = WinterSaleEventPayload(ENABLED, deviceNow)
+        repository().refresh()
+        assertTrue(storage.containsKey("sale_event_document_v1"))
+        assertFalse(storage.containsKey("winter_sale_event_document_v1"))
+    }
+
+    @Test
+    fun the_last_shown_sale_is_kept_for_pages_opened_from_the_guide() = runTest {
+        val repository = repository()
+        assertEquals(null, repository.lastEvent)
+
+        source.response = WinterSaleEventPayload(SPRING, millis("2027-03-12T12:00:00Z"))
+        repository.refresh()
+        assertEquals("Spring Sale", repository.lastEvent?.name)
+
+        // A later failed check doesn't forget it: a list page opened from the hub still knows which sale it belongs to.
+        source.fail = true
+        repository.refresh()
+        assertEquals("Spring Sale", repository.lastEvent?.name)
+    }
+
     private fun millis(value: String) = Instant.parse(value).toEpochMilliseconds()
 
     private companion object {
         const val HOUR = 60L * 60 * 1_000
         val ENABLED = """
+            {"schemaVersion":2,"eventId":"steam-winter-2026","enabled":true,
+            "visibleFrom":"2026-12-10T00:00:00Z","saleStart":"2026-12-17T18:00:00Z",
+            "end":"2027-01-04T18:00:00Z","name":"Winter Sale","look":"winter",
+            "copy":{"title":"Winter Sale guide","beforeSale":"Soon","duringSale":"Now"}}
+        """.trimIndent()
+        val SPRING = """
+            {"schemaVersion":2,"eventId":"steam-spring-2027","enabled":true,
+            "visibleFrom":"2027-03-11T00:00:00Z","saleStart":"2027-03-18T17:00:00Z",
+            "end":"2027-03-25T17:00:00Z","name":"Spring Sale","look":"spring",
+            "copy":{"title":"Spring Sale guide","beforeSale":"Soon","duringSale":"Now"}}
+        """.trimIndent()
+
+        /** The file apps before the reusable guide read, as it was live in December 2026. */
+        val WINTER_2026 = """
             {"schemaVersion":1,"eventId":"steam-winter-2026","enabled":true,
             "visibleFrom":"2026-12-10T00:00:00Z","saleStart":"2026-12-17T18:00:00Z",
             "end":"2027-01-04T18:00:00Z","copy":{"title":"Winter Sale guide","beforeSale":"Soon","duringSale":"Now"}}

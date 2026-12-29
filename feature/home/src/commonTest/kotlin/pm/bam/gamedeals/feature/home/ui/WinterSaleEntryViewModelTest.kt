@@ -20,6 +20,7 @@ import pm.bam.gamedeals.domain.models.Country
 import pm.bam.gamedeals.domain.repositories.region.RegionRepository
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealPage
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleDealTotals
+import pm.bam.gamedeals.domain.repositories.wintersale.SaleLook
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleEvent
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHub
 import pm.bam.gamedeals.domain.repositories.wintersale.WinterSaleHubRepository
@@ -61,7 +62,7 @@ class WinterSaleEntryViewModelTest {
     @Test
     fun the_home_card_switches_at_sale_start_then_rechecks_every_fifteen_minutes() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val event = WinterSaleEvent("winter", 0L, 5 * MINUTE, 60 * MINUTE, "Winter", "Before", "During")
+        val event = WinterSaleEvent("winter", 0L, 5 * MINUTE, 60 * MINUTE, "Winter", "Before", "During", "Winter Sale", SaleLook.Winter)
         val source = FakeEvents()
         source.state = WinterSaleEventState.Available(event, WinterSalePhase.BeforeSale, 0L, false)
         val vm = WinterSaleEntryViewModel(source, RecordingReminder(), FakeTotals(), region())
@@ -227,7 +228,7 @@ class WinterSaleEntryViewModelTest {
     }
 
     private val available = WinterSaleEventState.Available(
-        WinterSaleEvent("winter", 0L, 0L, 10_000_000_000L, "Winter", "Before", "During"),
+        WinterSaleEvent("winter", 0L, 0L, 10_000_000_000L, "Winter", "Before", "During", "Winter Sale", SaleLook.Winter),
         WinterSalePhase.OnSale, 1_000L, false,
     )
 

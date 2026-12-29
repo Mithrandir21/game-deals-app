@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "eventId": "steam-spring-2027-test",
+  "enabled": false,
+  "visibleFrom": "2027-02-01T00:00:00Z",
+  "saleStart": "2027-02-02T17:00:00Z",
+  "end": "2027-02-03T17:00:00Z",
+  "name": "Spring Sale",
+  "look": "spring",
+  "copy": {
+    "title": "Spring Sale guide (test)",
+    "beforeSale": "Test event: the sale starts soon.",
+    "duringSale": "Test event: the sale is on."
+  }
+}
