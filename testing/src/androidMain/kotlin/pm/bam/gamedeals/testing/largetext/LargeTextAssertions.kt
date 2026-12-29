@@ -22,7 +22,7 @@ val LARGE_TEXT_WIDTH = 277.dp
 
 /**
  * Fails when any text on screen is squeezed: a line break inside a word ("Waitli-sted", "$131. / 17"), text clipped
- * at its edge, text running past the edge of the card or row that holds it, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
+ * at its edge or after its last line, text running past the edge of the card or row that holds it, or text measured to nothing. Ellipsized lines are allowed (they're a deliberate cut). A break right
  * after a hyphen, a slash, a dash or an invisible break point counts as between words.
  */
 fun SemanticsNodeInteractionsProvider.assertTextFits() {
@@ -77,6 +77,11 @@ private fun SemanticsNode.textProblems(): List<String> {
         if (!before.isWhitespace() && !after.isWhitespace() && before !in BREAKABLE) {
             problems += "\"$text\" breaks inside a word: \"${text.substring(0, end)}\" / \"${text.substring(end)}\""
         }
+    }
+    // Past its line limit without a "…": the rest is just missing, so a badge read "-8" for "-80%" (iPhone, December 2026).
+    val shownTo = layout.getLineEnd(lastLine)
+    if (!layout.isLineEllipsized(lastLine) && text.substring(shownTo.coerceIn(0, text.length)).isNotBlank()) {
+        problems += "\"$text\" shows only \"${text.substring(0, shownTo)}\""
     }
     outsideItsContainer()?.let { problems += "\"$text\" runs past the edge of what holds it ($it)" }
     return problems

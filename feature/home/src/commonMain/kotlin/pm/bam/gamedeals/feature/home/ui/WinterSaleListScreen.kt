@@ -1,7 +1,10 @@
 package pm.bam.gamedeals.feature.home.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +52,8 @@ import kotlin.time.ExperimentalTime
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.ui.components.DealListRow
+import pm.bam.gamedeals.common.ui.components.FitText
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
 import pm.bam.gamedeals.common.ui.signals.isRare
 import pm.bam.gamedeals.common.ui.signals.reviewText
 import pm.bam.gamedeals.common.ui.devices.deviceChips
@@ -135,14 +141,18 @@ internal fun WinterSaleListContent(
         WinterSaleShelf.BigCuts -> stringResource(Res.string.winter_sale_list_cuts_sub)
         null -> null
     }
+    // The bar holds one line under the title. When the subtitle is longer (large text), it opens the list instead, where
+    // it can wrap.
+    val subtitleInBar = rememberTextWidth(subtitle.orEmpty(), MaterialTheme.typography.labelMedium) <=
+        LocalWindowInfo.current.containerDpSize.width - BAR_SIDES
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (subtitle != null) {
+                            FitText(title, minScale = BAR_TITLE_MIN_SCALE)
+                            if (subtitle != null && subtitleInBar) {
                                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -172,6 +182,14 @@ internal fun WinterSaleListContent(
             val bottomInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues()
             val signals = rememberGameSignals(state.deals.map { it.gameId })
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(padding), contentPadding = bottomInset) {
+                if (subtitle != null && !subtitleInBar) item(key = "subtitle") {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = GameDealsCustomTheme.spacing.large, vertical = GameDealsCustomTheme.spacing.small),
+                    )
+                }
                 state.saleEndEpochMillis?.takeIf { it > 0 }?.let { end ->
                     item(key = "banner") { SaleStrip(saleCountdown(end - nowEpochMillis()), state.saleName, state.look) }
                 }
@@ -227,6 +245,10 @@ internal fun WinterSaleListContent(
 
 private const val LOAD_MORE_THRESHOLD = 6
 
+/** What the top bar takes beside its title: the back button and the space at either end. */
+private val BAR_SIDES = 72.dp
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SaleStrip(countdown: SaleCountdown, saleName: String?, look: SaleLook) {
     val palette = salePalette(look)
@@ -236,9 +258,14 @@ private fun SaleStrip(countdown: SaleCountdown, saleName: String?, look: SaleLoo
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = GameDealsCustomTheme.spacing.large, vertical = GameDealsCustomTheme.spacing.small),
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // At large text the countdown goes under the name when they can't share the line.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(saleName ?: stringResource(Res.string.winter_sale_list_banner), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                color = palette.heroAccent, modifier = Modifier.weight(1f))
+                color = palette.heroAccent, modifier = Modifier.padding(end = GameDealsCustomTheme.spacing.medium))
             Text(countdownText(countdown), style = MaterialTheme.typography.labelLarge)
         }
     }

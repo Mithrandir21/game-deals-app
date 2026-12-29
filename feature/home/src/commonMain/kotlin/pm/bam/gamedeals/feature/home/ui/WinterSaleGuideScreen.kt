@@ -2,7 +2,9 @@ package pm.bam.gamedeals.feature.home.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,6 +58,9 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import pm.bam.gamedeals.common.navigation.SignInPromptController
 import pm.bam.gamedeals.common.ui.components.DealListRow
+import pm.bam.gamedeals.common.ui.components.FitText
+import pm.bam.gamedeals.common.ui.layout.rememberTextWidth
+import pm.bam.gamedeals.common.ui.layout.rememberWidestTextWidth
 import pm.bam.gamedeals.common.ui.theme.GameDealsCustomTheme
 import pm.bam.gamedeals.domain.models.Store
 import pm.bam.gamedeals.domain.models.thumbnail
@@ -198,7 +204,7 @@ internal fun WinterSaleGuideContent(
     Surface(color = MaterialTheme.colorScheme.background) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text(saleGuideTitle(state.eventChecked, state.event)) }, navigationIcon = {
+                TopAppBar(title = { FitText(saleGuideTitle(state.eventChecked, state.event), minScale = BAR_TITLE_MIN_SCALE) }, navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.winter_sale_back))
                     }
@@ -346,19 +352,31 @@ private fun StatusRow(
     onAction: (() -> Unit)? = null,
     progress: Boolean = false,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = GameDealsCustomTheme.spacing.medium, vertical = GameDealsCustomTheme.spacing.extraSmall),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GameDealsCustomTheme.spacing.small),
-    ) {
-        when {
-            progress -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            icon != null -> Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val spacing = GameDealsCustomTheme.spacing
+    val word = rememberWidestTextWidth(remember(text) { text.split(' ') }, MaterialTheme.typography.bodyMedium)
+    val actionRoom = rememberTextWidth(actionText.orEmpty(), MaterialTheme.typography.labelLarge) + 24.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = spacing.medium, vertical = spacing.extraSmall)) {
+        // Large text: when the action beside the text would split a word ("IsTh / ereAnyDeal"), it goes under the text.
+        val beside = 20.dp + spacing.small * 2 + word + actionRoom <= maxWidth
+        val action: @Composable () -> Unit = {
+            if (actionText != null && onAction != null) {
+                // Under the text, the action starts where the text does.
+                TextButton(onClick = onAction, contentPadding = if (beside) ButtonDefaults.TextButtonContentPadding else PaddingValues(vertical = 8.dp)) {
+                    Text(actionText)
+                }
+            }
         }
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        if (actionText != null && onAction != null) TextButton(onClick = onAction) { Text(actionText) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.small)) {
+            when {
+                progress -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                icon != null -> Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!beside) action()
+            }
+            if (beside) action()
+        }
     }
 }
 

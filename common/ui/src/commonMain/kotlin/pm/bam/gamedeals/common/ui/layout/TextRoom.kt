@@ -55,11 +55,20 @@ fun rememberWidestTextWidth(samples: List<String>, style: TextStyle): Dp {
  * This style at [scale] of its size, letter spacing included, so text measured in this style takes exactly [scale] of
  * the width. Spacing set in sp doesn't shrink with the font on its own: "Giveaways" shrunk to its measured room came out
  * a few pixels wider and ended in "…" (Android 8 at 200% text, found in Test Lab).
+ *
+ * Shrunk as shown on screen ([density]), not in sp: from Android 14 the system enlarges big text by less than small text,
+ * so a smaller sp size gives back some of the shrinking.
  */
-fun TextStyle.shrunkTo(scale: Float): TextStyle = copy(
-    fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
-    letterSpacing = if (letterSpacing.isSp) letterSpacing * scale else letterSpacing,
-)
+fun TextStyle.shrunkTo(scale: Float, density: Density): TextStyle = with(density) {
+    copy(
+        fontSize = when {
+            !fontSize.isSpecified -> fontSize
+            fontSize.isSp -> (fontSize.toPx() * scale).toSp()
+            else -> fontSize * scale
+        },
+        letterSpacing = if (letterSpacing.isSp) (letterSpacing.toPx() * scale).toSp() else letterSpacing,
+    )
+}
 
 /** Shows [content] with text at [fontScale] (replacing the user's text size): previews, tests, and iPhone's own sizes. */
 @Composable
